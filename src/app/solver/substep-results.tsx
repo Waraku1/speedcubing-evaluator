@@ -1,0 +1,106 @@
+"use client";
+
+import { useState } from "react";
+import type { DemandVector } from "@/lib/evaluator/demand/DemandVector";
+import type { SubstepCandidate, SubstepResult } from "@/lib/cfop-solver/substep-types";
+
+const metrics: { key: keyof DemandVector; label: string }[] = [
+  { key: "fingerDemand", label: "Finger" },
+  { key: "gripDemand", label: "Grip" },
+  { key: "orientationDemand", label: "Orientation" },
+  { key: "continuityDemand", label: "Continuity" },
+];
+
+const statuses: Record<SubstepResult["status"], string> = {
+  searching: "探索中",
+  "already-complete": "目標達成済み · 手順なし",
+  optimal: "Optimal",
+  "best-found": "Best Found",
+  "time-limit": "Time Limit Reached",
+  "no-solution": "No Solution Found Within Budget",
+};
+
+type SortKey = "length" | keyof DemandVector;
+
+function sortValue(candidate: SubstepCandidate, field: SortKey) {
+  if (field === "length") return candidate.moves.length;
+  return candidate.analysis.status === "demand" ? candidate.analysis.totals[field] : Infinity;
+}
+
+export function DemandDetails({ candidate }: { candidate: SubstepCandidate }) {
+  const { analysis } = candidate;
+  if (analysis.status === "unsupported") {
+    return <p>現在の AES Demand モデルには {analysis.moves.join("、")} の動作定義がありません。</p>;
+  }
+  return <div className="candidate-table">
+    <table>
+      <thead><tr><th scope="col">手</th>{metrics.map(({ key, label }) => <th key={key} scope="col">{label}</th>)}</tr></thead>
+      <tbody>{analysis.vectors.map((vector, index) => <tr key={index}>
+        <th scope="row">{index + 1}. {candidate.moves[index]}</th>
+        {metrics.map(({ key }) => <td key={key}>{vector[key].toFixed(3)}</td>)}
+      </tr>)}</tbody>
+      <tfoot><tr><th scope="row">合計</th>{metrics.map(({ key }) => <td key={key}>{analysis.totals[key].toFixed(3)}</td>)}</tr></tfoot>
+    </table>
+  </div>;
+}
+
+export function SubstepResults({
+  result, selected, cancelled, onSelect,
+}: {
+  result: SubstepResult;
+  selected: string | null;
+  cancelled: boolean;
+  onSelect: (candidate: SubstepCandidate) => void;
+}) {
+  const [sort, setSort] = useState<SortKey>("length");
+  const [copyStatus, setCopyStatus] = useState("");
+  const candidates = [...result.candidates].sort((a, b) =>
+    (sortValue(a, sort) - sortValue(b, sort)) || a.moves.length - b.moves.length,
+  );
+  async function copy(algorithm: string) {
+    try {
+      await navigator.clipboard.writeText(algorithm);
+      setCopyStatus(`コピーしました · ${algorithm}`);
+    } catch {
+      setCopyStatus("コピーできませんでした。手順のテキストを選択してコピーしてください。");
+    }
+  }
+  return <section className="solver-panel" data-testid="substep-results">
+    <div className="panel-heading"><div><h2>候補手順</h2>
+      <p role="status">
+        {cancelled ? "探索をキャンセルしました" : statuses[result.status]}
+        {result.provenLength !== null && ` · 最短 ${result.provenLength} 手`}
+        {!cancelled && result.timedOut && result.status === "optimal" && " · 候補の追加探索は時間上限に到達"}
+        {` · ${result.candidates.length} 件 · ${(result.elapsedMs / 1000).toFixed(2)} 秒`}
+      </p>
+    </div></div>
+    {candidates.length > 0 && <>
+      <div className="candidate-sort">
+        <label>並べ替え <select value={sort} onChange={event => setSort(event.target.value as SortKey)}>
+          <option value="length">手数</option>
+          {metrics.map(({ key, label }) => <option key={key} value={key}>{label} Demand</option>)}
+        </select></label>
+      </div>
+      <div className="candidate-table">
+        <table>
+          <thead><tr><th scope="col">手順</th><th scope="col">手数</th><th scope="col">Slice</th><th scope="col">回転</th><th scope="col">AES Demand</th><th scope="col">操作</th></tr></thead>
+          <tbody>{candidates.map(candidate => <tr key={candidate.algorithm}>
+            <th scope="row">
+              <code>{candidate.algorithm}</code>
+              {candidate.auf && <small className="candidate-auf">最終 AUF {candidate.auf}</small>}
+            </th>
+            <td>{candidate.moves.length}</td><td>{candidate.sliceCount}</td><td>{candidate.rotationCount}</td>
+            <td>{candidate.analysis.status === "demand"
+              ? metrics.map(({ key, label }) => <small className="candidate-metric" key={key}>{label} {candidate.analysis.status === "demand" && candidate.analysis.totals[key].toFixed(2)}</small>)
+              : <small>未定義のスライス手</small>}</td>
+            <td><div className="candidate-actions">
+              <button type="button" onClick={() => onSelect(candidate)} aria-pressed={selected === candidate.algorithm}>再生・分析</button>
+              <button type="button" onClick={() => void copy(candidate.algorithm)} aria-label={`${candidate.algorithm} をコピー`}>コピー</button>
+            </div></td>
+          </tr>)}</tbody>
+        </table>
+      </div>
+      <p role="status" aria-live="polite">{copyStatus}</p>
+    </>}
+  </section>;
+}
