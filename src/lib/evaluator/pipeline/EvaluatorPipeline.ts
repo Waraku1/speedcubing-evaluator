@@ -1,3 +1,4 @@
+import type { ExecutionMove } from "../transition/ExecutionMove";
 import { DemandField } from "../demand/DemandField";
 import { TransitionDemandExtractor } from "../demand/TransitionDemandExtractor";
 import { Transition } from "../transition/Transition";
@@ -12,7 +13,7 @@ export class EvaluatorPipeline {
   }
 
   advanceToDemand(
-    transitions: Transition[]
+    transitions: Transition<ExecutionMove>[]
   ): DemandField {
     return {
       vectors: transitions.map(

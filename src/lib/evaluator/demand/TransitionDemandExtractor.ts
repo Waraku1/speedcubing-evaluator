@@ -1,10 +1,11 @@
+import type { ExecutionMove } from "../transition/ExecutionMove";
 import { Transition } from "../transition/Transition";
 
 import { DemandVector } from "./DemandVector";
 
 export class TransitionDemandExtractor {
   extract(
-    transition: Transition
+    transition: Transition<ExecutionMove>
   ): DemandVector {
     const fingerDemand =
       this.extractFingerDemand(
@@ -35,7 +36,7 @@ export class TransitionDemandExtractor {
   }
 
   private extractFingerDemand(
-    transition: Transition
+    transition: Transition<ExecutionMove>
   ): number {
     const before =
       transition.before.fingers;
@@ -65,7 +66,7 @@ export class TransitionDemandExtractor {
   }
 
   private extractGripDemand(
-    transition: Transition
+    transition: Transition<ExecutionMove>
   ): number {
     const before =
       transition.before.grip;
@@ -86,7 +87,7 @@ export class TransitionDemandExtractor {
   }
 
   private extractOrientationDemand(
-    transition: Transition
+    transition: Transition<ExecutionMove>
   ): number {
     const before =
       transition.before.orientation;
@@ -102,7 +103,7 @@ export class TransitionDemandExtractor {
   }
 
   private extractContinuityDemand(
-    transition: Transition
+    transition: Transition<ExecutionMove>
   ): number {
     const before =
       transition.before.momentum;

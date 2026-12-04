@@ -1,8 +1,10 @@
-import { Move } from "../../cube/cube";
+import type { Move } from "../../cube/cube";
 import { HumanState } from "../state/HumanState";
 
-export type Transition = {
+import type { ExecutionMove } from "./ExecutionMove";
+
+export type Transition<TMove extends ExecutionMove = Move> = {
   before: HumanState;
-  move: Move;
+  move: TMove;
   after: HumanState;
 };

@@ -14,5 +14,7 @@ declare module "cubejs" {
     move(algorithm: string): Cube;
     solve(maxDepth?: number): string;
     asString(): string;
+    toJSON(): CubeJSON;
+    upright(): string;
   }
 }
