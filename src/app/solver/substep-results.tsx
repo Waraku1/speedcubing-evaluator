@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { DemandVector } from "@/lib/evaluator/demand/DemandVector";
-import type { SubstepCandidate, SubstepResult } from "@/lib/cfop-solver/substep-types";
+import type { CandidateAnalysis, SubstepCandidate, SubstepResult } from "@/lib/cfop-solver/substep-types";
 
 const metrics: { key: keyof DemandVector; label: string }[] = [
   { key: "fingerDemand", label: "Finger" },
@@ -22,17 +22,29 @@ const statuses: Record<SubstepResult["status"], string> = {
 
 type SortKey = "length" | keyof DemandVector;
 
-function sortValue(candidate: SubstepCandidate, field: SortKey) {
-  if (field === "length") return candidate.moves.length;
-  return candidate.analysis.status === "demand" ? candidate.analysis.totals[field] : Infinity;
+type AnalyzedCandidate = { candidate: SubstepCandidate; analysis: CandidateAnalysis };
+
+function sortedCandidates(rows: AnalyzedCandidate[], field: SortKey) {
+  rows.sort((a, b) => a.candidate.moves.length - b.candidate.moves.length);
+  if (field === "length") return rows;
+
+  const comparable = rows.flatMap(row => row.analysis.status === "demand"
+    ? [{ row, value: row.analysis.totals[field] }]
+    : []).sort((a, b) => a.value - b.value);
+  // Keep unsupported candidates in their move-count positions when sorting by Demand.
+  let index = 0;
+  return rows.map(row => row.analysis.status === "demand" ? comparable[index++].row : row);
 }
 
-export function DemandDetails({ candidate }: { candidate: SubstepCandidate }) {
-  const { analysis } = candidate;
+export function DemandDetails({ candidate, analysis }: {
+  candidate: SubstepCandidate;
+  analysis: CandidateAnalysis;
+}) {
   if (analysis.status === "unsupported") {
     return <p>現在の AES Demand モデルには {analysis.moves.join("、")} の動作定義がありません。</p>;
   }
   return <div className="candidate-table">
+    {analysis.experimentalProfile && <p className="small-note">実験的推定 · {analysis.experimentalProfile} · 実測による校正前</p>}
     <table>
       <thead><tr><th scope="col">手</th>{metrics.map(({ key, label }) => <th key={key} scope="col">{label}</th>)}</tr></thead>
       <tbody>{analysis.vectors.map((vector, index) => <tr key={index}>
@@ -45,18 +57,22 @@ export function DemandDetails({ candidate }: { candidate: SubstepCandidate }) {
 }
 
 export function SubstepResults({
-  result, selected, cancelled, onSelect,
+  result, selected, cancelled, sliceAnalyses, experimentalSliceDemand, onExperimentalSliceDemandChange, onSelect,
 }: {
   result: SubstepResult;
   selected: string | null;
   cancelled: boolean;
+  sliceAnalyses: ReadonlyMap<string, CandidateAnalysis>;
+  experimentalSliceDemand: boolean;
+  onExperimentalSliceDemandChange: (enabled: boolean) => void;
   onSelect: (candidate: SubstepCandidate) => void;
 }) {
   const [sort, setSort] = useState<SortKey>("length");
   const [copyStatus, setCopyStatus] = useState("");
-  const candidates = [...result.candidates].sort((a, b) =>
-    (sortValue(a, sort) - sortValue(b, sort)) || a.moves.length - b.moves.length,
-  );
+  const candidates = sortedCandidates(result.candidates.map(candidate => ({
+    candidate,
+    analysis: sliceAnalyses.get(candidate.algorithm) ?? candidate.analysis,
+  })), sort);
   async function copy(algorithm: string) {
     try {
       await navigator.clipboard.writeText(algorithm);
@@ -75,24 +91,32 @@ export function SubstepResults({
       </p>
     </div></div>
     {candidates.length > 0 && <>
-      <div className="candidate-sort">
-        <label>並べ替え <select value={sort} onChange={event => setSort(event.target.value as SortKey)}>
-          <option value="length">手数</option>
-          {metrics.map(({ key, label }) => <option key={key} value={key}>{label} Demand</option>)}
-        </select></label>
+      <div className="candidate-settings">
+        <div className="slice-demand-option">
+          <label><input type="checkbox" checked={experimentalSliceDemand} aria-describedby="slice-demand-help"
+            onChange={event => onExperimentalSliceDemandChange(event.target.checked)} /> Experimental Slice Demand</label>
+          <small id="slice-demand-help" className="small-note">M/E/S の Demand を実測による校正前のモデルで推定します。</small>
+        </div>
+        <div className="candidate-sort">
+          <label>並べ替え <select value={sort} onChange={event => setSort(event.target.value as SortKey)}>
+            <option value="length">手数</option>
+            {metrics.map(({ key, label }) => <option key={key} value={key}>{label} Demand</option>)}
+          </select></label>
+        </div>
       </div>
       <div className="candidate-table">
         <table>
           <thead><tr><th scope="col">手順</th><th scope="col">手数</th><th scope="col">Slice</th><th scope="col">回転</th><th scope="col">AES Demand</th><th scope="col">操作</th></tr></thead>
-          <tbody>{candidates.map(candidate => <tr key={candidate.algorithm}>
+          <tbody>{candidates.map(({ candidate, analysis }) => <tr key={candidate.algorithm}>
             <th scope="row">
               <code>{candidate.algorithm}</code>
               {candidate.auf && <small className="candidate-auf">最終 AUF {candidate.auf}</small>}
             </th>
             <td>{candidate.moves.length}</td><td>{candidate.sliceCount}</td><td>{candidate.rotationCount}</td>
-            <td>{candidate.analysis.status === "demand"
-              ? metrics.map(({ key, label }) => <small className="candidate-metric" key={key}>{label} {candidate.analysis.status === "demand" && candidate.analysis.totals[key].toFixed(2)}</small>)
-              : <small>未定義のスライス手</small>}</td>
+            <td>{analysis.status === "demand" ? <>
+              {analysis.experimentalProfile && <small className="candidate-metric">実験的推定</small>}
+              {metrics.map(({ key, label }) => <small className="candidate-metric" key={key}>{label} {analysis.totals[key].toFixed(2)}</small>)}
+            </> : <small>未定義のスライス手</small>}</td>
             <td><div className="candidate-actions">
               <button type="button" onClick={() => onSelect(candidate)} aria-pressed={selected === candidate.algorithm}>再生・分析</button>
               <button type="button" onClick={() => void copy(candidate.algorithm)} aria-label={`${candidate.algorithm} をコピー`}>コピー</button>

@@ -36,7 +36,17 @@
   cursor: pointer;
 }
 .candidate-actions button[aria-pressed="true"] { border-color: #e4e4e7; }
-.candidate-sort { margin-bottom: 12px; font-size: .86rem; }
+.candidate-settings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin-bottom: 12px;
+  font-size: .86rem;
+}
+.slice-demand-option small { display: block; margin-top: 4px; }
+.slice-demand-option input { accent-color: #3b82f6; }
 .candidate-sort select {
   margin-left: 8px;
   border: 1px solid #3f3f46;

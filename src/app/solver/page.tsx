@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { assertValidCubeState } from "@/lib/cfop-solver/state-adapter";
 import type { WorkbenchGoal, WorkbenchMode, WorkbenchResult } from "@/lib/cfop-solver/workbench";
 import { DemandDetails, SubstepResults } from "./substep-results";
-import { CUBE_FACES, OPPOSITE, type CubeFace, type SearchStage, type SubstepCandidate, type SubstepMessage, type SubstepRequest, type SubstepResult } from "@/lib/cfop-solver/substep-types";
+import { CUBE_FACES, OPPOSITE, type CandidateAnalysis, type CubeFace, type SearchStage, type SubstepCandidate, type SubstepMessage, type SubstepRequest, type SubstepResult } from "@/lib/cfop-solver/substep-types";
 import { ALL_F2L_SLOTS, type F2LSlot } from "@/lib/cfop-solver/detection";
+import { analyzeSubstep } from "@/lib/cfop-solver/substep-analysis";
+import { EXPERIMENTAL_SLICE_PROFILE_V1 } from "@/lib/evaluator/physics/SliceExecutionProfile";
 import "./solver.css";
 
 const SOLVED = "UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB";
@@ -51,6 +53,7 @@ export default function SolverPage() {
   const [substep, setSubstep] = useState<SubstepResult | null>(null);
   const [selected, setSelected] = useState<SubstepCandidate | null>(null);
   const [cancelled, setCancelled] = useState(false);
+  const [experimentalSliceDemand, setExperimentalSliceDemand] = useState(false);
   const operation = useRef<{ stop: () => void } | null>(null);
   const isSubstep = mode !== "complete" && mode !== "partial";
 
@@ -143,6 +146,23 @@ export default function SolverPage() {
     }
   }
 
+  const sliceAnalyses = useMemo(() => {
+    const analyses = new Map<string, CandidateAnalysis>();
+    if (experimentalSliceDemand && substep) {
+      for (const candidate of substep.candidates) {
+        if (candidate.analysis.status === "unsupported") {
+          analyses.set(candidate.algorithm, analyzeSubstep(candidate.moves, EXPERIMENTAL_SLICE_PROFILE_V1));
+        }
+      }
+    }
+    return analyses;
+  }, [experimentalSliceDemand, substep]);
+
+  const selectedAnalysis = selected && (sliceAnalyses.get(selected.algorithm) ??
+    (experimentalSliceDemand && selected.analysis.status === "unsupported"
+      ? analyzeSubstep(selected.moves, EXPERIMENTAL_SLICE_PROFILE_V1)
+      : selected.analysis));
+
   const currentState = selected?.playback[position] ??
     (result ? (position === 0 ? result.initialState : result.steps[position - 1]?.stateAfter ?? result.finalState) : facelets.trim().toUpperCase());
   const currentStep = result && position > 0 ? result.steps[position - 1] : null;
@@ -195,14 +215,16 @@ export default function SolverPage() {
       <section className="solver-right" aria-label="解法結果">
         {!result && !substep && !loading && <div className="solver-panel empty-panel"><span className="panel-index">03</span><h2>解法結果</h2><p>状態と到達目標を指定して計算してください。</p></div>}
         {substep && <SubstepResults result={substep} selected={selected?.algorithm ?? null} cancelled={cancelled}
+          sliceAnalyses={sliceAnalyses} experimentalSliceDemand={experimentalSliceDemand}
+          onExperimentalSliceDemandChange={setExperimentalSliceDemand}
           onSelect={candidate => { setSelected(candidate); setPosition(0); }} />}
-        {selected && <section className="solver-panel" aria-label="候補の再生と AES 分析">
+        {selected && selectedAnalysis && <section className="solver-panel" aria-label="候補の再生と AES 分析">
           <div className="panel-heading"><div><h2>候補の再生と AES 分析</h2>
             <p data-testid="current-step">{position === 0 ? "開始状態" : `${position} / ${selected.moves.length} · ${selected.moves[position - 1]}`}</p>
           </div></div>
           <code className="all-moves">{selected.algorithm}</code>
           <PlaybackControls position={position} length={selected.moves.length} seek={setPosition} />
-          <details className="demand-details"><summary>AES Demand の詳細</summary><DemandDetails candidate={selected} /></details>
+          <details className="demand-details"><summary>AES Demand の詳細</summary><DemandDetails candidate={selected} analysis={selectedAnalysis} /></details>
         </section>}
         {result && <div data-testid="solve-result">
           <section className="solver-panel"><div className="panel-heading"><span className="panel-index">03</span><div><h2>段階</h2><p>{result.alreadyReached ? "目標達成済み · 手順なし" : result.mode === "complete" && result.solved ? "完成を検証済み" : `${result.goal.toUpperCase()} に到達 · 部分解はここで終了`}</p></div></div>

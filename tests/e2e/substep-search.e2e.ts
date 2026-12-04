@@ -52,21 +52,64 @@ test("Cancel stops a deep search and a new configuration accepts only its own re
 });
 
 
-test("slice PLL shows physical moves and identifies unavailable Demand", async ({ page }) => {
-  const cube = new Cube().move("M2 U M2 U2 M2 U M2");
+test("slice PLL toggles experimental Demand without repeating search or playback", async ({ page }) => {
+  const algorithm = "M2 U M2 U2 M2 U M2";
+  const cube = new Cube().move(algorithm);
   const facelets = cube.move(cube.upright()).asString();
+  let searches = 0;
+  page.on("worker", () => searches++);
+
   await page.goto("/solver");
-  await page.getByTestId("state-string-input").fill(facelets);
+  const input = page.getByTestId("state-string-input");
+  await input.fill(facelets);
   await page.getByRole("radio", { name: "PLL", exact: true }).check();
-  await page.getByRole("button", { name: /Search ·/ }).click();
+  const search = page.getByRole("button", { name: /Search ·/ });
+  await search.click();
   const results = page.getByTestId("substep-results");
-  const row = results.getByRole("row", { name: /M2 U M2 U2 M2 U M2/ });
+  const row = results.getByRole("row").filter({ has: page.getByText(algorithm, { exact: true }) });
+  const toggle = results.getByRole("checkbox", { name: "Experimental Slice Demand" });
+  await expect(toggle).not.toBeChecked();
   await expect(row.getByText("未定義のスライス手")).toBeVisible();
-  await row.getByRole("button", { name: "再生・分析" }).click();
-  for (let index = 0; index < 7; index++) await page.getByTestId("next-step-button").click();
-  const replayed = await page.locator(".state-code").textContent();
-  const final = Cube.fromString(replayed!);
-  expect(final.move(final.upright()).asString()).toBe(SOLVED_STATE);
+  await expect(search).toBeEnabled();
+  const candidateCount = await results.getByRole("button", { name: "再生・分析" }).count();
+
+  const select = row.getByRole("button", { name: "再生・分析" });
+  await select.click();
+  const next = page.getByTestId("next-step-button");
+  await next.click();
+  const stateCode = page.locator(".state-code");
+  const playbackState = await stateCode.textContent();
   await page.getByText("AES Demand の詳細", { exact: true }).click();
-  await expect(page.getByText("現在の AES Demand モデルには M2 の動作定義がありません。")).toBeVisible();
+  const details = page.getByRole("region", { name: "候補の再生と AES 分析" });
+  await expect(details.getByText("現在の AES Demand モデルには M2 の動作定義がありません。")).toBeVisible();
+
+  await toggle.check();
+  for (const summary of ["実験的推定", "Finger 3.84", "Grip 1.40", "Orientation 0.00", "Continuity 0.70"]) {
+    await expect(row.getByText(summary, { exact: true })).toBeVisible();
+  }
+  await expect(details.getByRole("rowheader")).toHaveText([
+    ...algorithm.split(" ").map((move, index) => `${index + 1}. ${move}`), "合計",
+  ]);
+  await expect(details.getByRole("row", { name: /合計/ }).getByRole("cell")).toHaveText([
+    "3.840", "1.400", "0.000", "0.700",
+  ]);
+  await results.getByLabel("並べ替え").selectOption("fingerDemand");
+  const fingerLabels = await results.getByText(/^Finger \d/, { exact: false }).allTextContents();
+  const fingerTotals = fingerLabels.map(label => Number(label.slice("Finger ".length)));
+  expect(fingerTotals.length).toBeGreaterThan(1);
+  expect(fingerTotals).toEqual([...fingerTotals].sort((a, b) => a - b));
+  await expect(select).toHaveAttribute("aria-pressed", "true");
+  await expect(stateCode).toHaveText(playbackState!);
+
+  await toggle.uncheck();
+  await expect(row.getByText("未定義のスライス手")).toBeVisible();
+  await expect(details.getByText("現在の AES Demand モデルには M2 の動作定義がありません。")).toBeVisible();
+  await expect(results.getByRole("button", { name: "再生・分析" })).toHaveCount(candidateCount);
+  await expect(select).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("current-step")).toHaveText("1 / 7 · M2");
+  await expect(input).toHaveValue(facelets);
+  expect(searches).toBe(1);
+  for (let index = 1; index < 7; index++) await next.click();
+  const final = Cube.fromString((await stateCode.textContent())!);
+  expect(final.move(final.upright()).asString()).toBe(SOLVED_STATE);
 });

@@ -20,7 +20,7 @@ export type SubstepRequest = {
 };
 
 export type CandidateAnalysis =
-  | { status: "demand"; totals: DemandVector; vectors: DemandVector[] }
+  | { status: "demand"; totals: DemandVector; vectors: DemandVector[]; experimentalProfile?: string }
   | { status: "unsupported"; moves: SliceMove[] };
 
 export type SubstepCandidate = {
