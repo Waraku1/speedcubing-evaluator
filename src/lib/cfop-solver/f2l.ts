@@ -475,6 +475,11 @@ function planSlot(state: CubeState, slot: F2LSlot): SlotPlan {
   };
 }
 
+/** One target pair, using the existing case planner as a search seed. */
+export function planF2LSlotMoves(state: CubeState, slot: F2LSlot): Move[] {
+  return isF2LSlotSolved(state, slot) ? [] : planSlot(state, slot).moves;
+}
+
 function choosePair(state: CubeState): SlotPlan {
   const beforeCount = countSolvedF2LSlots(state);
   let selected: SlotPlan | null = null;

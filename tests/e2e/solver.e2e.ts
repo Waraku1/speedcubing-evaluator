@@ -12,7 +12,7 @@ test.describe("CFOP Solver", () => {
     await page.getByRole("button", { name: /Solve/ }).click();
     await expect(page.getByTestId("solve-result")).toBeVisible();
     await expect(page.getByText("完成を検証済み")).toBeVisible();
-    for (const phase of ["CROSS", "F2L", "OLL", "PLL"]) await expect(page.getByText(phase, { exact: true })).toBeVisible();
+    for (const phase of ["CROSS", "F2L", "OLL", "PLL"]) await expect(page.getByTestId("solve-result").getByText(phase, { exact: true })).toBeVisible();
     const start = await page.locator(".state-code").textContent();
     await page.getByTestId("next-step-button").click();
     await expect(page.getByTestId("current-step")).not.toHaveText("開始状態");
@@ -27,7 +27,7 @@ test.describe("CFOP Solver", () => {
     await page.getByRole("button", { name: /Solve/ }).click();
     await expect(page.getByTestId("solve-result")).toBeVisible();
     await expect(page.getByText(/CROSS に到達/)).toBeVisible();
-    await expect(page.getByText("PLL", { exact: true })).toHaveCount(0);
+    await expect(page.getByTestId("solve-result").getByText("PLL", { exact: true })).toHaveCount(0);
     const moves = await page.getByTestId("moves-display").textContent();
     await expect(page.locator(".evaluated-moves")).toHaveText(`評価対象: ${moves}`);
   });
@@ -37,7 +37,7 @@ test.describe("CFOP Solver", () => {
     await expect(page.getByText("目標達成済み · 手順なし").first()).toBeVisible();
     await page.getByTestId("state-string-input").fill("short");
     await page.getByRole("button", { name: /Solve/ }).click();
-    await expect(page.getByRole("alert")).toContainText("入力形式または色数");
+    await expect(page.getByRole("main").getByRole("alert")).toContainText("入力形式または色数");
   });
 
   test("mobile layout has no horizontal overflow", async ({ page }) => {

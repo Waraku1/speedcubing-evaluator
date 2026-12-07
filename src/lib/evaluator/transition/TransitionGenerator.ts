@@ -1,4 +1,5 @@
-import { Move } from "../../cube/cube";
+import type { ExecutionMove } from "./ExecutionMove";
+import type { SliceExecutionProfile } from "../physics/SliceExecutionProfile";
 
 import { HumanState } from "../state/HumanState";
 
@@ -7,11 +8,12 @@ import { Transition } from "./Transition";
 import { applyMovePhysics }
 from "../physics/TransitionPhysics";
 
-export function generateTransitions(
+export function generateTransitions<TMove extends ExecutionMove>(
   initialState: HumanState,
-  moves: Move[]
-): Transition[] {
-  const transitions: Transition[] = [];
+  moves: readonly TMove[],
+  sliceProfile?: SliceExecutionProfile,
+): Transition<TMove>[] {
+  const transitions: Transition<TMove>[] = [];
 
   let current =
     initialState;
@@ -20,7 +22,8 @@ export function generateTransitions(
     const next =
       applyMovePhysics(
         current,
-        move
+        move,
+        sliceProfile,
       );
 
     transitions.push({
