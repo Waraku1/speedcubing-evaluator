@@ -1,14 +1,12 @@
-import { executionFace, type ExecutionMove } from "../transition/ExecutionMove";
-import type { SliceExecutionProfile } from "./SliceExecutionProfile";
+import { Move } from "../../cube/cube";
 
 import { ActionDemand }
 from "./ActionDemand";
 
 export function extractActionDemand(
-  move: ExecutionMove,
-  sliceProfile?: SliceExecutionProfile,
+  move: Move
 ): ActionDemand {
-  const face = executionFace(move);
+  const face = move[0];
 
   switch (face) {
     case "U":
@@ -59,10 +57,12 @@ export function extractActionDemand(
         continuityLoad: 1.2,
       };
 
-    case "M":
-    case "E":
-    case "S":
-      if (!sliceProfile) throw new Error(`Experimental Slice Demand is required for ${move}.`);
-      return { ...sliceProfile.loads[face] };
+    default:
+      return {
+        fingerLoad: 1,
+        gripLoad: 0.2,
+        orientationLoad: 0,
+        continuityLoad: 0.1,
+      };
   }
 }

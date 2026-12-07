@@ -2,8 +2,8 @@
  * cfop-solver.ts — physically validated human-style CFOP orchestrator
  *
  * Pipeline:
- *   human edge-recognition Cross
- *   → human pair-recognition F2L stages
+ *   optimal aligned Cross
+ *   → four genuine F2L stages
  *   → finite-macro 2-look OLL
  *   → finite-macro PLL
  *
@@ -34,12 +34,14 @@ import {
 
 import {
   solveCross,
+  solveCrossCandidates,
   type CrossResult,
 } from "./cross";
 
 import {
   solveF2L,
   type F2LResult,
+  type F2LSolveOptions,
 } from "./f2l";
 
 import {
@@ -48,13 +50,6 @@ import {
   type OLLResult,
   type PLLResult,
 } from "./oll-pll";
-
-import {
-  CFOP_FACELET_FORMAT,
-  assertValidCubeState,
-  cubeStateFromFacelets,
-  type URFDLBFaceletInput,
-} from "./state-adapter";
 
 export type CFOPPhase = "cross" | "f2l" | "oll" | "pll";
 
@@ -67,15 +62,7 @@ export type PhaseResult = {
   stateAfter: CubeState;
 };
 
-export type CFOPSolveResult = {
-  input: {
-    kind: "state" | "scramble";
-    format: typeof CFOP_FACELET_FORMAT;
-    facelets: CubeState;
-  };
-  scramble: Move[];
-  scrambledState: CubeState;
-
+export type CFOPPipelineResult = {
   cross: CrossResult;
   f2l: F2LResult;
   oll: OLLResult;
@@ -100,7 +87,35 @@ export type CFOPSolveResult = {
   progress: ReturnType<typeof getCFOPProgress>;
 };
 
+export type CFOPSolveResult = CFOPPipelineResult & {
+  scramble: Move[];
+  scrambledState: CubeState;
+};
+
+/**
+ * A CFOP result produced directly from a facelet state. No scramble or cube
+ * history is inferred by this contract.
+ */
+export type CFOPStateSolveResult = CFOPPipelineResult & {
+  inputState: CubeState;
+};
+
 export type SolveResult = CFOPSolveResult;
+
+export const CFOP_ALTERNATIVE_STRATEGIES = [
+  "DEFAULT",
+  "CROSS_VARIANT",
+  "F2L_FIRST_SLOT",
+] as const;
+
+export type CFOPAlternativeStrategy =
+  (typeof CFOP_ALTERNATIVE_STRATEGIES)[number];
+
+export type CFOPStateAlternativeResult = Readonly<{
+  strategy: CFOPAlternativeStrategy;
+  firstSlot?: F2LSlot;
+  result: CFOPStateSolveResult;
+}>;
 
 
 const VALID_MOVES = new Set<string>([
@@ -167,7 +182,7 @@ function assertSameState(
 
 
 function assertCrossPhase(
-  _before: CubeState,
+  before: CubeState,
   after: CubeState,
 ): void {
   const status = isAlignedCrossSolved(after);
@@ -178,6 +193,14 @@ function assertCrossPhase(
     );
   }
 
+  const beforeSlots = countSolvedF2LSlots(before);
+  const afterSlots = countSolvedF2LSlots(after);
+
+  if (afterSlots > beforeSlots) {
+    throw new Error(
+      `[cfop-solver] Cross performed F2L work: ${beforeSlots} -> ${afterSlots}`,
+    );
+  }
 }
 function assertF2LStages(
   beforeF2L: CubeState,
@@ -193,10 +216,10 @@ function assertF2LStages(
   );
   const completed = new Set<F2LSlot>(initiallySolved);
 
-  if (result.stages.length > initiallyUnsolved.length) {
+  if (result.stages.length !== initiallyUnsolved.length) {
     throw new Error(
       `[cfop-solver] F2L stage count mismatch: ` +
-        `at most ${initiallyUnsolved.length}, got ${result.stages.length}`,
+        `expected ${initiallyUnsolved.length}, got ${result.stages.length}`,
     );
   }
 
@@ -207,6 +230,12 @@ function assertF2LStages(
   const uniqueOrder = new Set(result.solvedOrder);
   if (uniqueOrder.size !== result.solvedOrder.length) {
     throw new Error(`[cfop-solver] F2L solvedOrder contains duplicates`);
+  }
+
+  for (const slot of initiallyUnsolved) {
+    if (!uniqueOrder.has(slot)) {
+      throw new Error(`[cfop-solver] F2L did not record unsolved slot ${slot}`);
+    }
   }
 
   const reproducedMoves: Move[] = [];
@@ -260,18 +289,11 @@ function assertF2LStages(
     }
 
     const solvedCountAfter = countSolvedF2LSlots(nextState);
-    if (solvedCountAfter <= solvedCountBefore) {
+    if (solvedCountAfter !== solvedCountBefore + 1) {
       throw new Error(
-        `[cfop-solver] ${stage.slot} did not add an F2L slot: ` +
+        `[cfop-solver] ${stage.slot} did not add exactly one F2L slot: ` +
           `${solvedCountBefore} -> ${solvedCountAfter}`,
       );
-    }
-
-    const newlySolvedSlots = ALL_F2L_SLOTS.filter(
-      (slot) => !completed.has(slot) && isF2LSlotSolved(nextState, slot),
-    );
-    if (newlySolvedSlots.join(" ") !== stage.newlySolvedSlots.join(" ")) {
-      throw new Error(`[cfop-solver] ${stage.slot} newlySolvedSlots mismatch`);
     }
 
     const recordedSlotMoves = result.slotMoves[stage.slot];
@@ -280,7 +302,7 @@ function assertF2LStages(
     }
 
     reproducedMoves.push(...stage.moves);
-    for (const slot of newlySolvedSlots) completed.add(slot);
+    completed.add(stage.slot);
     currentState = nextState;
   }
 
@@ -326,15 +348,21 @@ function assertPLLPhase(before: CubeState, after: CubeState): void {
   }
 }
 
-export function solveCFOPState(state: CubeState): CFOPSolveResult {
-  assertValidCubeState(state);
+type CFOPStatePipelineOptions = Readonly<{
+  cross?: CrossResult;
+  f2l?: F2LSolveOptions;
+}>;
 
-  const cross = solveCross(state);
-  const crossPhase = makePhase("cross", state, cross.moves);
+function solveCFOPStatePipeline(
+  inputState: CubeState,
+  options: CFOPStatePipelineOptions = {},
+): CFOPPipelineResult {
+  const cross = options.cross ?? solveCross(inputState);
+  const crossPhase = makePhase("cross", inputState, cross.moves);
   assertSameState(crossPhase.stateAfter, cross.stateAfter, "Cross");
-  assertCrossPhase(state, crossPhase.stateAfter);
+  assertCrossPhase(inputState, crossPhase.stateAfter);
 
-  const f2l = solveF2L(crossPhase.stateAfter);
+  const f2l = solveF2L(crossPhase.stateAfter, options.f2l);
   const f2lBasePhase = makePhase("f2l", crossPhase.stateAfter, f2l.moves);
   assertSameState(f2lBasePhase.stateAfter, f2l.stateAfter, "F2L");
   assertF2LStages(crossPhase.stateAfter, f2l);
@@ -356,7 +384,7 @@ export function solveCFOPState(state: CubeState): CFOPSolveResult {
     ...pll.moves,
   ];
 
-  const solvedState = applyMoves(state, solution);
+  const solvedState = applyMoves(inputState, solution);
   if (solvedState !== SOLVED_STATE) {
     throw new Error(`[cfop-solver] complete solution did not solve the cube`);
   }
@@ -368,14 +396,6 @@ export function solveCFOPState(state: CubeState): CFOPSolveResult {
   };
 
   return {
-    input: {
-      kind: "state",
-      format: CFOP_FACELET_FORMAT,
-      facelets: state,
-    },
-    scramble: [],
-    scrambledState: state,
-
     cross,
     f2l,
     oll,
@@ -400,22 +420,114 @@ export function solveCFOPState(state: CubeState): CFOPSolveResult {
 
 export function solveCFOP(scramble: readonly Move[]): CFOPSolveResult {
   const scrambleMoves = validateMoveArray(scramble, "scramble");
-  const state = applyMoves(SOLVED_STATE, scrambleMoves);
-  const result = solveCFOPState(state);
+  const scrambledState = applyMoves(SOLVED_STATE, scrambleMoves);
 
   return {
-    ...result,
-    input: {
-      kind: "scramble",
-      format: CFOP_FACELET_FORMAT,
-      facelets: state,
-    },
     scramble: scrambleMoves,
+    scrambledState,
+    ...solveCFOPStatePipeline(scrambledState),
   };
 }
 
-export function solveCFOPFacelets(input: URFDLBFaceletInput): CFOPSolveResult {
-  return solveCFOPState(cubeStateFromFacelets(input));
+export function solveCFOPFromState(inputState: CubeState): CFOPStateSolveResult {
+  if (typeof inputState !== "string" || inputState.length !== 54) {
+    throw new TypeError("[cfop-solver] inputState must contain 54 facelets");
+  }
+
+  return {
+    inputState,
+    ...solveCFOPStatePipeline(inputState),
+  };
+}
+
+function verifiedAlternative(
+  inputState: CubeState,
+  strategy: CFOPAlternativeStrategy,
+  options: CFOPStatePipelineOptions,
+  firstSlot?: F2LSlot,
+): CFOPStateAlternativeResult | null {
+  try {
+    const result: CFOPStateSolveResult = {
+      inputState,
+      ...solveCFOPStatePipeline(inputState, options),
+    };
+    if (!verifyStateSolveResult(result)) return null;
+    if (applyMoves(inputState, result.solution) !== SOLVED_STATE) return null;
+
+    return Object.freeze({
+      strategy,
+      ...(firstSlot === undefined ? {} : { firstSlot }),
+      result,
+    });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Produces a deterministic, bounded set of independently verified CFOP
+ * solutions. Candidate 1 is always the canonical solveCFOPFromState result.
+ */
+export function solveCFOPAlternativesFromState(
+  inputState: CubeState,
+  limit = 3,
+): readonly CFOPStateAlternativeResult[] {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 4) {
+    throw new RangeError(
+      "[cfop-solver] alternative limit must be an integer from 1 to 4",
+    );
+  }
+
+  const canonical = solveCFOPFromState(inputState);
+  if (
+    !verifyStateSolveResult(canonical) ||
+    applyMoves(inputState, canonical.solution) !== SOLVED_STATE
+  ) {
+    throw new Error("[cfop-solver] canonical candidate failed verification");
+  }
+
+  const alternatives: CFOPStateAlternativeResult[] = [Object.freeze({
+    strategy: "DEFAULT",
+    result: canonical,
+  })];
+  const solutionKeys = new Set<string>([canonical.solution.join(" ")]);
+
+  function add(candidate: CFOPStateAlternativeResult | null): void {
+    if (candidate === null || alternatives.length >= limit) return;
+    const key = candidate.result.solution.join(" ");
+    if (solutionKeys.has(key)) return;
+    solutionKeys.add(key);
+    alternatives.push(candidate);
+  }
+
+  try {
+    const crossCandidates = solveCrossCandidates(inputState, 4);
+    const canonicalCrossKey = canonical.cross.moves.join(" ");
+
+    for (const cross of crossCandidates) {
+      if (alternatives.length >= limit) break;
+      if (cross.moves.join(" ") === canonicalCrossKey) continue;
+      add(verifiedAlternative(inputState, "CROSS_VARIANT", { cross }));
+    }
+  } catch {
+    // Cross diversity is optional; bounded F2L strategies may still succeed.
+  }
+
+  if (alternatives.length < limit) {
+    for (const firstSlot of ALL_F2L_SLOTS) {
+      if (alternatives.length >= limit) break;
+      if (isF2LSlotSolved(canonical.cross.stateAfter, firstSlot)) continue;
+
+      add(verifiedAlternative(
+        inputState,
+        "F2L_FIRST_SLOT",
+        { cross: canonical.cross, f2l: { firstSlot } },
+        firstSlot,
+      ));
+    }
+  }
+
+  return Object.freeze(alternatives);
 }
 
 export function solveCFOPFromString(scramble: string): CFOPSolveResult {
@@ -423,7 +535,10 @@ export function solveCFOPFromString(scramble: string): CFOPSolveResult {
 }
 
 
-export function verifySolveResult(result: CFOPSolveResult): boolean {
+function verifyPipelineResult(
+  result: CFOPPipelineResult,
+  inputState: CubeState,
+): boolean {
   try {
     const expectedSolution: Move[] = [
       ...result.phases.cross.moves,
@@ -444,22 +559,14 @@ export function verifySolveResult(result: CFOPSolveResult): boolean {
       return false;
     }
 
-    if (result.input.facelets !== result.scrambledState) {
-      return false;
-    }
-    if (
-      result.input.kind === "scramble" &&
-      applyMoves(SOLVED_STATE, result.scramble) !== result.scrambledState
-    ) return false;
-
     const crossState = applyMoves(
-      result.scrambledState,
+      inputState,
       result.phases.cross.moves,
     );
 
     if (crossState !== result.phases.cross.stateAfter) return false;
-    if (result.phases.cross.stateBefore !== result.scrambledState) return false;
-    assertCrossPhase(result.scrambledState, crossState);
+    if (result.phases.cross.stateBefore !== inputState) return false;
+    assertCrossPhase(inputState, crossState);
 
     const f2lState = applyMoves(crossState, result.phases.f2l.moves);
     if (f2lState !== result.phases.f2l.stateAfter) return false;
@@ -476,7 +583,7 @@ export function verifySolveResult(result: CFOPSolveResult): boolean {
     if (result.phases.pll.stateBefore !== ollState) return false;
     assertPLLPhase(ollState, pllState);
 
-    const finalState = applyMoves(result.scrambledState, result.solution);
+    const finalState = applyMoves(inputState, result.solution);
 
     return (
       finalState === SOLVED_STATE &&
@@ -489,6 +596,23 @@ export function verifySolveResult(result: CFOPSolveResult): boolean {
   }
 }
 
+export function verifySolveResult(result: CFOPSolveResult): boolean {
+  try {
+    const expectedScrambledState = applyMoves(SOLVED_STATE, result.scramble);
+    if (expectedScrambledState !== result.scrambledState) {
+      return false;
+    }
+
+    return verifyPipelineResult(result, result.scrambledState);
+  } catch {
+    return false;
+  }
+}
+
+export function verifyStateSolveResult(result: CFOPStateSolveResult): boolean {
+  return verifyPipelineResult(result, result.inputState);
+}
+
 export function formatMoves(moves: readonly Move[]): string {
   return moves.length === 0 ? "(none)" : moves.join(" ");
 }
@@ -497,15 +621,11 @@ export function formatSolveResult(result: CFOPSolveResult): string {
   const lines: string[] = [];
 
   lines.push("── CFOP 解法 ──────────────────────────────");
-  lines.push(
-    result.input.kind === "scramble"
-      ? `Scramble : ${formatMoves(result.scramble)}`
-      : `Facelets : ${result.input.facelets}`,
-  );
+  lines.push(`Scramble : ${formatMoves(result.scramble)}`);
   lines.push("");
   lines.push(
     `Cross : ${formatMoves(result.phases.cross.moves)}  ` +
-      `(${result.phases.cross.htm}手, actions=${result.cross.actions.length})`,
+      `(${result.phases.cross.htm}手, PDB=${result.cross.pdbDistance})`,
   );
   lines.push(
     `F2L   : ${formatMoves(result.phases.f2l.moves)}  ` +
@@ -560,14 +680,7 @@ export function solveCrossF2LFromString(scramble: string): CFOPSolveResult {
 }
 
 export type { CubeState, Move } from "../cube/moves";
-export type { CrossAction, CrossEdgeObservation, CrossResult, CrossRuleId } from "./cross";
-export type { F2LAction, F2LCase, F2LCaseCategory, F2LResult, F2LStage } from "./f2l";
+export type { CrossResult } from "./cross";
+export type { F2LResult } from "./f2l";
 export type { OLLResult, PLLResult } from "./oll-pll";
 export type { F2LSlot } from "./detection";
-export {
-  CFOP_FACELET_FORMAT,
-  InvalidCubeStateError,
-  assertValidCubeState,
-  cubeStateFromFacelets,
-} from "./state-adapter";
-export type { URFDLBFaceletInput } from "./state-adapter";
