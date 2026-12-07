@@ -235,6 +235,14 @@ export function EvaluatorWorkbench() {
         </p>
 
         <div className={styles.utilityActions}>
+          {ready && !submitting && (
+            <Link className={styles.secondaryButton} href={{
+              pathname: "/solver",
+              query: { facelets: serializeCubeDraftV1(state.draft) },
+            }}>
+              Open cube in Solver
+            </Link>
+          )}
           <button
             className={styles.secondaryButton}
             disabled={submitting}

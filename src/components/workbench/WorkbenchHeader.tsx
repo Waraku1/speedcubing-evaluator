@@ -29,6 +29,7 @@ export function WorkbenchHeader({
         <nav aria-label="Primary" className={styles.primaryNav}>
           <Link href="/">Evaluate</Link>
           <Link href="/detect" prefetch={false}>Scanner</Link>
+          <Link href="/solver">Solver</Link>
           <Link href="/saved">Saved</Link>
           <Link href="/logs">Procedures</Link>
         </nav>
