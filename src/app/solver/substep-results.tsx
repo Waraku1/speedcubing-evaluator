@@ -1,10 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import type { DemandVector } from "@/lib/evaluator/demand/DemandVector";
+import type { ReferenceDemandVector } from "@/lib/cfop-solver/substep-reference-model";
 import type { CandidateAnalysis, SubstepCandidate, SubstepResult } from "@/lib/cfop-solver/substep-types";
 
-const metrics: { key: keyof DemandVector; label: string }[] = [
+const metrics: { key: keyof ReferenceDemandVector; label: string }[] = [
   { key: "fingerDemand", label: "Finger" },
   { key: "gripDemand", label: "Grip" },
   { key: "orientationDemand", label: "Orientation" },
@@ -20,7 +20,7 @@ const statuses: Record<SubstepResult["status"], string> = {
   "no-solution": "No Solution Found Within Budget",
 };
 
-type SortKey = "length" | keyof DemandVector;
+type SortKey = "length" | keyof ReferenceDemandVector;
 
 type AnalyzedCandidate = { candidate: SubstepCandidate; analysis: CandidateAnalysis };
 
@@ -41,7 +41,7 @@ export function DemandDetails({ candidate, analysis }: {
   analysis: CandidateAnalysis;
 }) {
   if (analysis.status === "unsupported") {
-    return <p>現在の AES Demand モデルには {analysis.moves.join("、")} の動作定義がありません。</p>;
+    return <p>現在の参考モデルには {analysis.moves.join("、")} の動作定義がありません。</p>;
   }
   return <div className="candidate-table">
     {analysis.experimentalProfile && <p className="small-note">実験的推定 · {analysis.experimentalProfile} · 実測による校正前</p>}
@@ -91,22 +91,23 @@ export function SubstepResults({
       </p>
     </div></div>
     {candidates.length > 0 && <>
+      <p className="small-note">Finger、Grip、Orientation、Continuity は候補比較用のモデル参考推定です。DomainDemandV1 とは別の指標です。</p>
       <div className="candidate-settings">
         <div className="slice-demand-option">
           <label><input type="checkbox" checked={experimentalSliceDemand} aria-describedby="slice-demand-help"
             onChange={event => onExperimentalSliceDemandChange(event.target.checked)} /> Experimental Slice Demand</label>
-          <small id="slice-demand-help" className="small-note">M/E/S の Demand を実測による校正前のモデルで推定します。</small>
+          <small id="slice-demand-help" className="small-note">M/E/S は未校正の slice-demand-v1 で推定します。</small>
         </div>
         <div className="candidate-sort">
           <label>並べ替え <select value={sort} onChange={event => setSort(event.target.value as SortKey)}>
             <option value="length">手数</option>
-            {metrics.map(({ key, label }) => <option key={key} value={key}>{label} Demand</option>)}
+            {metrics.map(({ key, label }) => <option key={key} value={key}>{label} 推定</option>)}
           </select></label>
         </div>
       </div>
       <div className="candidate-table">
         <table>
-          <thead><tr><th scope="col">手順</th><th scope="col">手数</th><th scope="col">Slice</th><th scope="col">回転</th><th scope="col">AES Demand</th><th scope="col">操作</th></tr></thead>
+          <thead><tr><th scope="col">手順</th><th scope="col">手数</th><th scope="col">Slice</th><th scope="col">回転</th><th scope="col">モデル参考推定</th><th scope="col">操作</th></tr></thead>
           <tbody>{candidates.map(({ candidate, analysis }) => <tr key={candidate.algorithm}>
             <th scope="row">
               <code>{candidate.algorithm}</code>

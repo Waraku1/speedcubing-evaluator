@@ -1,6 +1,6 @@
 import Cube from "cubejs";
 import { applyMoves, type Move } from "../cube/moves";
-import { assertValidCubeState } from "./state-adapter";
+import { assertPhysicallySolvableCubeFaceletsV1 } from "../cube/cubeFaceletValidationV1";
 import { CUBE_FACES, type CubeFace, type SearchMove } from "./substep-types";
 
 const CENTERS = [4, 13, 22, 31, 40, 49];
@@ -37,7 +37,7 @@ function centerKey(facelets: string): string {
 }
 
 export function selectFrame(facelets: string, down: CubeFace, front: CubeFace) {
-  assertValidCubeState(facelets);
+  assertPhysicallySolvableCubeFaceletsV1(facelets);
   const start = Cube.fromString(facelets);
   // These six setups put each possible centre on D. A y setup selects F.
   for (const tilt of ["", "x", "x'", "x2", "z", "z'"]) {

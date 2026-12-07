@@ -1,5 +1,4 @@
-import type { ExecutionMove } from "../transition/ExecutionMove";
-import type { SliceExecutionProfile } from "./SliceExecutionProfile";
+import { Move } from "../../cube/cube";
 
 import { HumanState } from "../state/HumanState";
 
@@ -14,11 +13,10 @@ from "./HumanStateReducer";
 
 export function applyMovePhysics(
   state: HumanState,
-  move: ExecutionMove,
-  sliceProfile?: SliceExecutionProfile,
+  move: Move
 ): HumanState {
   const demand =
-    extractActionDemand(move, sliceProfile);
+    extractActionDemand(move);
 
   const effect =
     mapDemandToEffect(

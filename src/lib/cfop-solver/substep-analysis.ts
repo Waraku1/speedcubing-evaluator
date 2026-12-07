@@ -1,8 +1,5 @@
-import { EvaluatorPipeline } from "../evaluator/pipeline/EvaluatorPipeline";
 import { createInitialHumanState } from "../evaluator/transition/HumanStateFactory";
-import { generateTransitions } from "../evaluator/transition/TransitionGenerator";
-import { isSliceExecutionMove } from "../evaluator/transition/ExecutionMove";
-import type { SliceExecutionProfile } from "../evaluator/physics/SliceExecutionProfile";
+import { extractReferenceDemand, generateReferenceTransitions, isSliceExecutionMove, type SliceExecutionProfile } from "./substep-reference-model";
 import type { CandidateAnalysis, SearchMove } from "./substep-types";
 
 export function analyzeSubstep(
@@ -12,9 +9,8 @@ export function analyzeSubstep(
   const slices = moves.filter(isSliceExecutionMove);
   if (slices.length && !sliceProfile) return { status: "unsupported", moves: [...new Set(slices)] };
 
-  const { vectors } = new EvaluatorPipeline().advanceToDemand(
-    generateTransitions(createInitialHumanState(), moves, sliceProfile),
-  );
+  const vectors = generateReferenceTransitions(createInitialHumanState(), moves, sliceProfile)
+    .map(extractReferenceDemand);
   const totals = vectors.reduce((total, vector) => ({
     fingerDemand: total.fingerDemand + vector.fingerDemand,
     gripDemand: total.gripDemand + vector.gripDemand,

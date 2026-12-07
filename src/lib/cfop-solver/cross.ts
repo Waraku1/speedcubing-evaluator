@@ -1,441 +1,433 @@
 /**
- * Human-style aligned D-cross recognition.
+ * cross.ts — complete optimal D-cross solver
  *
- * The rules use a temporary U-layer daisy: lift each D edge according to its
- * visible layer/orientation, then align its side color and insert with a half
- * turn. This is deliberately easy to explain and contains no state-indexed
- * solution table. U setups protect finished daisy petals; edge order prefers
- * keeping any F2L slot that is already solved.
+ * Uses a compact 4-edge pattern database with exactly 190,080 reachable
+ * cross states. This is not a full-cube solver and never imports cubejs or
+ * complete-solver.ts.
+ *
+ * At runtime a PDB-guided depth-first search chooses a cross solution that:
+ *   - finishes the aligned D cross,
+ *   - uses at most 8 moves,
+ *   - does not increase the number of solved F2L slots.
  */
 
 import {
-  applyMoves,
+  applyMove,
   type CubeState,
   type Move,
 } from "../cube/moves";
 
 import {
-  ALL_F2L_SLOTS,
   EDGE_POSITIONS,
   countSolvedF2LSlots,
   isAlignedCrossSolved,
-  isF2LSlotSolved,
   locateEdge,
-  type F2LSlot,
 } from "./detection";
-
-export type CrossEdgeName = "DF" | "DR" | "DB" | "DL";
-export type CrossLayer = "U" | "middle" | "D";
-export type CrossOrientation = "D-on-U/D" | "D-on-side";
-export type CrossRuleId =
-  | "U-oriented"
-  | "U-flipped-extract"
-  | "middle-lift"
-  | "D-oriented-lift"
-  | "D-flipped-extract"
-  | "align-and-insert";
-
-export type CrossEdgeObservation = {
-  edge: CrossEdgeName;
-  position: string;
-  layer: CrossLayer;
-  stickerFace: "U" | "R" | "F" | "D" | "L" | "B";
-  orientation: CrossOrientation;
-  correctSlot: boolean;
-  flippedInSlot: boolean;
-  caseId: string;
-};
-
-export type CrossAction = {
-  target: CrossEdgeName;
-  ruleId: CrossRuleId;
-  caseId: string;
-  action: string;
-  algorithm: Move[];
-  observation: CrossEdgeObservation;
-  protectedEdges: CrossEdgeName[];
-  newlySolvedEdges: CrossEdgeName[];
-  stateBefore: CubeState;
-  stateAfter: CubeState;
-};
 
 export type CrossResult = {
   moves: Move[];
   depth: number;
   stateAfter: CubeState;
-  actions: CrossAction[];
-  decisionCount: number;
+  pdbDistance: number;
+  searchedNodes: number;
 };
 
-type SideFace = "R" | "F" | "L" | "B";
-
-type CrossEdgeDefinition = {
-  name: CrossEdgeName;
-  colors: readonly [string, string];
-  goalCode: number;
-  daisyPosition: number;
-  insertionFace: SideFace;
-};
-
-type RuleCandidate = {
-  ruleId: CrossRuleId;
-  moves: Move[];
-  stateAfter: CubeState;
-};
-
-type EdgePlan = {
-  targetIndex: number;
-  actions: CrossAction[];
-  moves: Move[];
-  stateAfter: CubeState;
-  decisionCount: number;
-};
-
-const POSITION_NAMES = [
-  "UF", "UR", "UB", "UL",
-  "FR", "FL", "BR", "BL",
-  "DF", "DR", "DB", "DL",
-] as const;
-
-const FACE_NAMES = ["U", "R", "F", "D", "L", "B"] as const;
-
-const CROSS_EDGES: readonly CrossEdgeDefinition[] = [
-  { name: "DF", colors: ["D", "F"], goalCode: 16, daisyPosition: 0, insertionFace: "F" },
-  { name: "DR", colors: ["D", "R"], goalCode: 18, daisyPosition: 1, insertionFace: "R" },
-  { name: "DB", colors: ["D", "B"], goalCode: 20, daisyPosition: 2, insertionFace: "B" },
-  { name: "DL", colors: ["D", "L"], goalCode: 22, daisyPosition: 3, insertionFace: "L" },
+const CROSS_MOVES: readonly Move[] = [
+  "U", "U'", "U2",
+  "R", "R'", "R2",
+  "F", "F'", "F2",
+  "D", "D'", "D2",
+  "L", "L'", "L2",
+  "B", "B'", "B2",
 ];
 
-const U_SETUPS: readonly (readonly Move[])[] = [[], ["U"], ["U'"], ["U2"]];
+const EDGE_STATE_COUNT = 24;
+const CROSS_KEY_SPACE = EDGE_STATE_COUNT ** 4;
+const REACHABLE_CROSS_STATES = 190_080;
+const CROSS_NODE_LIMIT = 250_000;
+const CROSS_CANDIDATE_LIMIT = 4;
+const CROSS_CANDIDATE_NODE_LIMIT = CROSS_NODE_LIMIT * CROSS_CANDIDATE_LIMIT;
 
-export const CROSS_CANONICAL_RULES: readonly CrossRuleId[] = [
-  "U-oriented",
-  "U-flipped-extract",
-  "middle-lift",
-  "D-oriented-lift",
-  "D-flipped-extract",
-  "align-and-insert",
-];
+// DF, DR, DB, DL in solved positions and orientations.
+const CROSS_GOAL_CODES = [16, 18, 20, 22] as const;
 
-function solvedEdges(state: CubeState): CrossEdgeName[] {
-  return CROSS_EDGES
-    .filter((edge) => locateEdge(state, ...edge.colors).code === edge.goalCode)
-    .map((edge) => edge.name);
+let edgeTransitions: readonly Uint8Array[] | null = null;
+let crossDistances: Int8Array | null = null;
+
+function faceOf(move: Move): string {
+  return move[0];
 }
 
-function stickerFace(position: number, orientation: 0 | 1): typeof FACE_NAMES[number] {
-  const stickerIndex = EDGE_POSITIONS[position][orientation === 0 ? 0 : 1];
-  return FACE_NAMES[Math.floor(stickerIndex / 9)];
-}
-
-function sideFaces(position: number): SideFace[] {
-  return POSITION_NAMES[position]
-    .split("")
-    .filter((face) => face !== "U" && face !== "D") as SideFace[];
-}
-
-function quarterTurns(face: SideFace): Move[][] {
-  return [[face], [`${face}'` as Move]];
-}
-
-function solvedF2LSlots(state: CubeState): F2LSlot[] {
-  return ALL_F2L_SLOTS.filter((slot) => isF2LSlotSolved(state, slot));
-}
-
-function candidateScore(
-  state: CubeState,
-  moves: readonly Move[],
-  favoredSlots: ReadonlySet<F2LSlot>,
+function packCrossCodes(
+  df: number,
+  dr: number,
+  db: number,
+  dl: number,
 ): number {
-  let retainedFavored = 0;
-  for (const slot of favoredSlots) {
-    if (isF2LSlotSolved(state, slot)) retainedFavored++;
+  return ((df * 24 + dr) * 24 + db) * 24 + dl;
+}
+
+function unpackCrossKey(key: number): [number, number, number, number] {
+  const dl = key % 24;
+  key = (key - dl) / 24;
+
+  const db = key % 24;
+  key = (key - db) / 24;
+
+  const dr = key % 24;
+  const df = (key - dr) / 24;
+
+  return [df, dr, db, dl];
+}
+
+const CROSS_GOAL_KEY = packCrossCodes(...CROSS_GOAL_CODES);
+
+function getCrossKey(state: CubeState): number {
+  return packCrossCodes(
+    locateEdge(state, "D", "F").code,
+    locateEdge(state, "D", "R").code,
+    locateEdge(state, "D", "B").code,
+    locateEdge(state, "D", "L").code,
+  );
+}
+
+function buildEdgeTransitions(): readonly Uint8Array[] {
+  if (edgeTransitions !== null) return edgeTransitions;
+
+  const tables = CROSS_MOVES.map(() => new Uint8Array(24));
+
+  for (let moveIndex = 0; moveIndex < CROSS_MOVES.length; moveIndex++) {
+    const move = CROSS_MOVES[moveIndex];
+
+    for (let code = 0; code < 24; code++) {
+      const position = Math.floor(code / 2);
+      const orientation = code % 2;
+      const [firstIndex, secondIndex] = EDGE_POSITIONS[position];
+
+      const marker = Array<string>(54).fill(".");
+      marker[firstIndex] = orientation === 0 ? "A" : "B";
+      marker[secondIndex] = orientation === 0 ? "B" : "A";
+
+      const moved = applyMove(marker.join(""), move);
+      let nextCode = -1;
+
+      for (let nextPosition = 0; nextPosition < EDGE_POSITIONS.length; nextPosition++) {
+        const [a, b] = EDGE_POSITIONS[nextPosition];
+
+        if (moved[a] === "A" && moved[b] === "B") {
+          nextCode = nextPosition * 2;
+          break;
+        }
+
+        if (moved[a] === "B" && moved[b] === "A") {
+          nextCode = nextPosition * 2 + 1;
+          break;
+        }
+      }
+
+      if (nextCode < 0) {
+        throw new Error(`[solveCross] failed to build edge transition for ${move}/${code}`);
+      }
+
+      tables[moveIndex][code] = nextCode;
+    }
   }
-  return retainedFavored * 10_000 + countSolvedF2LSlots(state) * 100 - moves.length;
+
+  edgeTransitions = tables;
+  return tables;
 }
 
-function isDaisyEdge(state: CubeState, edgeIndex: number): boolean {
-  const edge = CROSS_EDGES[edgeIndex];
-  const location = locateEdge(state, ...edge.colors);
-  return location.position < 4 && stickerFace(location.position, location.orientation) === "U";
+function moveCrossKey(key: number, moveIndex: number): number {
+  const transitions = buildEdgeTransitions()[moveIndex];
+  const [df, dr, db, dl] = unpackCrossKey(key);
+
+  return packCrossCodes(
+    transitions[df],
+    transitions[dr],
+    transitions[db],
+    transitions[dl],
+  );
 }
 
-function daisyEdges(state: CubeState): number[] {
-  return CROSS_EDGES
-    .map((_, index) => index)
-    .filter((index) => isDaisyEdge(state, index));
-}
+function buildCrossDistances(): Int8Array {
+  if (crossDistances !== null) return crossDistances;
 
-function preservesDaisyEdges(state: CubeState, protectedEdges: readonly number[]): boolean {
-  return protectedEdges.every((index) => isDaisyEdge(state, index));
-}
+  const distances = new Int8Array(CROSS_KEY_SPACE);
+  distances.fill(-1);
 
-export function inspectCrossEdge(
-  state: CubeState,
-  edgeName: CrossEdgeName,
-): CrossEdgeObservation {
-  const edge = CROSS_EDGES.find((candidate) => candidate.name === edgeName);
-  if (edge === undefined) throw new Error(`[solveCross] unknown cross edge ${edgeName}`);
+  const queue = new Int32Array(REACHABLE_CROSS_STATES);
+  let head = 0;
+  let tail = 0;
 
-  const location = locateEdge(state, ...edge.colors);
-  const layer: CrossLayer = location.position < 4
-    ? "U"
-    : location.position < 8
-      ? "middle"
-      : "D";
-  const face = stickerFace(location.position, location.orientation);
-  const orientation: CrossOrientation = face === "U" || face === "D"
-    ? "D-on-U/D"
-    : "D-on-side";
-  const correctSlot = location.code === edge.goalCode;
-  const flippedInSlot = location.position === edge.goalCode / 2 && !correctSlot;
+  queue[tail++] = CROSS_GOAL_KEY;
+  distances[CROSS_GOAL_KEY] = 0;
 
-  return {
-    edge: edgeName,
-    position: POSITION_NAMES[location.position],
-    layer,
-    stickerFace: face,
-    orientation,
-    correctSlot,
-    flippedInSlot,
-    caseId: [
-      "cross",
-      layer,
-      orientation === "D-on-U/D" ? "oriented" : "side-facing",
-      correctSlot ? "aligned" : flippedInSlot ? "flipped-slot" : "wrong-slot",
-    ].join("-"),
-  };
-}
+  while (head < tail) {
+    const key = queue[head++];
+    const nextDistance = distances[key] + 1;
 
-function actionDescription(ruleId: CrossRuleId): string {
-  switch (ruleId) {
-    case "U-oriented": return "Keep this D-up daisy edge on U.";
-    case "U-flipped-extract": return "Move the side-facing U-layer edge into the middle layer.";
-    case "middle-lift": return "Lift the middle-layer edge into a free U-layer daisy position.";
-    case "D-oriented-lift": return "Lift the D-up bottom edge with a side-face half turn.";
-    case "D-flipped-extract": return "Move the side-facing D-layer edge into the middle layer.";
-    case "align-and-insert": return "Align the side color with its center and insert with a half turn.";
+    for (let moveIndex = 0; moveIndex < CROSS_MOVES.length; moveIndex++) {
+      const nextKey = moveCrossKey(key, moveIndex);
+
+      if (distances[nextKey] !== -1) continue;
+
+      distances[nextKey] = nextDistance;
+      queue[tail++] = nextKey;
+    }
   }
+
+  if (tail !== REACHABLE_CROSS_STATES) {
+    throw new Error(
+      `[solveCross] cross PDB size mismatch: expected ${REACHABLE_CROSS_STATES}, got ${tail}`,
+    );
+  }
+
+  crossDistances = distances;
+  return distances;
 }
 
-function newlySolved(before: CubeState, after: CubeState): CrossEdgeName[] {
-  const beforeSolved = new Set(solvedEdges(before));
-  return solvedEdges(after).filter((edge) => !beforeSolved.has(edge));
-}
-
-function createAction(
+function isPhaseSafeCrossGoal(
   before: CubeState,
-  targetIndex: number,
-  candidate: RuleCandidate,
-): CrossAction {
-  const observation = inspectCrossEdge(before, CROSS_EDGES[targetIndex].name);
-  return {
-    target: CROSS_EDGES[targetIndex].name,
-    ruleId: candidate.ruleId,
-    caseId: observation.caseId,
-    action: actionDescription(candidate.ruleId),
-    algorithm: [...candidate.moves],
-    observation,
-    protectedEdges: solvedEdges(before),
-    newlySolvedEdges: newlySolved(before, candidate.stateAfter),
-    stateBefore: before,
-    stateAfter: candidate.stateAfter,
-  };
+  candidate: CubeState,
+): boolean {
+  if (!isAlignedCrossSolved(candidate).solved) return false;
+
+  return countSolvedF2LSlots(candidate) <= countSolvedF2LSlots(before);
 }
 
-function chooseRuleCandidate(
-  candidates: readonly RuleCandidate[],
-  favoredSlots: ReadonlySet<F2LSlot>,
-): RuleCandidate {
-  const selected = [...candidates].sort(
-    (left, right) =>
-      candidateScore(right.stateAfter, right.moves, favoredSlots) -
-      candidateScore(left.stateAfter, left.moves, favoredSlots),
-  )[0];
-  if (selected === undefined) throw new Error(`[solveCross] no semantic rule candidate`);
-  return selected;
-}
-
-function nextDaisyRule(
+export function solveCross(
   state: CubeState,
-  targetIndex: number,
-  favoredSlots: ReadonlySet<F2LSlot>,
-): { selected: RuleCandidate; decisionCount: number } {
-  const edge = CROSS_EDGES[targetIndex];
-  const location = locateEdge(state, ...edge.colors);
-  const layer: CrossLayer = location.position < 4
-    ? "U"
-    : location.position < 8
-      ? "middle"
-      : "D";
-  const dStickerFace = stickerFace(location.position, location.orientation);
-  const protectedPetals = daisyEdges(state).filter((index) => index !== targetIndex);
-  const candidates: RuleCandidate[] = [];
-  let decisionCount = 0;
+  maxDepth = 8,
+): CrossResult {
+  if (isAlignedCrossSolved(state).solved) {
+    return {
+      moves: [],
+      depth: 0,
+      stateAfter: state,
+      pdbDistance: 0,
+      searchedNodes: 0,
+    };
+  }
 
-  const consider = (
-    moves: Move[],
-    ruleId: CrossRuleId,
-    accepts: (stateAfter: CubeState) => boolean,
-  ): void => {
-    decisionCount++;
-    const stateAfter = applyMoves(state, moves);
-    if (!accepts(stateAfter)) return;
-    if (!preservesDaisyEdges(stateAfter, protectedPetals)) return;
-    candidates.push({ ruleId, moves, stateAfter });
-  };
+  const distances = buildCrossDistances();
+  const startKey = getCrossKey(state);
+  const lowerBound = distances[startKey];
 
-  if (layer === "D" && dStickerFace === "D") {
-    const face = sideFaces(location.position)[0];
-    for (const setup of U_SETUPS) {
-      consider([...setup, `${face}2` as Move], "D-oriented-lift", (stateAfter) =>
-        isDaisyEdge(stateAfter, targetIndex),
+  if (lowerBound < 0) {
+    throw new Error(`[solveCross] invalid physical cross state`);
+  }
+
+  if (lowerBound > maxDepth) {
+    throw new Error(
+      `[solveCross] cross requires at least ${lowerBound} moves, above maxDepth=${maxDepth}`,
+    );
+  }
+
+  let searchedNodes = 0;
+  const path: Move[] = [];
+  let solutionState: CubeState | null = null;
+
+  function dfs(
+    currentState: CubeState,
+    currentKey: number,
+    remaining: number,
+    lastFace: string | null,
+  ): boolean {
+    searchedNodes++;
+
+    if (searchedNodes > CROSS_NODE_LIMIT) {
+      throw new Error(
+        `[solveCross] node limit exceeded: ${CROSS_NODE_LIMIT}`,
       );
     }
-  } else if (layer === "middle") {
-    for (const face of sideFaces(location.position)) {
-      for (const turn of quarterTurns(face)) {
-        for (const setup of U_SETUPS) {
-          consider([...setup, ...turn], "middle-lift", (stateAfter) =>
-            isDaisyEdge(stateAfter, targetIndex),
-          );
-        }
-      }
+
+    const minimumRemaining = distances[currentKey];
+    if (minimumRemaining < 0 || minimumRemaining > remaining) return false;
+
+    if (remaining === 0) {
+      if (currentKey !== CROSS_GOAL_KEY) return false;
+      if (!isPhaseSafeCrossGoal(state, currentState)) return false;
+
+      solutionState = currentState;
+      return true;
     }
-  } else {
-    for (const face of sideFaces(location.position)) {
-      for (const turn of quarterTurns(face)) {
-        const setups = layer === "U" ? [[] as Move[]] : U_SETUPS;
-        for (const setup of setups) {
-          consider(
-            [...setup, ...turn],
-            layer === "U" ? "U-flipped-extract" : "D-flipped-extract",
-            (stateAfter) => {
-              const next = locateEdge(stateAfter, ...edge.colors);
-              return next.position >= 4 && next.position < 8;
-            },
-          );
-        }
+
+    for (let moveIndex = 0; moveIndex < CROSS_MOVES.length; moveIndex++) {
+      const move = CROSS_MOVES[moveIndex];
+      const face = faceOf(move);
+
+      if (face === lastFace) continue;
+
+      const nextKey = moveCrossKey(currentKey, moveIndex);
+      if (distances[nextKey] > remaining - 1) continue;
+
+      const nextState = applyMove(currentState, move);
+      path.push(move);
+
+      if (dfs(nextState, nextKey, remaining - 1, face)) return true;
+
+      path.pop();
+    }
+
+    return false;
+  }
+
+  for (let depth = lowerBound; depth <= maxDepth; depth++) {
+    path.length = 0;
+
+    if (dfs(state, startKey, depth, null)) {
+      if (solutionState === null) {
+        throw new Error(`[solveCross] internal solution-state error`);
       }
+
+      return {
+        moves: [...path],
+        depth: path.length,
+        stateAfter: solutionState,
+        pdbDistance: lowerBound,
+        searchedNodes,
+      };
     }
   }
 
-  return { selected: chooseRuleCandidate(candidates, favoredSlots), decisionCount };
+  throw new Error(
+    `[solveCross] no phase-safe aligned cross found within ${maxDepth} moves; ` +
+      `pdbDistance=${lowerBound}, searchedNodes=${searchedNodes}`,
+  );
 }
 
-function planEdgeToDaisy(
+/**
+ * Enumerates distinct shortest phase-safe Cross solutions in the same
+ * deterministic move order used by solveCross. Searching stops at the first
+ * depth that contains a phase-safe solution, so longer identity-padded paths
+ * are never used to manufacture diversity.
+ */
+export function solveCrossCandidates(
   state: CubeState,
-  targetIndex: number,
-  favoredSlots: ReadonlySet<F2LSlot>,
-): EdgePlan {
-  let currentState = state;
-  const moves: Move[] = [];
-  const actions: CrossAction[] = [];
-  let decisionCount = 0;
-
-  for (let step = 0; step < 3 && !isDaisyEdge(currentState, targetIndex); step++) {
-    const rule = nextDaisyRule(currentState, targetIndex, favoredSlots);
-    decisionCount += rule.decisionCount;
-    actions.push(createAction(currentState, targetIndex, rule.selected));
-    moves.push(...rule.selected.moves);
-    currentState = rule.selected.stateAfter;
+  limit = CROSS_CANDIDATE_LIMIT,
+  maxDepth = 8,
+): CrossResult[] {
+  if (!Number.isInteger(limit) || limit < 1 || limit > CROSS_CANDIDATE_LIMIT) {
+    throw new RangeError(
+      `[solveCrossCandidates] limit must be an integer from 1 to ${CROSS_CANDIDATE_LIMIT}`,
+    );
   }
 
-  if (!isDaisyEdge(currentState, targetIndex)) {
-    throw new Error(`[solveCross] daisy rules did not lift ${CROSS_EDGES[targetIndex].name}`);
-  }
-
-  return { targetIndex, actions, moves, stateAfter: currentState, decisionCount };
-}
-
-function insertionCandidates(state: CubeState, targetIndex: number): RuleCandidate[] {
-  const edge = CROSS_EDGES[targetIndex];
-  const candidates: RuleCandidate[] = [];
-
-  for (const setup of U_SETUPS) {
-    const aligned = applyMoves(state, setup);
-    const location = locateEdge(aligned, ...edge.colors);
-    if (location.position !== edge.daisyPosition) continue;
-    if (stickerFace(location.position, location.orientation) !== "U") continue;
-
-    const moves = [...setup, `${edge.insertionFace}2` as Move];
-    const stateAfter = applyMoves(state, moves);
-    if (locateEdge(stateAfter, ...edge.colors).code !== edge.goalCode) continue;
-    candidates.push({ ruleId: "align-and-insert", moves, stateAfter });
-  }
-
-  return candidates;
-}
-
-function updateFavoredSlots(state: CubeState, favoredSlots: Set<F2LSlot>): void {
-  for (const slot of solvedF2LSlots(state)) favoredSlots.add(slot);
-}
-
-export function solveCross(state: CubeState): CrossResult {
   if (isAlignedCrossSolved(state).solved) {
-    return { moves: [], depth: 0, stateAfter: state, actions: [], decisionCount: 0 };
+    return [{
+      moves: [],
+      depth: 0,
+      stateAfter: state,
+      pdbDistance: 0,
+      searchedNodes: 0,
+    }];
   }
 
-  let currentState = state;
-  const moves: Move[] = [];
-  const actions: CrossAction[] = [];
-  const favoredSlots = new Set<F2LSlot>(solvedF2LSlots(state));
-  let decisionCount = 0;
+  const distances = buildCrossDistances();
+  const startKey = getCrossKey(state);
+  const lowerBound = distances[startKey];
 
-  while (daisyEdges(currentState).length < CROSS_EDGES.length) {
-    const plans = CROSS_EDGES
-      .map((_, index) => index)
-      .filter((index) => !isDaisyEdge(currentState, index))
-      .map((index) => planEdgeToDaisy(currentState, index, favoredSlots));
-    decisionCount += plans.reduce((sum, plan) => sum + plan.decisionCount, 0);
-
-    const selected = plans.sort((left, right) =>
-      candidateScore(right.stateAfter, right.moves, favoredSlots) -
-      candidateScore(left.stateAfter, left.moves, favoredSlots),
-    )[0];
-    if (selected === undefined) throw new Error(`[solveCross] no D edge can be lifted`);
-
-    currentState = selected.stateAfter;
-    moves.push(...selected.moves);
-    actions.push(...selected.actions);
-    updateFavoredSlots(currentState, favoredSlots);
+  if (lowerBound < 0) {
+    throw new Error(`[solveCrossCandidates] invalid physical cross state`);
   }
 
-  while (!isAlignedCrossSolved(currentState).solved) {
-    const plans = CROSS_EDGES
-      .map((_, index) => index)
-      .filter((index) => locateEdge(currentState, ...CROSS_EDGES[index].colors).code !== CROSS_EDGES[index].goalCode)
-      .map((targetIndex) => {
-        const candidates = insertionCandidates(currentState, targetIndex);
-        decisionCount += U_SETUPS.length;
-        const selected = chooseRuleCandidate(candidates, favoredSlots);
-        return { targetIndex, selected };
-      });
-
-    const plan = plans.sort((left, right) =>
-      candidateScore(right.selected.stateAfter, right.selected.moves, favoredSlots) -
-      candidateScore(left.selected.stateAfter, left.selected.moves, favoredSlots),
-    )[0];
-    if (plan === undefined) throw new Error(`[solveCross] no daisy edge can be inserted`);
-
-    const before = currentState;
-    currentState = plan.selected.stateAfter;
-    moves.push(...plan.selected.moves);
-    actions.push(createAction(before, plan.targetIndex, plan.selected));
-    updateFavoredSlots(currentState, favoredSlots);
+  if (lowerBound > maxDepth) {
+    throw new Error(
+      `[solveCrossCandidates] cross requires at least ${lowerBound} moves, ` +
+        `above maxDepth=${maxDepth}`,
+    );
   }
 
-  return {
-    moves,
-    depth: moves.length,
-    stateAfter: currentState,
-    actions,
-    decisionCount,
-  };
+  let searchedNodes = 0;
+  let nodeLimitReached = false;
+  const path: Move[] = [];
+  const seen = new Set<string>();
+
+  for (let depth = lowerBound; depth <= maxDepth; depth++) {
+    const results: CrossResult[] = [];
+
+    function collect(
+      currentState: CubeState,
+      currentKey: number,
+      remaining: number,
+      lastFace: string | null,
+    ): boolean {
+      searchedNodes++;
+      if (searchedNodes > CROSS_CANDIDATE_NODE_LIMIT) {
+        nodeLimitReached = true;
+        return true;
+      }
+
+      const minimumRemaining = distances[currentKey];
+      if (minimumRemaining < 0 || minimumRemaining > remaining) return false;
+
+      if (remaining === 0) {
+        if (currentKey !== CROSS_GOAL_KEY) return false;
+        if (!isPhaseSafeCrossGoal(state, currentState)) return false;
+
+        const key = path.join(" ");
+        if (!seen.has(key)) {
+          seen.add(key);
+          results.push({
+            moves: [...path],
+            depth: path.length,
+            stateAfter: currentState,
+            pdbDistance: lowerBound,
+            searchedNodes,
+          });
+        }
+        return results.length >= limit;
+      }
+
+      for (let moveIndex = 0; moveIndex < CROSS_MOVES.length; moveIndex++) {
+        const move = CROSS_MOVES[moveIndex];
+        const face = faceOf(move);
+        if (face === lastFace) continue;
+
+        const nextKey = moveCrossKey(currentKey, moveIndex);
+        if (distances[nextKey] > remaining - 1) continue;
+
+        path.push(move);
+        const shouldStop = collect(
+          applyMove(currentState, move),
+          nextKey,
+          remaining - 1,
+          face,
+        );
+        path.pop();
+
+        if (shouldStop) return true;
+      }
+
+      return false;
+    }
+
+    path.length = 0;
+    collect(state, startKey, depth, null);
+
+    if (results.length > 0) return results;
+    if (nodeLimitReached) {
+      throw new Error(
+        `[solveCrossCandidates] node limit exceeded: ${CROSS_CANDIDATE_NODE_LIMIT}`,
+      );
+    }
+  }
+
+  throw new Error(
+    `[solveCrossCandidates] no phase-safe aligned cross found within ${maxDepth} moves; ` +
+      `pdbDistance=${lowerBound}, searchedNodes=${searchedNodes}`,
+  );
 }
 
-export function getCrossCanonicalRuleCount(): number {
-  return CROSS_CANONICAL_RULES.length;
+export function getCrossPatternDatabaseSize(): number {
+  const distances = buildCrossDistances();
+  let count = 0;
+
+  for (const distance of distances) {
+    if (distance >= 0) count++;
+  }
+
+  return count;
 }
 
-export const registeredCrossRules = CROSS_CANONICAL_RULES;
+export const registeredCrossMoves = CROSS_MOVES;

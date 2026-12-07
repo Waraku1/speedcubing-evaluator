@@ -1,87 +1,49 @@
 /**
- * Canonical human F2L recognition.
+ * f2l.ts — complete macro-based human F2L solver
  *
- * A pair trapped outside its target slot is first extracted with a visible
- * slot trigger. The resulting pair is normalized by AUF into the FR frame,
- * classified as one of 41 canonical cases, and solved with one shared human
- * algorithm transformed to FR/FL/BR/BL by face symmetry.
+ * Instead of raw-move BFS, this solver searches only over standard human F2L
+ * macros:
+ *   - U / U' / U2 setups
+ *   - four safe triggers for each currently unsolved slot
+ *
+ * Each trigger preserves the aligned D cross and every other F2L slot. The
+ * search abstraction tracks only the target pair and the four-slot solved
+ * mask, so the state space is at most 576 × 16 states per target slot.
  */
 
 import {
   applyMoves,
-  cancelMoves,
   type CubeState,
   type Move,
 } from "../cube/moves";
 
 import {
   ALL_F2L_SLOTS,
-  CORNER_POSITIONS,
-  EDGE_POSITIONS,
   countSolvedF2LSlots,
+  getF2LPairKey,
+  getF2LSolvedMask,
+  getF2LSlotStatus,
   getUnsolvedF2LSlots,
   isAlignedCrossSolved,
   isF2LSolved,
   isF2LSlotSolved,
-  locateCorner,
-  locateEdge,
-  type CornerLocation,
-  type EdgeLocation,
   type F2LSlot,
 } from "./detection";
 
-import {
-  CANONICAL_F2L_CASES,
-  bothInSlotCaseNumber,
-  cornerInSlotCaseNumber,
-  edgeInSlotCaseNumber,
-  getCanonicalF2LCase,
-  rotateAlgorithmForSlot,
-  rotateFaceForSlot,
-  topCaseNumber,
-  unrotateFaceFromSlot,
-  type CanonicalF2LCategory,
-  type CanonicalF2LCaseDefinition,
-} from "./f2l-cases";
-
-export type F2LCaseCategory = CanonicalF2LCategory | "extraction" | "solved";
-
-export type F2LCase = {
+export type F2LMacro = {
   id: string;
-  number: number | null;
-  category: F2LCaseCategory;
-  slot: F2LSlot;
-  corner: CornerLocation & { positionName: string };
-  edge: EdgeLocation & { positionName: string };
-  cornerOrientation: 0 | 1 | 2 | null;
-  edgeOrientation: 0 | 1 | null;
-  relativePosition: 0 | 1 | 2 | 3 | null;
-  auf: Move[];
-  algorithm: Move[];
-};
-
-export type F2LAction = {
-  type: "extract-corner" | "extract-edge" | "pair-and-insert";
-  caseId: string;
-  category: F2LCaseCategory;
-  sourceSlot: F2LSlot | null;
-  algorithm: Move[];
-  stateBefore: CubeState;
-  stateAfter: CubeState;
+  slot: F2LSlot | null;
+  moves: Move[];
+  description: string;
 };
 
 export type F2LStage = {
   slot: F2LSlot;
-  caseId: string;
-  category: F2LCaseCategory;
-  algorithm: Move[];
   moves: Move[];
   macroIds: string[];
-  actions: F2LAction[];
-  newlySolvedSlots: F2LSlot[];
   stateBefore: CubeState;
   stateAfter: CubeState;
-  decisionCount: number;
+  searchedNodes: number;
 };
 
 export type F2LResult = {
@@ -91,464 +53,300 @@ export type F2LResult = {
   slotMoves: Record<F2LSlot, Move[]>;
   solvedOrder: F2LSlot[];
   stages: F2LStage[];
-  decisionCount: number;
+  searchedNodes: number;
 };
 
-type SlotPlan = {
+export type F2LSolveOptions = Readonly<{
+  firstSlot?: F2LSlot;
+}>;
+
+type SearchNode = {
+  state: CubeState;
+  moves: Move[];
+  macroIds: string[];
+  macroDepth: number;
+  lastMacroId: string | null;
+};
+
+type SlotCandidate = {
   slot: F2LSlot;
-  recognizedCase: F2LCase;
   moves: Move[];
-  actions: F2LAction[];
+  macroIds: string[];
   stateAfter: CubeState;
-  newlySolvedSlots: F2LSlot[];
-  decisionCount: number;
+  searchedNodes: number;
 };
 
-type Trigger = {
-  id: string;
-  moves: Move[];
-};
+const MAX_MACRO_DEPTH = 8;
+const SLOT_NODE_LIMIT = 12_000;
 
-type SideFace = "F" | "R" | "B" | "L";
+function parseAlgorithm(value: string): Move[] {
+  return value.trim().split(/\s+/) as Move[];
+}
 
-const FACE_NAMES = ["U", "R", "F", "D", "L", "B"] as const;
-
-const CORNER_POSITION_NAMES = [
-  "UFR", "UFL", "UBR", "UBL", "DFR", "DFL", "DBR", "DBL",
-] as const;
-
-const EDGE_POSITION_NAMES = [
-  "UF", "UR", "UB", "UL", "FR", "FL", "BR", "BL", "DF", "DR", "DB", "DL",
-] as const;
-
-const TOP_EDGE_SIDE_ORDER: Readonly<Record<SideFace, 0 | 1 | 2 | 3>> = {
-  F: 0,
-  R: 1,
-  B: 2,
-  L: 3,
-};
-
-const SLOT_DATA: Readonly<Record<F2LSlot, {
-  corner: readonly [string, string, string];
-  edge: readonly [string, string];
-  cornerPosition: number;
-  edgePosition: number;
-  topCornerPosition: number;
-}>> = {
-  FR: { corner: ["D", "F", "R"], edge: ["F", "R"], cornerPosition: 4, edgePosition: 4, topCornerPosition: 0 },
-  FL: { corner: ["D", "F", "L"], edge: ["F", "L"], cornerPosition: 5, edgePosition: 5, topCornerPosition: 1 },
-  BR: { corner: ["D", "B", "R"], edge: ["B", "R"], cornerPosition: 6, edgePosition: 6, topCornerPosition: 2 },
-  BL: { corner: ["D", "B", "L"], edge: ["B", "L"], cornerPosition: 7, edgePosition: 7, topCornerPosition: 3 },
-};
-
-const SLOT_FOR_LOWER_POSITION: Readonly<Record<number, F2LSlot>> = {
-  4: "FR",
-  5: "FL",
-  6: "BR",
-  7: "BL",
-};
-
-const U_SETUPS: readonly (readonly Move[])[] = [[], ["U"], ["U'"], ["U2"]];
-
-const CANONICAL_FR_TRIGGERS: readonly Trigger[] = [
-  { id: "right-trigger", moves: ["R", "U", "R'"] },
-  { id: "right-trigger-reverse", moves: ["R", "U'", "R'"] },
-  { id: "front-trigger", moves: ["F'", "U", "F"] },
-  { id: "front-trigger-reverse", moves: ["F'", "U'", "F"] },
+const U_MACROS: readonly F2LMacro[] = [
+  {
+    id: "setup-U",
+    slot: null,
+    moves: ["U"],
+    description: "Rotate the U layer clockwise.",
+  },
+  {
+    id: "setup-U-prime",
+    slot: null,
+    moves: ["U'"],
+    description: "Rotate the U layer counter-clockwise.",
+  },
+  {
+    id: "setup-U2",
+    slot: null,
+    moves: ["U2"],
+    description: "Rotate the U layer by 180 degrees.",
+  },
 ];
 
-function triggersForSlot(slot: F2LSlot): Trigger[] {
-  return CANONICAL_FR_TRIGGERS.map((trigger) => ({
-    id: `${slot}-${trigger.id}`,
-    moves: rotateAlgorithmForSlot(trigger.moves, slot),
-  }));
-}
+const SLOT_MACROS: Readonly<Record<F2LSlot, readonly F2LMacro[]>> = {
+  FR: [
+    ["FR-R-U-Rp", "R U R'"],
+    ["FR-R-Up-Rp", "R U' R'"],
+    ["FR-Fp-U-F", "F' U F"],
+    ["FR-Fp-Up-F", "F' U' F"],
+  ].map(([id, algorithm]) => ({
+    id,
+    slot: "FR" as const,
+    moves: parseAlgorithm(algorithm),
+    description: "Safe FR extraction, pairing, or insertion trigger.",
+  })),
+
+  FL: [
+    ["FL-F-U-Fp", "F U F'"],
+    ["FL-F-Up-Fp", "F U' F'"],
+    ["FL-Lp-U-L", "L' U L"],
+    ["FL-Lp-Up-L", "L' U' L"],
+  ].map(([id, algorithm]) => ({
+    id,
+    slot: "FL" as const,
+    moves: parseAlgorithm(algorithm),
+    description: "Safe FL extraction, pairing, or insertion trigger.",
+  })),
+
+  BR: [
+    ["BR-Rp-U-R", "R' U R"],
+    ["BR-Rp-Up-R", "R' U' R"],
+    ["BR-B-U-Bp", "B U B'"],
+    ["BR-B-Up-Bp", "B U' B'"],
+  ].map(([id, algorithm]) => ({
+    id,
+    slot: "BR" as const,
+    moves: parseAlgorithm(algorithm),
+    description: "Safe BR extraction, pairing, or insertion trigger.",
+  })),
+
+  BL: [
+    ["BL-L-U-Lp", "L U L'"],
+    ["BL-L-Up-Lp", "L U' L'"],
+    ["BL-Bp-U-B", "B' U B"],
+    ["BL-Bp-Up-B", "B' U' B"],
+  ].map(([id, algorithm]) => ({
+    id,
+    slot: "BL" as const,
+    moves: parseAlgorithm(algorithm),
+    description: "Safe BL extraction, pairing, or insertion trigger.",
+  })),
+};
 
 function cloneSlotMoves(): Record<F2LSlot, Move[]> {
-  return { FR: [], FL: [], BR: [], BL: [] };
-}
-
-function faceAtSticker(index: number): typeof FACE_NAMES[number] {
-  return FACE_NAMES[Math.floor(index / 9)];
-}
-
-function allSlotsRemainSolved(state: CubeState, slots: readonly F2LSlot[]): boolean {
-  return slots.every((slot) => isF2LSlotSolved(state, slot));
-}
-
-function locatePair(state: CubeState, slot: F2LSlot): {
-  corner: CornerLocation;
-  edge: EdgeLocation;
-} {
-  const pieces = SLOT_DATA[slot];
   return {
-    corner: locateCorner(state, pieces.corner),
-    edge: locateEdge(state, ...pieces.edge),
+    FR: [],
+    FL: [],
+    BR: [],
+    BL: [],
   };
 }
 
-function canonicalCornerOrientation(
-  location: CornerLocation,
-  slot: F2LSlot,
-): 0 | 1 | 2 {
-  const stickerIndex = CORNER_POSITIONS[location.position][location.orientation];
-  const face = faceAtSticker(stickerIndex);
-  if (face === "U" || face === "D") return 0;
-  const canonicalFace = unrotateFaceFromSlot(face as SideFace, slot);
-  return canonicalFace === "R" ? 1 : 2;
+function appendMoves(target: Move[], source: readonly Move[]): void {
+  for (const move of source) target.push(move);
 }
 
-function topEdgeOrientation(
+function allProtectedSlotsRemainSolved(
   state: CubeState,
-  location: EdgeLocation,
-  slot: F2LSlot,
-): 0 | 1 {
-  const [first, second] = EDGE_POSITIONS[location.position];
-  const uIndex = faceAtSticker(first) === "U" ? first : second;
-  const canonicalFColor = rotateFaceForSlot("F", slot);
-  return state[uIndex] === canonicalFColor ? 0 : 1;
-}
-
-function slottedEdgeOrientation(
-  state: CubeState,
-  location: EdgeLocation,
-  slot: F2LSlot,
-): 0 | 1 {
-  const canonicalFFace = rotateFaceForSlot("F", slot);
-  const index = EDGE_POSITIONS[location.position]
-    .find((stickerIndex) => faceAtSticker(stickerIndex) === canonicalFFace);
-  if (index === undefined) throw new Error(`[solveF2L] edge is not in the ${slot} slot`);
-  return state[index] === canonicalFFace ? 0 : 1;
-}
-
-function alignTopCorner(
-  state: CubeState,
-  slot: F2LSlot,
-): { state: CubeState; auf: Move[]; corner: CornerLocation } {
-  const data = SLOT_DATA[slot];
-  for (const setup of U_SETUPS) {
-    const after = applyMoves(state, setup);
-    const corner = locateCorner(after, data.corner);
-    if (corner.position === data.topCornerPosition) {
-      return { state: after, auf: [...setup], corner };
-    }
-  }
-  throw new Error(`[solveF2L] cannot AUF ${slot} corner above its slot`);
-}
-
-function canonicalTopCase(state: CubeState, slot: F2LSlot): F2LCase {
-  const aligned = alignTopCorner(state, slot);
-  const pair = locatePair(aligned.state, slot);
-  if (pair.edge.position >= 4) throw new Error(`[solveF2L] ${slot} edge is not on U`);
-
-  const cornerOrientation = canonicalCornerOrientation(aligned.corner, slot);
-  const edgeOrientation = topEdgeOrientation(aligned.state, pair.edge, slot);
-  const sideFace = EDGE_POSITION_NAMES[pair.edge.position]
-    .split("")
-    .find((face) => face !== "U") as SideFace;
-  const relativePosition = TOP_EDGE_SIDE_ORDER[unrotateFaceFromSlot(sideFace, slot)];
-  const number = topCaseNumber(cornerOrientation, edgeOrientation, relativePosition);
-  const definition = getCanonicalF2LCase(number);
-  const algorithm = cancelMoves([
-    ...aligned.auf,
-    ...rotateAlgorithmForSlot(definition.algorithm, slot),
-  ]);
-
-  return makeCase(state, slot, definition, algorithm, aligned.auf);
-}
-
-function makeCase(
-  state: CubeState,
-  slot: F2LSlot,
-  definition: CanonicalF2LCaseDefinition,
-  algorithm: Move[],
-  auf: Move[] = [],
-): F2LCase {
-  const pair = locatePair(state, slot);
-  return {
-    id: definition.id,
-    number: definition.number,
-    category: definition.category,
-    slot,
-    corner: { ...pair.corner, positionName: CORNER_POSITION_NAMES[pair.corner.position] },
-    edge: { ...pair.edge, positionName: EDGE_POSITION_NAMES[pair.edge.position] },
-    cornerOrientation: definition.cornerOrientation,
-    edgeOrientation: definition.edgeOrientation,
-    relativePosition: definition.relativePosition,
-    auf,
-    algorithm,
-  };
-}
-
-function extractionCase(state: CubeState, slot: F2LSlot): F2LCase {
-  const pair = locatePair(state, slot);
-  return {
-    id: `F2L-extract-C${CORNER_POSITION_NAMES[pair.corner.position]}-E${EDGE_POSITION_NAMES[pair.edge.position]}`,
-    number: null,
-    category: "extraction",
-    slot,
-    corner: { ...pair.corner, positionName: CORNER_POSITION_NAMES[pair.corner.position] },
-    edge: { ...pair.edge, positionName: EDGE_POSITION_NAMES[pair.edge.position] },
-    cornerOrientation: null,
-    edgeOrientation: null,
-    relativePosition: null,
-    auf: [],
-    algorithm: [],
-  };
-}
-
-export function recognizeF2LCase(state: CubeState, slot: F2LSlot): F2LCase {
-  const data = SLOT_DATA[slot];
-  const pair = locatePair(state, slot);
-
-  if (isF2LSlotSolved(state, slot)) {
-    const result = extractionCase(state, slot);
-    return { ...result, id: `F2L-${slot}-solved`, category: "solved" };
-  }
-
-  if (pair.corner.position < 4 && pair.edge.position < 4) {
-    return canonicalTopCase(state, slot);
-  }
-
-  if (pair.corner.position === data.cornerPosition && pair.edge.position < 4) {
-    const cornerOrientation = canonicalCornerOrientation(pair.corner, slot);
-    const edgeOrientation = topEdgeOrientation(state, pair.edge, slot);
-    const definition = getCanonicalF2LCase(
-      cornerInSlotCaseNumber(cornerOrientation, edgeOrientation),
-    );
-    return makeCase(state, slot, definition, []);
-  }
-
-  if (pair.edge.position === data.edgePosition && pair.corner.position < 4) {
-    const aligned = alignTopCorner(state, slot);
-    const cornerOrientation = canonicalCornerOrientation(aligned.corner, slot);
-    const edgeOrientation = slottedEdgeOrientation(state, pair.edge, slot);
-    const definition = getCanonicalF2LCase(
-      edgeInSlotCaseNumber(cornerOrientation, edgeOrientation),
-    );
-    return makeCase(state, slot, definition, [], aligned.auf);
-  }
-
-  if (
-    pair.corner.position === data.cornerPosition &&
-    pair.edge.position === data.edgePosition
-  ) {
-    const cornerOrientation = canonicalCornerOrientation(pair.corner, slot);
-    const edgeOrientation = slottedEdgeOrientation(state, pair.edge, slot);
-    const definition = getCanonicalF2LCase(
-      bothInSlotCaseNumber(cornerOrientation, edgeOrientation),
-    );
-    return makeCase(state, slot, definition, []);
-  }
-
-  return extractionCase(state, slot);
-}
-
-function chooseExtraction(
-  state: CubeState,
-  target: F2LSlot,
   protectedSlots: readonly F2LSlot[],
-  extract: "corner" | "edge",
-  sourceSlot: F2LSlot,
-): { trigger: Trigger; stateAfter: CubeState; decisionCount: number } {
-  let selected: { trigger: Trigger; stateAfter: CubeState; score: number } | null = null;
-  let decisionCount = 0;
-
-  for (const trigger of triggersForSlot(sourceSlot)) {
-    decisionCount++;
-    const stateAfter = applyMoves(state, trigger.moves);
-    const pair = locatePair(stateAfter, target);
-    const extracted = extract === "corner"
-      ? pair.corner.position < 4
-      : pair.edge.position < 4;
-
-    if (!extracted) continue;
-    if (!isAlignedCrossSolved(stateAfter).solved) continue;
-    if (!allSlotsRemainSolved(stateAfter, protectedSlots)) continue;
-
-    const score =
-      (isF2LSlotSolved(stateAfter, target) ? -100 : 0) +
-      (pair.corner.position < 4 ? -10 : 0) +
-      (pair.edge.position < 4 ? -10 : 0);
-
-    if (selected === null || score < selected.score) {
-      selected = { trigger, stateAfter, score };
-    }
-  }
-
-  if (selected === null) {
-    throw new Error(`[solveF2L] no ${extract} extraction for ${target} from ${sourceSlot}`);
-  }
-  return { ...selected, decisionCount };
+): boolean {
+  return protectedSlots.every((slot) => isF2LSlotSolved(state, slot));
 }
 
-function planSlot(state: CubeState, slot: F2LSlot): SlotPlan {
-  const protectedSlots = ALL_F2L_SLOTS.filter((candidate) => isF2LSlotSolved(state, candidate));
-  const moves: Move[] = [];
-  const actions: F2LAction[] = [];
-  let currentState = state;
-  let decisionCount = 0;
-  let recognizedCase: F2LCase | null = null;
-
-  for (let actionIndex = 0; actionIndex < 8 && !isF2LSlotSolved(currentState, slot); actionIndex++) {
-    const recognized = recognizeF2LCase(currentState, slot);
-    if (recognized.number !== null && recognizedCase === null) recognizedCase = recognized;
-
-    if (recognized.category === "top-layer-pair") {
-      decisionCount++;
-      const stateAfter = applyMoves(currentState, recognized.algorithm);
-      if (
-        !isF2LSlotSolved(stateAfter, slot) ||
-        !isAlignedCrossSolved(stateAfter).solved ||
-        !allSlotsRemainSolved(stateAfter, protectedSlots)
-      ) {
-        throw new Error(`[solveF2L] invalid canonical algorithm ${slot}/${recognized.id}`);
-      }
-
-      actions.push({
-        type: "pair-and-insert",
-        caseId: recognized.id,
-        category: recognized.category,
-        sourceSlot: null,
-        algorithm: [...recognized.algorithm],
-        stateBefore: currentState,
-        stateAfter,
-      });
-      moves.push(...recognized.algorithm);
-      currentState = stateAfter;
-      continue;
-    }
-
-    const pair = locatePair(currentState, slot);
-    const extract = pair.corner.position >= 4 ? "corner" : "edge";
-    const sourcePosition = extract === "corner" ? pair.corner.position : pair.edge.position;
-    const sourceSlot = SLOT_FOR_LOWER_POSITION[sourcePosition];
-
-    if (sourceSlot === undefined || protectedSlots.includes(sourceSlot)) {
-      throw new Error(`[solveF2L] ${slot} ${extract} is trapped in protected position ${sourcePosition}`);
-    }
-
-    const extraction = chooseExtraction(
-      currentState,
-      slot,
-      protectedSlots,
-      extract,
-      sourceSlot,
-    );
-    decisionCount += extraction.decisionCount;
-    const caseId = `${recognized.id}-${extraction.trigger.id}`;
-
-    actions.push({
-      type: extract === "corner" ? "extract-corner" : "extract-edge",
-      caseId,
-      category: "extraction",
-      sourceSlot,
-      algorithm: [...extraction.trigger.moves],
-      stateBefore: currentState,
-      stateAfter: extraction.stateAfter,
-    });
-    moves.push(...extraction.trigger.moves);
-    currentState = extraction.stateAfter;
-  }
-
-  if (!isF2LSlotSolved(currentState, slot)) {
-    throw new Error(`[solveF2L] canonical case actions did not solve ${slot}`);
-  }
-
-  if (recognizedCase === null) {
-    const fallback = extractionCase(state, slot);
-    recognizedCase = { ...fallback, id: actions.at(-1)?.caseId ?? fallback.id };
-  }
-
-  const newlySolvedSlots = ALL_F2L_SLOTS.filter(
-    (candidate) => !isF2LSlotSolved(state, candidate) && isF2LSlotSolved(currentState, candidate),
-  );
-
-  return {
-    slot,
-    recognizedCase,
-    moves,
-    actions,
-    stateAfter: currentState,
-    newlySolvedSlots,
-    decisionCount,
-  };
+function searchKey(state: CubeState, target: F2LSlot): number {
+  return getF2LPairKey(state, target) * 16 + getF2LSolvedMask(state);
 }
 
-/** One target pair, using the existing case planner as a search seed. */
-export function planF2LSlotMoves(state: CubeState, slot: F2LSlot): Move[] {
-  return isF2LSlotSolved(state, slot) ? [] : planSlot(state, slot).moves;
-}
-
-function choosePair(state: CubeState): SlotPlan {
-  const beforeCount = countSolvedF2LSlots(state);
-  let selected: SlotPlan | null = null;
+function getActiveMacros(state: CubeState): F2LMacro[] {
+  const active = [...U_MACROS];
 
   for (const slot of getUnsolvedF2LSlots(state)) {
-    const plan = planSlot(state, slot);
-    const added = countSolvedF2LSlots(plan.stateAfter) - beforeCount;
-    const selectedAdded = selected === null
-      ? Number.POSITIVE_INFINITY
-      : countSolvedF2LSlots(selected.stateAfter) - beforeCount;
+    active.push(...SLOT_MACROS[slot]);
+  }
 
-    if (
-      selected === null ||
-      (added === 1 && selectedAdded !== 1) ||
-      (added === selectedAdded && plan.moves.length < selected.moves.length)
-    ) {
-      selected = plan;
+  return active;
+}
+
+function isRepeatedUSetup(previous: string | null, current: F2LMacro): boolean {
+  return previous?.startsWith("setup-U") === true && current.slot === null;
+}
+
+function findSlotCandidate(
+  state: CubeState,
+  target: F2LSlot,
+): SlotCandidate | null {
+  const solvedBefore = countSolvedF2LSlots(state);
+  const protectedSlots = ALL_F2L_SLOTS.filter((slot) => isF2LSlotSolved(state, slot));
+  const macros = getActiveMacros(state);
+
+  const queue: SearchNode[] = [{
+    state,
+    moves: [],
+    macroIds: [],
+    macroDepth: 0,
+    lastMacroId: null,
+  }];
+
+  const visited = new Set<number>([searchKey(state, target)]);
+
+  for (let cursor = 0; cursor < queue.length; cursor++) {
+    if (cursor >= SLOT_NODE_LIMIT) {
+      throw new Error(
+        `[solveF2L] ${target} node limit exceeded: ${SLOT_NODE_LIMIT}`,
+      );
+    }
+
+    const node = queue[cursor];
+    if (node.macroDepth >= MAX_MACRO_DEPTH) continue;
+
+    for (const macro of macros) {
+      if (isRepeatedUSetup(node.lastMacroId, macro)) continue;
+
+      const nextState = applyMoves(node.state, macro.moves);
+
+      if (!isAlignedCrossSolved(nextState).solved) continue;
+      if (!allProtectedSlotsRemainSolved(nextState, protectedSlots)) continue;
+
+      const nextMoves = [...node.moves, ...macro.moves];
+      const nextMacroIds = [...node.macroIds, macro.id];
+      const solvedAfter = countSolvedF2LSlots(nextState);
+
+      if (
+        isF2LSlotSolved(nextState, target) &&
+        solvedAfter === solvedBefore + 1
+      ) {
+        return {
+          slot: target,
+          moves: nextMoves,
+          macroIds: nextMacroIds,
+          stateAfter: nextState,
+          searchedNodes: cursor + 1,
+        };
+      }
+
+      const key = searchKey(nextState, target);
+      if (visited.has(key)) continue;
+
+      visited.add(key);
+      queue.push({
+        state: nextState,
+        moves: nextMoves,
+        macroIds: nextMacroIds,
+        macroDepth: node.macroDepth + 1,
+        lastMacroId: macro.id,
+      });
     }
   }
 
-  if (selected === null) throw new Error(`[solveF2L] no visible pair can be selected`);
-  return selected;
+  return null;
 }
 
-export function solveF2L(state: CubeState): F2LResult {
+function chooseBestCandidate(state: CubeState): SlotCandidate {
+  const unsolvedSlots = getUnsolvedF2LSlots(state);
+  let best: SlotCandidate | null = null;
+
+  for (const slot of unsolvedSlots) {
+    const candidate = findSlotCandidate(state, slot);
+    if (candidate === null) continue;
+
+    if (
+      best === null ||
+      candidate.moves.length < best.moves.length ||
+      (
+        candidate.moves.length === best.moves.length &&
+        candidate.macroIds.length < best.macroIds.length
+      )
+    ) {
+      best = candidate;
+    }
+  }
+
+  if (best !== null) return best;
+
+  const details = unsolvedSlots
+    .map((slot) => `${slot}:${JSON.stringify(getF2LSlotStatus(state, slot).wrongStickers)}`)
+    .join(" | ");
+
+  throw new Error(`[solveF2L] no human-macro solution found: ${details}`);
+}
+
+export function solveF2L(
+  state: CubeState,
+  options: F2LSolveOptions = {},
+): F2LResult {
   if (!isAlignedCrossSolved(state).solved) {
     throw new Error(`[solveF2L] aligned cross must be solved before F2L`);
   }
 
-  const slotMoves = cloneSlotMoves();
   if (isF2LSolved(state).solved) {
     return {
       moves: [],
       depth: 0,
       stateAfter: state,
-      slotMoves,
+      slotMoves: cloneSlotMoves(),
       solvedOrder: [],
       stages: [],
-      decisionCount: 0,
+      searchedNodes: 0,
     };
   }
 
   let currentState = state;
-  const moves: Move[] = [];
+  const allMoves: Move[] = [];
+  const slotMoves = cloneSlotMoves();
   const solvedOrder: F2LSlot[] = [];
   const stages: F2LStage[] = [];
-  let decisionCount = 0;
+  let searchedNodes = 0;
+  const requestedFirstSlot = options.firstSlot;
+  let firstSlotPending =
+    requestedFirstSlot !== undefined &&
+    !isF2LSlotSolved(currentState, requestedFirstSlot);
 
   while (!isF2LSolved(currentState).solved) {
+    const candidate = firstSlotPending && requestedFirstSlot !== undefined
+      ? findSlotCandidate(currentState, requestedFirstSlot)
+      : chooseBestCandidate(currentState);
+    if (candidate === null) {
+      throw new Error(
+        `[solveF2L] no bounded first-slot candidate for ${requestedFirstSlot}`,
+      );
+    }
+    firstSlotPending = false;
     const before = currentState;
-    const plan = choosePair(currentState);
-    decisionCount += plan.decisionCount;
-    currentState = plan.stateAfter;
-    moves.push(...plan.moves);
-    slotMoves[plan.slot].push(...plan.moves);
-    solvedOrder.push(plan.slot);
+
+    appendMoves(allMoves, candidate.moves);
+    appendMoves(slotMoves[candidate.slot], candidate.moves);
+    solvedOrder.push(candidate.slot);
+    searchedNodes += candidate.searchedNodes;
+    currentState = candidate.stateAfter;
 
     stages.push({
-      slot: plan.slot,
-      caseId: plan.recognizedCase.id,
-      category: plan.recognizedCase.category,
-      algorithm: [...plan.moves],
-      moves: [...plan.moves],
-      macroIds: plan.actions.map((action) => action.caseId),
-      actions: plan.actions,
-      newlySolvedSlots: plan.newlySolvedSlots,
+      slot: candidate.slot,
+      moves: [...candidate.moves],
+      macroIds: [...candidate.macroIds],
       stateBefore: before,
       stateAfter: currentState,
-      decisionCount: plan.decisionCount,
+      searchedNodes: candidate.searchedNodes,
     });
   }
 
@@ -557,22 +355,17 @@ export function solveF2L(state: CubeState): F2LResult {
   }
 
   return {
-    moves,
-    depth: moves.length,
+    moves: allMoves,
+    depth: allMoves.length,
     stateAfter: currentState,
     slotMoves,
     solvedOrder,
     stages,
-    decisionCount,
+    searchedNodes,
   };
 }
 
-export function getCanonicalF2LCaseCount(): number {
-  return CANONICAL_F2L_CASES.length;
-}
-
-export const registeredF2LCases = CANONICAL_F2L_CASES;
 export const registeredF2LMacros = {
-  cases: CANONICAL_F2L_CASES,
-  canonicalTriggers: CANONICAL_FR_TRIGGERS,
+  U: U_MACROS,
+  slots: SLOT_MACROS,
 };

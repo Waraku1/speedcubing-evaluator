@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 import Cube from "cubejs";
 import { applyMoves, SOLVED_STATE } from "../cube/moves";
-import { EvaluatorPipeline } from "../evaluator/pipeline/EvaluatorPipeline";
-import { createInitialHumanState } from "../evaluator/transition/HumanStateFactory";
-import { generateTransitions } from "../evaluator/transition/TransitionGenerator";
 import { ALL_F2L_SLOTS, isAlignedCrossSolved, isF2LSlotSolved, isF2LSolved, isOLLSolved } from "./detection";
 import { analyzeSubstep } from "./substep-analysis";
 import { applyNormalizedMove, normalizedPath, replayNormalized, SEARCH_MOVES, selectFrame } from "./substep-frame";
@@ -111,11 +108,7 @@ describe("slice-aware CFOP search", () => {
     expect(upright(Cube.fromString(t).move(auf!.moves.slice(0, -1).join(" ")))).not.toBe(SOLVED_STATE);
   });
 
-  it("uses the existing Demand pipeline in execution order and reports unsupported slices", () => {
-    const moves = ["R", "U2", "R'"] as const;
-    const pipeline = new EvaluatorPipeline();
-    const { vectors } = pipeline.advanceToDemand(generateTransitions(createInitialHumanState(), [...moves]));
-    expect(analyzeSubstep([...moves])).toMatchObject({ status: "demand", vectors });
+  it("reports unsupported slices in execution order", () => {
     expect(analyzeSubstep(["R", "M2", "E'", "S"])).toEqual({ status: "unsupported", moves: ["M2", "E'", "S"] });
   });
 

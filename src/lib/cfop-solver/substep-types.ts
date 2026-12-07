@@ -1,5 +1,5 @@
 import type { Move } from "../cube/moves";
-import type { DemandVector } from "../evaluator/demand/DemandVector";
+import type { ReferenceDemandVector } from "./substep-reference-model";
 import type { F2LSlot } from "./detection";
 
 export type SliceMove = `${"M" | "E" | "S"}${"" | "'" | "2"}`;
@@ -20,7 +20,7 @@ export type SubstepRequest = {
 };
 
 export type CandidateAnalysis =
-  | { status: "demand"; totals: DemandVector; vectors: DemandVector[]; experimentalProfile?: string }
+  | { status: "demand"; totals: ReferenceDemandVector; vectors: ReferenceDemandVector[]; experimentalProfile?: string }
   | { status: "unsupported"; moves: SliceMove[] };
 
 export type SubstepCandidate = {

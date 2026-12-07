@@ -1,6 +1,6 @@
 import { applyMoves, invertMoves, type Move } from "../cube/moves";
 import { isAlignedCrossSolved, isF2LSlotSolved, type F2LSlot } from "./detection";
-import { planF2LSlotMoves } from "./f2l";
+import { planF2LSlotMoves } from "./substep-f2l-seed";
 import { registeredOLLMacros, registeredPLLMacros, solveOLL, solvePLL } from "./oll-pll";
 import { applyNormalizedMove, normalizedPath, SEARCH_MOVES } from "./substep-frame";
 import type { SearchMove, SubstepRequest } from "./substep-types";
