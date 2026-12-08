@@ -7,7 +7,9 @@ import { analyzeSubstep } from "./substep-analysis";
 import { applyNormalizedMove, finalAuf, normalizedPath, replayNormalized, SEARCH_MOVES, selectFrame } from "./substep-frame";
 import { goalPatterns } from "./substep-patterns";
 import { offerSeeds } from "./substep-seeds";
-import { comparisonObjectives, ParetoArchive } from "./substep-pareto";
+import { ParetoArchive } from "./substep-pareto";
+import { analyzeExecutionV1 } from "../experimental-execution/simulate";
+import { executionComparisonPoint, legacyComparisonIdentity, legacyComparisonPoint } from "./substep-comparison";
 import { EXPERIMENTAL_SLICE_PROFILE_V1 } from "./substep-reference-model";
 import { DEFAULT_EXTRA_TURNS, type SubstepCandidate, type SubstepRequest, type SubstepResult } from "./substep-types";
 
@@ -87,7 +89,10 @@ export function* searchSubstepSteps(
   const extraTurns = request.extraTurns !== undefined && Number.isFinite(request.extraTurns)
     ? Math.max(0, Math.min(4, Math.trunc(request.extraTurns)))
     : DEFAULT_EXTRA_TURNS[request.depth];
-  const experimental = multi && request.experimentalSliceDemand === true;
+  const executionProfile = multi ? request.executionProfile : undefined;
+  const experimental = multi && !executionProfile && request.experimentalSliceDemand === true;
+  const frame = { down: request.down, front: request.front, colors: frameColors };
+  const legacyIdentity = legacyComparisonIdentity(frame, experimental);
   const profile = experimental ? EXPERIMENTAL_SLICE_PROFILE_V1 : undefined;
   const deadline = started + budgetMs;
   const discoveryDeadline = started + budgetMs * 0.6;
@@ -117,7 +122,7 @@ export function* searchSubstepSteps(
       ...base,
       candidates: [...(final ? archive.values() : archive.preview(TARGET - shownUnsupported.length)), ...shownUnsupported],
       comparison: {
-        phase, experimentalSliceDemand: experimental, extraTurns, bestKnownLength,
+        phase, experimentalSliceDemand: experimental, executionProfile, extraTurns, bestKnownLength,
         turnLimit: turnLimit(), depthLimit, budgetMs, comparableCount: archive.size,
         unsupportedCount: final ? shownUnsupported.length : unsupported.length,
       },
@@ -135,7 +140,13 @@ export function* searchSubstepSteps(
     return {
       ...executionCounts(replay.moves), moves: replay.moves, playback: replay.playback,
       algorithm: replay.moves.join(" "), auf, analysis: analyzeSubstep(replay.moves, profile),
+      ...(executionProfile ? { execution: analyzeExecutionV1(replay, frame, executionProfile) } : {}),
     };
+  }
+
+  function comparisonPoint(candidate: SubstepCandidate) {
+    return candidate.execution ? executionComparisonPoint(candidate.turnCount, candidate.execution) :
+      legacyComparisonPoint(candidate.turnCount, candidate.analysis, legacyIdentity);
   }
 
   function finish(status: SubstepResult["status"]): SubstepResult {
@@ -144,22 +155,34 @@ export function* searchSubstepSteps(
       const bases = archive ? [...archive.values(), ...unsupported].sort((a, b) => a.turnCount - b.turnCount) : candidates;
       // Reserve at most two places for execution variants. Keep the rest
       // available for distinct paths through normalized cube states.
+      const variantBases = executionProfile ? bases.slice(0, 6) : bases;
       let wideBase: SubstepCandidate | undefined;
+      let wideVariant: SubstepCandidate | undefined;
       if (request.wide) {
-        for (const base of bases) {
+        for (const base of variantBases) {
           const path = normalizedPath(state, base.algorithm);
           const outer = path.findIndex(index => !isSliceMove(SEARCH_MOVES[index]));
           if (outer < 0) continue;
           const replay = replayNormalized(state, path, { wideAt: outer });
-          const expected = path.reduce(applyNormalizedMove, state);
-          variants.push(makeCandidate(replay, path, expected));
-          wideBase = base;
-          break;
+          const variant = makeCandidate(replay, path, path.reduce(applyNormalizedMove, state));
+          if (!wideVariant) {
+            wideVariant = variant;
+            wideBase = base;
+          }
+          if (!executionProfile || comparisonPoint(variant)) {
+            wideVariant = variant;
+            wideBase = base;
+            break;
+          }
         }
+        if (wideVariant) variants.push(wideVariant);
       }
       if (request.rotations) {
-        const rotationBases = [...bases.filter(base => base !== wideBase), ...(wideBase ? [wideBase] : [])];
-        for (const base of rotationBases) {
+        const rotationBases = [...variantBases.filter(base => base !== wideBase), ...(wideBase ? [wideBase] : [])];
+        let rotationVariant: SubstepCandidate | undefined;
+        // When practical, prefer a representative with complete technique
+        // coverage. Different physical axes may produce unsupported tokens.
+        rotations: for (const base of rotationBases) {
           const path = normalizedPath(state, base.algorithm);
           if (path.length < 2) continue;
           const rotateBefore = Math.floor((path.length - 1) / 2);
@@ -167,12 +190,26 @@ export function* searchSubstepSteps(
           for (const rotation of ["x", "y", "z"] as const) {
             const replay = replayNormalized(state, path, { rotateBefore, rotation });
             if (replay.moves[rotateBefore + 1] === base.moves[rotateBefore]) continue;
-            variants.push(makeCandidate(replay, path, expected));
-            break;
+            const variant = makeCandidate(replay, path, expected);
+            rotationVariant ??= variant;
+            if (!executionProfile || comparisonPoint(variant)) {
+              rotationVariant = variant;
+              break rotations;
+            }
           }
-          if (variants.at(-1)?.rotationCount) break;
         }
+        if (rotationVariant) variants.push(rotationVariant);
       }
+    }
+
+    if (archive) {
+      const unsupportedVariants = variants.filter(candidate => {
+        const point = comparisonPoint(candidate);
+        if (!point) return true;
+        archive.offer(candidate, point);
+        return false;
+      });
+      return snapshot(status, true, unsupportedVariants);
     }
     return snapshot(status, true, variants);
   }
@@ -233,7 +270,7 @@ export function* searchSubstepSteps(
 
     if (archive) {
       candidate.discoveryPhase = phase;
-      const objectives = comparisonObjectives(candidate.turnCount, candidate.analysis);
+      const objectives = comparisonPoint(candidate);
       if (objectives) {
         if (!archive.offer(candidate, objectives)) return;
       } else {
@@ -273,7 +310,7 @@ export function* searchSubstepSteps(
   const lowerBound = Math.max(...patterns.map((pattern, i) => pattern.distance[roots[i]]));
   const levels = [roots, ...Array.from({ length: depthLimit }, () => new Array<number>(patterns.length))];
   const naturalOrder = Array.from({ length: moveCount }, (_, index) => index);
-  const referenceOrder = multi ? naturalOrder.map(index => {
+  const referenceOrder = executionProfile ? [...naturalOrder].reverse() : multi ? naturalOrder.map(index => {
     const reference = analyzeSubstep([SEARCH_MOVES[index]], profile);
     return { index, finger: reference.status === "demand" ? reference.totals.fingerDemand : Infinity };
   }).sort((a, b) => a.finger - b.finger || a.index - b.index).map(entry => entry.index) : naturalOrder;

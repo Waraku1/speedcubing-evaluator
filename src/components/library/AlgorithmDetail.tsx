@@ -9,6 +9,7 @@ import {
 import { analyzeSubstep } from "@/lib/cfop-solver/substep-analysis";
 import { EXPERIMENTAL_SLICE_PROFILE_V1 } from "@/lib/cfop-solver/substep-reference-model";
 import { CUBE_FACES, executionCounts, isSliceMove, type ExecutionMove } from "@/lib/cube/executionNotation";
+import { ExecutionResearch } from "./ExecutionResearch";
 import { CUBE_DRAFT_FACE_NAMES_V1 } from "@/lib/ui/cubeDraftV1";
 
 function seconds(ms: number) {
@@ -111,6 +112,7 @@ export function AlgorithmDetail({ entry, onSave, onPractice, onBack }: {
     <PracticeStats progress={entry.progress} full />
     <AlgorithmPlayback entry={entry} states={playback} moves={moves} />
     <ReferenceEstimates moves={moves} />
+    <ExecutionResearch entry={entry} moves={moves} playback={playback} />
     <form className="library-section library-edit" onSubmit={save}>
       <h3>Edit algorithm</h3>
       <label>Name<input name="name" required defaultValue={entry.name} /></label>

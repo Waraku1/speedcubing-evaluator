@@ -8,6 +8,20 @@ export const REFERENCE_OBJECTIVES = [
 ] as const;
 
 export type Objectives = readonly [number, number, number, number, number];
+export type ComparisonPoint = Readonly<{ identity: string; objectives: Objectives }>;
+type PointInput = ComparisonPoint | Objectives;
+function pointIdentity(point: PointInput) {
+  return "identity" in point ? point.identity : "unscoped";
+}
+function pointVector(point: PointInput) {
+  return comparisonVector("objectives" in point ? point.objectives : point);
+}
+function assertCompatible(expected: string | undefined, point: PointInput) {
+  const identity = pointIdentity(point);
+  if (expected !== undefined && expected !== identity) throw new Error("Incompatible execution comparison policies.");
+  return identity;
+}
+
 type Row<T> = { value: T; objectives: Objectives; equalKey: string };
 type Named = { algorithm: string };
 
@@ -57,11 +71,14 @@ function minima<T extends Named>(rows: readonly Row<T>[]) {
     }));
 }
 
-export function summarizePareto<T extends Named>(items: readonly T[], objectivesFor: (item: T) => Objectives | null) {
+export function summarizePareto<T extends Named>(items: readonly T[], objectivesFor: (item: T) => PointInput | null) {
   const rows: Row<T>[] = [];
+  let identity: string | undefined;
   for (const value of items) {
-    const objectives = objectivesFor(value);
-    if (objectives) rows.push({ value, objectives: comparisonVector(objectives), equalKey: "" });
+    const point = objectivesFor(value);
+    if (!point) continue;
+    identity = assertCompatible(identity, point);
+    rows.push({ value, objectives: pointVector(point), equalKey: "" });
   }
   return {
     extremeAlgorithms: minima(rows).map(row => row.value.algorithm),
@@ -74,6 +91,7 @@ export function summarizePareto<T extends Named>(items: readonly T[], objectives
 export class ParetoArchive<T extends Named> {
   private rows = new Map<string, Row<T> & { dominators: number }>();
   private capacity: number;
+  private identity: string | undefined;
 
   constructor(capacity = 128) {
     this.capacity = Math.max(5, Math.min(128, capacity));
@@ -112,8 +130,9 @@ export class ParetoArchive<T extends Named> {
     }
   }
 
-  offer(value: T, values: Objectives) {
-    const objectives = comparisonVector(values);
+  offer(value: T, values: PointInput) {
+    const objectives = pointVector(values);
+    this.identity = assertCompatible(this.identity, values);
     if (this.has(value.algorithm)) return false;
     const equalKey = objectives.join("/");
     const row = { value, objectives, equalKey, dominators: 0 };

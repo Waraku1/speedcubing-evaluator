@@ -6,6 +6,7 @@ import {
   deleteAlgorithm, editAlgorithm, exportLibrary, importLibrary, LEARNING_STATUSES,
   LIBRARY_STORAGE_KEY, loadLibrary, recordAttempt, withLibraryStorage, type LibraryStorage, type SavedAlgorithm,
 } from "@/lib/algorithm-library/algorithmLibrary";
+import { exportResearchObservations, loadResearchObservations } from "@/lib/experimental-execution/research";
 import { AlgorithmDetail, AlgorithmPractice, PracticeStats } from "./AlgorithmDetail";
 import "./library.css";
 
@@ -111,13 +112,14 @@ export function AlgorithmLibrary() {
     }
   }
 
-  function download() {
+  function download(research = false) {
     try {
-      const data = exportLibrary(loadLibrary(window.localStorage));
+      const data = research ? exportResearchObservations(loadResearchObservations(window.localStorage)) :
+        exportLibrary(loadLibrary(window.localStorage));
       const url = URL.createObjectURL(new Blob([data], { type: "application/json" }));
       const link = document.createElement("a");
       link.href = url;
-      link.download = "aes-algorithm-library-v1.json";
+      link.download = research ? "aes-execution-research-v1.json" : "aes-algorithm-library-v1.json";
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (error) {
@@ -156,7 +158,8 @@ export function AlgorithmLibrary() {
         <div className="library-heading">
           <h2 id="saved-algorithms">Saved algorithms <span className="library-muted">({entries.length})</span></h2>
           <div className="library-actions">
-            <button type="button" onClick={download}>Export JSON</button>
+            <button type="button" onClick={() => download()}>Export JSON</button>
+            <button type="button" onClick={() => download(true)}>Export research JSON</button>
             <label className="library-import">Import JSON <input type="file" accept=".json,application/json" onChange={importFile} disabled={importing} /></label>
           </div>
         </div>
