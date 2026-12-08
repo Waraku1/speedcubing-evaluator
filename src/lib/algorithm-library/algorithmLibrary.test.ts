@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import Cube from "cubejs";
 import { analyzeSubstep } from "../cfop-solver/substep-analysis";
-import { selectFrame, normalizedPath, replayNormalized } from "../cfop-solver/substep-frame";
+import { finalAuf, selectFrame, normalizedPath, replayNormalized, replayExecution } from "../cfop-solver/substep-frame";
 import { EXPERIMENTAL_SLICE_PROFILE_V1 } from "../cfop-solver/substep-reference-model";
 import type { CubeFace, SubstepCandidate, SubstepRequest } from "../cfop-solver/substep-types";
+import { executionCounts, parseExecutionAlgorithm, toCubeJsMove } from "../cube/executionNotation";
 import { SOLVED_STATE } from "../cube/moves";
 import {
   attemptDurationMs, deleteAlgorithm, editAlgorithm, exportLibrary, importLibrary, LIBRARY_STORAGE_KEY,
@@ -26,7 +27,7 @@ function candidateFor(state: string, physical: string): SubstepCandidate {
   const replay = replayNormalized(state, normalizedPath(state, physical));
   return {
     algorithm: physical, moves: replay.moves, playback: replay.playback,
-    rotationCount: 0, sliceCount: replay.moves.filter(move => /^[MES]/.test(move)).length,
+    ...executionCounts(replay.moves),
     auf: null, analysis: analyzeSubstep(replay.moves),
   };
 }
@@ -181,5 +182,79 @@ describe("Algorithm Library v1", () => {
     const contents = exportLibrary(loadLibrary(storage));
     expect(contents).not.toMatch(/DomainDemand|artifactId|fingerDemand|experimentalProfile|vectors/);
     expect(() => importLibrary(storage, exportLibrary([{ ...entry, ...{ analysis: analyzeSubstep(moves) } }]))).toThrow();
+  });
+});
+
+describe("extended Library compatibility", () => {
+  it("saves and restores wide turns and rotations, including each inverse setup action", () => {
+    const { context, frameColors, candidate: base } = f2lFixture();
+    const start = base.playback[0];
+    const path = normalizedPath(start, base.algorithm);
+    const storage = memoryStorage();
+
+    for (const variant of [{ wideAt: 0 }, { rotateBefore: 1, rotation: "x" }] as const) {
+      const replay = replayNormalized(start, path, variant);
+      const candidate: SubstepCandidate = {
+        algorithm: replay.moves.join(" "), moves: replay.moves, playback: replay.playback,
+        ...executionCounts(replay.moves), auf: null, analysis: analyzeSubstep(replay.moves),
+      };
+      const { entry } = saveSolverCandidate(storage, context, frameColors, candidate);
+      expect(entry.moveCount).toBe(candidate.actionCount);
+      expect(entry.inputFacelets).not.toBe(entry.playbackStart);
+      recordAttempt(storage, entry.id, true, 250);
+      const restored = memoryStorage();
+      const backup = exportLibrary(loadLibrary(storage));
+      expect(importLibrary(restored, backup).added).toBe(loadLibrary(storage).length);
+      const saved = loadLibrary(restored).find(record => record.id === entry.id)!;
+      expect(saved.progress).toMatchObject({ bestTimeMs: 250, attempts: 1, successes: 1, timedSuccesses: 1 });
+      expect(replaySavedAlgorithm(saved)).toEqual(replay);
+      const cube = Cube.fromString(replay.playback.at(-1)!);
+      for (const move of parseExecutionAlgorithm(setupSequence(replay.moves))) cube.move(toCubeJsMove(move));
+      expect(cube.asString()).toBe(entry.playbackStart);
+    }
+  });
+
+  it("accepts lowercase wide notation on import without changing AUF or counting rotations as turns", () => {
+    const storage = memoryStorage();
+    const start = new Cube().move("U2").asString();
+    const replay = replayExecution(start, ["Dw2", "z'"]);
+    const frame = selectFrame(start, "D", "F");
+    const candidate: SubstepCandidate = {
+      algorithm: "Dw2 z'", moves: replay.moves, playback: replay.playback,
+      ...executionCounts(replay.moves), auf: finalAuf(replay), analysis: analyzeSubstep(replay.moves),
+    };
+    const { entry } = saveSolverCandidate(storage, { stage: "pll", slot: "FR", facelets: start, down: "D", front: "F" }, frame.frameColors, candidate);
+    const restored = memoryStorage();
+    expect(importLibrary(restored, exportLibrary([{ ...entry, algorithm: "d2 z'" }])).added).toBe(1);
+    const [saved] = loadLibrary(restored);
+    expect(saved).toEqual(entry);
+    expect(saved.auf).toBe("Dw2");
+    expect(executionCounts(replaySavedAlgorithm(saved).moves)).toMatchObject({ turnCount: 1, actionCount: 2 });
+
+    expect(() => importLibrary(restored, exportLibrary([{ ...entry, auf: "U2" }]))).toThrow("Invalid final AUF");
+    expect(() => importLibrary(restored, exportLibrary([{ ...entry, moveCount: 1 }]))).toThrow("Invalid algorithm action count");
+  });
+
+  it("reads an AES-02 version 1 backup and local record without rewriting either count or progress", () => {
+    const facelets = new Cube().move("U2").asString();
+    const oldRecord = {
+      id: "aes02-sample", name: "Final adjustment", notes: "Prior practice",
+      createdAt: "2026-12-01T00:00:00.000Z", updatedAt: "2026-12-02T00:00:00.000Z",
+      progress: {
+        status: "Mastered", attempts: 7, successes: 6, timedSuccesses: 3,
+        bestTimeMs: 480, latestAttemptAt: "2026-12-02T00:00:00.000Z",
+      },
+      stage: "pll", slot: null, inputFacelets: facelets, down: "D", front: "F",
+      frameColors: { U: "U", R: "R", F: "F", D: "D", L: "L", B: "B" },
+      algorithm: "U2", auf: "U2", playbackStart: facelets, moveCount: 1,
+    };
+    const backup = JSON.stringify({ schemaId: "AES_ALGORITHM_LIBRARY", version: 1, entries: [oldRecord] });
+    const original = memoryStorage();
+    original.setItem(LIBRARY_STORAGE_KEY, backup);
+    const restored = memoryStorage();
+    expect(importLibrary(restored, backup).added).toBe(1);
+    expect(loadLibrary(original)).toEqual([oldRecord]);
+    expect(loadLibrary(restored)).toEqual([oldRecord]);
+    expect(original.getItem(LIBRARY_STORAGE_KEY)).toBe(backup);
   });
 });

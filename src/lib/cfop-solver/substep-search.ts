@@ -1,9 +1,10 @@
+import { executionCounts, isSliceMove } from "../cube/executionNotation";
 import { SOLVED_STATE } from "../cube/moves";
 import {
   ALL_F2L_SLOTS, isAlignedCrossSolved, isF2LSlotSolved, isF2LSolved, isOLLSolved,
 } from "./detection";
 import { analyzeSubstep } from "./substep-analysis";
-import { applyNormalizedMove, replayNormalized, SEARCH_MOVES, selectFrame } from "./substep-frame";
+import { applyNormalizedMove, finalAuf, replayNormalized, SEARCH_MOVES, selectFrame } from "./substep-frame";
 import { goalPatterns } from "./substep-patterns";
 import { offerSeeds } from "./substep-seeds";
 import type { SubstepCandidate, SubstepRequest, SubstepResult } from "./substep-types";
@@ -62,6 +63,7 @@ export function searchSubstep(
 
   const candidates: SubstepCandidate[] = [];
   const seen = new Set<string>();
+  const variantPaths = request.wide || request.rotations ? new Map<SubstepCandidate, number[]>() : null;
   let provenLength: number | null = null;
   let timedOut = false;
   let lastUpdate = -Infinity;
@@ -69,6 +71,61 @@ export function searchSubstep(
 
   function snapshot(status: SubstepResult["status"]): SubstepResult {
     return { status, timedOut, provenLength, candidates: [...candidates], elapsedMs: performance.now() - started, frameColors };
+  }
+
+  function makeCandidate(replay: ReturnType<typeof replayNormalized>, path: readonly number[], expected: string): SubstepCandidate {
+    if (replay.finalState !== expected || !meetsGoal(replay.finalState)) {
+      throw new Error("探索手順と再生結果が一致しませんでした。");
+    }
+    const auf = stage === "pll" ? finalAuf(replay) : null;
+    if (stage === "pll" && Boolean(auf) !== U_TURNS.includes(path[path.length - 1])) {
+      throw new Error("Final AUF differs from the normalized search path.");
+    }
+    return {
+      ...executionCounts(replay.moves), moves: replay.moves, playback: replay.playback,
+      algorithm: replay.moves.join(" "), auf, analysis: analyzeSubstep(replay.moves),
+    };
+  }
+
+  function finish(status: SubstepResult["status"]): SubstepResult {
+    const variants: SubstepCandidate[] = [];
+    if (variantPaths && candidates.length) {
+      // Reserve at most two places for execution variants. Keep the rest
+      // available for distinct paths through normalized cube states.
+      let wideBase: SubstepCandidate | undefined;
+      if (request.wide) {
+        for (const base of candidates) {
+          const path = variantPaths.get(base)!;
+          const outer = path.findIndex(index => !isSliceMove(SEARCH_MOVES[index]));
+          if (outer < 0) continue;
+          const replay = replayNormalized(state, path, { wideAt: outer });
+          const expected = path.reduce(applyNormalizedMove, state);
+          variants.push(makeCandidate(replay, path, expected));
+          wideBase = base;
+          break;
+        }
+      }
+      if (request.rotations) {
+        const bases = [...candidates.filter(base => base !== wideBase), ...(wideBase ? [wideBase] : [])];
+        for (const base of bases) {
+          const path = variantPaths.get(base)!;
+          if (path.length < 2) continue;
+          const rotateBefore = Math.floor((path.length - 1) / 2);
+          const expected = path.reduce(applyNormalizedMove, state);
+          for (const rotation of ["x", "y", "z"] as const) {
+            const replay = replayNormalized(state, path, { rotateBefore, rotation });
+            if (replay.moves[rotateBefore + 1] === base.moves[rotateBefore]) continue;
+            variants.push(makeCandidate(replay, path, expected));
+            break;
+          }
+          if (variants.at(-1)?.rotationCount) break;
+        }
+      }
+    }
+    const result = snapshot(status);
+    return variants.length
+      ? { ...result, candidates: [...candidates.slice(0, TARGET - variants.length), ...variants] }
+      : result;
   }
 
   function publish() {
@@ -85,7 +142,7 @@ export function searchSubstep(
   }
 
   function offer(proposed: readonly number[], fromSearch = false) {
-    if (candidates.length === TARGET && proposed.length >= candidates[TARGET - 1].moves.length && fromSearch) return;
+    if (candidates.length === TARGET && proposed.length >= candidates[TARGET - 1].turnCount && fromSearch) return;
     let path = fromSearch ? [...proposed] : simplify(proposed);
     if (!path.length) return;
     const states = [state];
@@ -108,41 +165,35 @@ export function searchSubstep(
     }
     const finalState = states.at(-1)!;
     if (!path.length || !meetsGoal(finalState)) return;
-    if (candidates.length === TARGET && path.length >= candidates[TARGET - 1].moves.length) return;
-    const replay = replayNormalized(state, path);
-    if (replay.finalState !== finalState || !meetsGoal(replay.finalState)) {
-      throw new Error("探索手順と再生結果が一致しませんでした。");
+    if (candidates.length === TARGET && path.length >= candidates[TARGET - 1].turnCount) return;
+    const candidate = makeCandidate(replayNormalized(state, path), path, finalState);
+    if (seen.has(candidate.algorithm)) return;
+    seen.add(candidate.algorithm);
+    candidates.push(candidate);
+    variantPaths?.set(candidate, path);
+    candidates.sort((a, b) => a.turnCount - b.turnCount);
+    if (candidates.length > TARGET) {
+      const removed = candidates.pop()!;
+      variantPaths?.delete(removed);
     }
-    const algorithm = replay.moves.join(" ");
-    if (seen.has(algorithm)) return;
-    seen.add(algorithm);
-    candidates.push({
-      moves: replay.moves, playback: replay.playback, algorithm,
-      sliceCount: replay.moves.filter(move => /^[MES]/.test(move)).length,
-      rotationCount: 0,
-      auf: stage === "pll" && U_TURNS.includes(path.at(-1)!) ? replay.moves.at(-1)! : null,
-      analysis: analyzeSubstep(replay.moves),
-    });
-    candidates.sort((a, b) => a.moves.length - b.moves.length);
-    if (candidates.length > TARGET) candidates.pop();
     dirty = true;
     publish();
   }
 
-  if (meetsGoal(state)) return snapshot("already-complete");
+  if (meetsGoal(state)) return finish("already-complete");
   if (stage === "pll") {
     const auf = U_TURNS.find(move => applyNormalizedMove(state, move) === SOLVED_STATE);
     if (auf !== undefined) {
       offer([auf]);
       provenLength = 1;
-      return snapshot("optimal");
+      return finish("optimal");
     }
   }
 
   // Leave most of the budget to goal-directed search, even on a slow device.
   const seedDeadline = started + Math.min(600, budgetMs * 0.35);
   if (budgetMs > 0) offerSeeds(state, request, slots, offer, () => performance.now() >= seedDeadline);
-  if (expired()) return snapshot(candidates.length ? "time-limit" : "no-solution");
+  if (expired()) return finish(candidates.length ? "time-limit" : "no-solution");
 
   const moveCount = request.slices ? SEARCH_MOVES.length : 18;
   const patterns = goalPatterns(state, stage, slots, moveCount);
@@ -185,13 +236,13 @@ export function searchSubstep(
   }
 
   // A seed matching the admissible lower bound is already certified.
-  if (candidates[0]?.moves.length === lowerBound) provenLength = lowerBound;
+  if (candidates[0]?.turnCount === lowerBound) provenLength = lowerBound;
   for (let limit = lowerBound; limit <= (request.depth === "deep" ? 16 : 13); limit++) {
     if (expired()) break;
-    if (provenLength !== null && candidates.length === TARGET && candidates[TARGET - 1].moves.length <= limit) break;
+    if (provenLength !== null && candidates.length === TARGET && candidates[TARGET - 1].turnCount <= limit) break;
     while (levels.length <= limit) levels.push(new Array<number>(patterns.length));
     const complete = visit(0, limit, -1, 0);
-    if (candidates[0]?.moves.length === limit) {
+    if (candidates[0]?.turnCount === limit) {
       provenLength = limit; // Every smaller depth was exhausted.
       dirty = true;
     }
@@ -199,5 +250,5 @@ export function searchSubstep(
     if (!complete) break;
   }
 
-  return snapshot(provenLength !== null ? "optimal" : candidates.length ? (timedOut ? "time-limit" : "best-found") : "no-solution");
+  return finish(provenLength !== null ? "optimal" : candidates.length ? (timedOut ? "time-limit" : "best-found") : "no-solution");
 }

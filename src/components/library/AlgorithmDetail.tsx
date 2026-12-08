@@ -7,8 +7,8 @@ import {
   type LearningStatus, type SavedAlgorithm,
 } from "@/lib/algorithm-library/algorithmLibrary";
 import { analyzeSubstep } from "@/lib/cfop-solver/substep-analysis";
-import { EXPERIMENTAL_SLICE_PROFILE_V1, isSliceExecutionMove } from "@/lib/cfop-solver/substep-reference-model";
-import { CUBE_FACES, type SearchMove } from "@/lib/cfop-solver/substep-types";
+import { EXPERIMENTAL_SLICE_PROFILE_V1 } from "@/lib/cfop-solver/substep-reference-model";
+import { CUBE_FACES, executionCounts, isSliceMove, type ExecutionMove } from "@/lib/cube/executionNotation";
 import { CUBE_DRAFT_FACE_NAMES_V1 } from "@/lib/ui/cubeDraftV1";
 
 function seconds(ms: number) {
@@ -39,7 +39,7 @@ function StateNet({ entry, state, label }: { entry: SavedAlgorithm; state: strin
 }
 
 function AlgorithmPlayback({ entry, moves, states }: {
-  entry: SavedAlgorithm; moves: readonly SearchMove[]; states: readonly string[];
+  entry: SavedAlgorithm; moves: readonly ExecutionMove[]; states: readonly string[];
 }) {
   const [step, setStep] = useState(0);
   return <div className="library-section">
@@ -56,9 +56,9 @@ function AlgorithmPlayback({ entry, moves, states }: {
   </div>;
 }
 
-function ReferenceEstimates({ moves }: { moves: readonly SearchMove[] }) {
+function ReferenceEstimates({ moves }: { moves: readonly ExecutionMove[] }) {
   const [experimental, setExperimental] = useState(false);
-  const hasSlices = moves.some(isSliceExecutionMove);
+  const hasSlices = moves.some(isSliceMove);
   const result = useMemo(() => analyzeSubstep(moves, experimental ? EXPERIMENTAL_SLICE_PROFILE_V1 : undefined), [moves, experimental]);
   return <div className="library-section">
     <h3>Model-based reference estimates</h3>
@@ -68,7 +68,7 @@ function ReferenceEstimates({ moves }: { moves: readonly SearchMove[] }) {
       Experimental Slice Demand · uncalibrated slice-demand-v1
     </label>}
     {result.status === "unsupported"
-      ? <p>Enable Experimental Slice Demand to estimate the full sequence.</p>
+      ? <p>Complete numerical comparison is unavailable. Actions without a reference model: <code>{result.moves.join(", ")}</code>.</p>
       : <dl className="library-estimates">
         <div><dt>Finger</dt><dd>{result.totals.fingerDemand.toFixed(3)}</dd></div>
         <div><dt>Grip</dt><dd>{result.totals.gripDemand.toFixed(3)}</dd></div>
@@ -85,6 +85,7 @@ export function AlgorithmDetail({ entry, onSave, onPractice, onBack }: {
   onBack: () => void;
 }) {
   const { playback, moves } = useMemo(() => replaySavedAlgorithm(entry), [entry]);
+  const counts = executionCounts(moves);
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
@@ -101,9 +102,10 @@ export function AlgorithmDetail({ entry, onSave, onPractice, onBack }: {
       </div>
     </div>
     <p className="library-muted">
-      {entry.stage.toUpperCase()}{entry.slot && ` · ${entry.slot} slot`} · {entry.moveCount} moves · {moves.filter(isSliceExecutionMove).length} slice moves
+      {entry.stage.toUpperCase()}{entry.slot && ` · ${entry.slot} slot`} · {counts.turnCount} turns · {counts.actionCount} actions
       {entry.auf && ` · Final AUF ${entry.auf}`}
     </p>
+    <p className="library-muted">{counts.outerCount} outer · {counts.sliceCount} slice · {counts.wideCount} wide · {counts.rotationCount} rotations</p>
     <code className="library-notation">{entry.algorithm}</code>
     <Frame entry={entry} />
     <PracticeStats progress={entry.progress} full />
