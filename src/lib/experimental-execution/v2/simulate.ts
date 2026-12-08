@@ -1,3 +1,4 @@
+import { retainTechniqueBeam } from "../technique-beam";
 import { CUBE_FACES, isRotationMove, type CubeFace, type ExecutionMove } from "../../cube/executionNotation";
 import type { SolvingFrameV1 } from "../contracts";
 import { techniquesForV2 } from "./catalog";
@@ -229,35 +230,11 @@ function retain(paths: Path[]): Path[] {
     return b.preferenceMatches - a.preferenceMatches || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   });
 
-  const techniques = new Set<string | null>();
-  const states = new Set<string>();
-  const kept = new Set<Path>();
   const vectorKey = (path: Path) => V2_OBJECTIVES.map(({ key }) =>
     [path.observations[key].value, path.observations[key].knownActions].join(":")).join("/");
-  const keep = (path: Path) => {
-    techniques.add(path.state.previousTechnique);
-    states.add(stateKey(path.state));
-    kept.add(path);
-  };
-  // Preserve one different objective/coverage history when feasible. An
-  // incomplete history remains an alternative, never a better estimate.
-  keep(paths[0]);
   const alternative = paths.find(path => path.continuations !== paths[0].continuations) ??
     paths.find(path => vectorKey(path) !== vectorKey(paths[0]));
-  if (alternative) keep(alternative);
-  for (const path of paths) {
-    if (techniques.has(path.state.previousTechnique)) continue;
-    keep(path);
-    if (kept.size === BEAM_WIDTH_V2) return [...kept];
-  }
-  for (const path of paths) {
-    const key = stateKey(path.state);
-    if (states.has(key)) continue;
-    states.add(key);
-    kept.add(path);
-    if (kept.size === BEAM_WIDTH_V2) return [...kept];
-  }
-  return [...new Set([...kept, ...paths])].slice(0, BEAM_WIDTH_V2);
+  return retainTechniqueBeam(paths, alternative, BEAM_WIDTH_V2, path => path.state.previousTechnique, path => stateKey(path.state));
 }
 
 export function analyzeExecutionV2(replay: Replay, frame: SolvingFrameV1, profile: ProfileV2, detailed: true): AnalysisV2;

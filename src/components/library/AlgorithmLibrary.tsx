@@ -6,6 +6,7 @@ import {
   deleteAlgorithm, editAlgorithm, exportLibrary, importLibrary, LEARNING_STATUSES,
   LIBRARY_STORAGE_KEY, loadLibrary, recordAttempt, withLibraryStorage, type LibraryStorage, type SavedAlgorithm,
 } from "@/lib/algorithm-library/algorithmLibrary";
+import { exportResearch21, loadResearch21 } from "@/lib/experimental-execution/v2_1/research";
 import { exportResearchV2, loadResearchV2 } from "@/lib/experimental-execution/v2/research";
 import { exportResearchObservations, loadResearchObservations } from "@/lib/experimental-execution/research";
 import { AlgorithmDetail, AlgorithmPractice, PracticeStats } from "./AlgorithmDetail";
@@ -113,9 +114,10 @@ export function AlgorithmLibrary() {
     }
   }
 
-  function download(research?: "v1" | "v2") {
+  function download(research?: "v1" | "v2" | "v2.1") {
     try {
-      const data = research === "v2" ? exportResearchV2(loadResearchV2(window.localStorage)) :
+      const data = research === "v2.1" ? exportResearch21(loadResearch21(window.localStorage)) :
+        research === "v2" ? exportResearchV2(loadResearchV2(window.localStorage)) :
         research === "v1" ? exportResearchObservations(loadResearchObservations(window.localStorage)) :
         exportLibrary(loadLibrary(window.localStorage));
       const url = URL.createObjectURL(new Blob([data], { type: "application/json" }));
@@ -163,6 +165,7 @@ export function AlgorithmLibrary() {
             <button type="button" onClick={() => download()}>Export JSON</button>
             <button type="button" onClick={() => download("v1")}>Export research JSON</button>
             <button type="button" onClick={() => download("v2")}>Export v2 research JSON</button>
+            <button type="button" onClick={() => download("v2.1")}>Export v2.1 research JSON</button>
             <label className="library-import">Import JSON <input type="file" accept=".json,application/json" onChange={importFile} disabled={importing} /></label>
           </div>
         </div>
