@@ -79,7 +79,7 @@ test("production workbench, governed evaluation and Solver coexist", async ({ pa
   }
 
   const row = results.getByRole("row").filter({ has: page.getByText(hPerm, { exact: true }) });
-  const toggle = results.getByRole("checkbox", { name: "Experimental Slice Demand" });
+  const toggle = page.getByRole("checkbox", { name: "Experimental Slice Demand" });
   await expect(toggle).not.toBeChecked();
   await expect(row.getByText("未定義のスライス手")).toBeVisible();
   const select = row.getByRole("button", { name: "再生・分析" });
