@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createInitialHumanState } from "../evaluator/transition/HumanStateFactory";
 import { EXPERIMENTAL_SLICE_PROFILE_V1 as profile, extractReferenceDemand, generateReferenceTransitions, type ReferenceDemandVector } from "./substep-reference-model";
-import type { SliceMove } from "./substep-types";
+import type { SliceMove } from "../cube/executionNotation";
 import { analyzeSubstep } from "./substep-analysis";
 
 const hPerm = ["M2", "U", "M2", "U2", "M2", "U", "M2"] as const;
@@ -75,7 +75,7 @@ describe("slice execution Demand", () => {
     expect(values(result.totals)).toEqual([1.68, 0.4, 0, 0.2]);
   });
 
-  it.each(["M3", "E\n", "S2'", "m", "R2'", "Rw", "x", ""])("rejects invalid execution notation %j", (move) => {
+  it.each(["M3", "E\n", "S2'", "m", "R2'", "Rww", "x3", ""])("rejects invalid execution notation %j", (move) => {
     expect(() => {
       // @ts-expect-error Deliberately pass runtime input outside the execution notation type.
       generateReferenceTransitions(createInitialHumanState(), [move], profile);

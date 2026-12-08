@@ -3,9 +3,7 @@ import { mapDemandToEffect } from "../evaluator/physics/ActionDemandMapper";
 import { reduceHumanState } from "../evaluator/physics/HumanStateReducer";
 import type { ActionDemand } from "../evaluator/physics/ActionDemand";
 import type { HumanState } from "../evaluator/state/HumanState";
-import type { SearchMove, SliceMove } from "./substep-types";
-
-type SliceFace = "M" | "E" | "S";
+import { isRotationMove, isSliceMove, isWideMove, parseExecutionMove, type ExecutionMove, type NormalizedMove, type SliceFace } from "../cube/executionNotation";
 
 export type SliceExecutionProfile = Readonly<{
   version: string;
@@ -29,28 +27,19 @@ export type ReferenceDemandVector = {
   continuityDemand: number;
 };
 
-export function isSliceExecutionMove(move: SearchMove): move is SliceMove {
-  const suffix = move.slice(1);
-  if ((suffix === "" || suffix === "'" || suffix === "2") && move.length > 0) {
-    switch (move[0]) {
-      case "M": case "E": case "S": return true;
-      case "U": case "R": case "F": case "D": case "L": case "B": return false;
-    }
-  }
-  throw new Error(`Unsupported execution move: ${JSON.stringify(move)}`);
-}
-
-type ReferenceTransition = { before: HumanState; move: SearchMove; after: HumanState };
+type ReferenceTransition = { before: HumanState; move: NormalizedMove; after: HumanState };
 
 export function generateReferenceTransitions(
   initial: HumanState,
-  moves: readonly SearchMove[],
+  moves: readonly ExecutionMove[],
   sliceProfile?: SliceExecutionProfile,
 ): ReferenceTransition[] {
   let before = initial;
-  return moves.map(move => {
+  return moves.map(token => {
+    const move = parseExecutionMove(token);
+    if (isWideMove(move) || isRotationMove(move)) throw new Error(`Unsupported execution move: ${move}`);
     let load: Readonly<ActionDemand>;
-    if (isSliceExecutionMove(move)) {
+    if (isSliceMove(move)) {
       if (!sliceProfile) throw new Error(`Experimental Slice Demand is required for ${move}.`);
       const face: SliceFace = move.startsWith("M") ? "M" : move.startsWith("E") ? "E" : "S";
       load = sliceProfile.loads[face];

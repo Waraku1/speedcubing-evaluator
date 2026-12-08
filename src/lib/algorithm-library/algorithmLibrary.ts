@@ -2,9 +2,10 @@ import {
   ALL_F2L_SLOTS, isAlignedCrossSolved, isF2LSolved, isF2LSlotSolved, isOLLSolved,
   type F2LSlot,
 } from "../cfop-solver/detection";
-import { normalizedPath, replayNormalized, SEARCH_MOVES, selectFrame } from "../cfop-solver/substep-frame";
+import { finalAuf, replayExecution, selectFrame } from "../cfop-solver/substep-frame";
+import { invertExecutionMove, isRotationMove, parseExecutionAlgorithm, parseExecutionMove, type ExecutionMove, type ExecutionTurn } from "../cube/executionNotation";
 import {
-  CUBE_FACES, type CubeFace, type SearchMove, type SearchStage,
+  CUBE_FACES, type CubeFace, type SearchStage,
   type SubstepCandidate, type SubstepRequest, type SubstepResult,
 } from "../cfop-solver/substep-types";
 import { SOLVED_STATE } from "../cube/moves";
@@ -31,9 +32,9 @@ type AlgorithmSource = {
   front: CubeFace;
   frameColors: Record<CubeFace, CubeFace>;
   algorithm: string;
-  auf: SearchMove | null;
+  auf: ExecutionTurn | null;
   playbackStart: string;
-  moveCount: number;
+  moveCount: number; // V1 counts physical notation tokens, one per action.
 };
 
 export type SavedAlgorithm = AlgorithmSource & {
@@ -93,16 +94,13 @@ export function replaySavedAlgorithm(source: AlgorithmSource) {
     throw new Error("Playback start and frame must match the original cube.");
   }
 
-  const tokens = source.algorithm.split(" ");
-  if (tokens.length !== source.moveCount || tokens.some(token => !isOneOf(token, SEARCH_MOVES))) {
-    throw new Error("Invalid algorithm notation or move count.");
+  const moves = parseExecutionAlgorithm(source.algorithm);
+  if (moves.length !== source.moveCount || !moves.length) {
+    throw new Error("Invalid algorithm action count.");
   }
 
-  const path = normalizedPath(state, source.algorithm);
-  const replay = replayNormalized(state, path);
-  if (replay.moves.join(" ") !== source.algorithm) throw new Error("Physical playback differs from the saved notation.");
-  const last = path.at(-1);
-  const auf = source.stage === "pll" && last !== undefined && last < 3 ? replay.moves.at(-1) : null;
+  const replay = replayExecution(state, moves);
+  const auf = source.stage === "pll" ? finalAuf(replay) : null;
   if (source.auf !== auf) throw new Error("Invalid final AUF.");
 
   const final = replay.finalState;
@@ -138,7 +136,6 @@ function parseAlgorithm(value: unknown): SavedAlgorithm {
     (stage === "f2l" ? !isOneOf(slot, ALL_F2L_SLOTS) : slot !== null) ||
     typeof inputFacelets !== "string" || !isOneOf(down, CUBE_FACES) || !isOneOf(front, CUBE_FACES) ||
     !isRecord(frameColors) || !hasFields(frameColors, CUBE_FACES) || typeof algorithm !== "string" ||
-    (auf !== null && !isOneOf(auf, SEARCH_MOVES)) ||
     typeof playbackStart !== "string" || !isCount(moveCount) || moveCount === 0) {
     throw new Error("Invalid algorithm fields.");
   }
@@ -151,11 +148,13 @@ function parseAlgorithm(value: unknown): SavedAlgorithm {
   if (progress.latestAttemptAt && (progress.latestAttemptAt < createdAt || progress.latestAttemptAt > updatedAt)) {
     throw new Error("Invalid latest attempt timestamp.");
   }
+  const finalTurn = auf === null ? null : parseExecutionMove(auf);
+  if (finalTurn !== null && isRotationMove(finalTurn)) throw new Error("Invalid final AUF.");
   const entry: SavedAlgorithm = {
     id, name, notes, createdAt, updatedAt, progress,
     stage, slot: isOneOf(slot, ALL_F2L_SLOTS) ? slot : null,
     inputFacelets, down, front, frameColors: { U, R, F, D, L, B },
-    algorithm, auf, playbackStart, moveCount,
+    algorithm: parseExecutionAlgorithm(algorithm).join(" "), auf: finalTurn, playbackStart, moveCount,
   };
   replaySavedAlgorithm(entry);
   return entry;
@@ -226,7 +225,7 @@ export function saveSolverCandidate(
   }
   const now = new Date().toISOString();
   const entry: SavedAlgorithm = {
-    ...source, id: crypto.randomUUID(), name: [stage.toUpperCase(), source.slot, `${source.moveCount} moves`].filter(Boolean).join(" · "),
+    ...source, id: crypto.randomUUID(), name: [stage.toUpperCase(), source.slot, `${source.moveCount} actions`].filter(Boolean).join(" · "),
     notes: "", createdAt: now, updatedAt: now,
     progress: { status: "New", attempts: 0, successes: 0, timedSuccesses: 0, bestTimeMs: null, latestAttemptAt: null },
   };
@@ -283,11 +282,8 @@ export function deleteAlgorithm(storage: LibraryStorage, id: string) {
   return writeLibrary(storage, loadLibrary(storage).filter(entry => entry.id !== id));
 }
 
-export function setupSequence(moves: readonly SearchMove[]): string {
-  return [...moves].reverse().map(move => {
-    if (move.endsWith("2")) return move;
-    return move.endsWith("'") ? move.slice(0, -1) : `${move}'`;
-  }).join(" ");
+export function setupSequence(moves: readonly ExecutionMove[]): string {
+  return [...moves].reverse().map(invertExecutionMove).join(" ");
 }
 
 export function attemptDurationMs(startedAt: number, stoppedAt: number) {

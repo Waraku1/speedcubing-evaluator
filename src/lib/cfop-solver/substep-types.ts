@@ -1,19 +1,17 @@
-import type { Move } from "../cube/moves";
+import type { CubeFace, ExecutionMove, ExecutionTurn, executionCounts, RotationMove, SliceMove, WideMove } from "../cube/executionNotation";
 import type { ReferenceDemandVector } from "./substep-reference-model";
 import type { F2LSlot } from "./detection";
 
-export type SliceMove = `${"M" | "E" | "S"}${"" | "'" | "2"}`;
-export type SearchMove = Move | SliceMove;
+export { CUBE_FACES, OPPOSITE, type CubeFace } from "../cube/executionNotation";
 export type SearchStage = "f2l" | "oll" | "pll";
-export type CubeFace = "U" | "R" | "F" | "D" | "L" | "B";
-export const CUBE_FACES: readonly CubeFace[] = ["U", "R", "F", "D", "L", "B"];
-export const OPPOSITE: Record<CubeFace, CubeFace> = { U: "D", D: "U", F: "B", B: "F", R: "L", L: "R" };
 
 export type SubstepRequest = {
   facelets: string;
   stage: SearchStage;
   slot: F2LSlot;
   slices: boolean;
+  wide?: boolean;
+  rotations?: boolean;
   depth: "standard" | "deep";
   down: CubeFace;
   front: CubeFace;
@@ -21,14 +19,12 @@ export type SubstepRequest = {
 
 export type CandidateAnalysis =
   | { status: "demand"; totals: ReferenceDemandVector; vectors: ReferenceDemandVector[]; experimentalProfile?: string }
-  | { status: "unsupported"; moves: SliceMove[] };
+  | { status: "unsupported"; moves: (WideMove | RotationMove | SliceMove)[] };
 
-export type SubstepCandidate = {
+export type SubstepCandidate = ReturnType<typeof executionCounts> & {
   algorithm: string;
-  moves: SearchMove[];
-  sliceCount: number;
-  rotationCount: number;
-  auf: SearchMove | null;
+  moves: ExecutionMove[];
+  auf: ExecutionTurn | null;
   playback: string[];
   analysis: CandidateAnalysis;
 };

@@ -3,7 +3,8 @@ import { isAlignedCrossSolved, isF2LSlotSolved, type F2LSlot } from "./detection
 import { planF2LSlotMoves } from "./substep-f2l-seed";
 import { registeredOLLMacros, registeredPLLMacros, solveOLL, solvePLL } from "./oll-pll";
 import { applyNormalizedMove, normalizedPath, SEARCH_MOVES } from "./substep-frame";
-import type { SearchMove, SubstepRequest } from "./substep-types";
+import type { NormalizedMove } from "../cube/executionNotation";
+import type { SubstepRequest } from "./substep-types";
 
 const U_SETUPS: readonly Move[][] = [[], ["U"], ["U'"], ["U2"]];
 const SIDE_FACES = ["F", "R", "B", "L"];
@@ -17,14 +18,14 @@ const SLICE_LL = [
   "M' U M' U M' U2 M U M U M U2",
 ];
 
-function yaw<T extends SearchMove>(sequence: readonly T[], turns: number): T[] {
+function yaw<T extends NormalizedMove>(sequence: readonly T[], turns: number): T[] {
   return sequence.map(move => {
     const side = SIDE_FACES.indexOf(move[0]);
     return side < 0 ? move : `${SIDE_FACES[(side + turns) % 4]}${move.slice(1)}` as T;
   });
 }
 
-const indices = (moves: readonly SearchMove[]) => moves.map(move => SEARCH_MOVES.indexOf(move));
+const indices = (moves: readonly NormalizedMove[]) => moves.map(move => SEARCH_MOVES.indexOf(move));
 
 export function offerSeeds(
   state: string, request: SubstepRequest, slots: readonly F2LSlot[],

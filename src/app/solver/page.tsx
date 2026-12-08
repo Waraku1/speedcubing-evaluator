@@ -38,6 +38,8 @@ export default function SolverPage() {
 
   const [slot, setSlot] = useState<F2LSlot>("FR");
   const [slices, setSlices] = useState(true);
+  const [wide, setWide] = useState(false);
+  const [rotations, setRotations] = useState(false);
   const [depth, setDepth] = useState<SubstepRequest["depth"]>("standard");
   const [down, setDown] = useState<CubeFace>("D");
   const [front, setFront] = useState<CubeFace>("F");
@@ -110,7 +112,7 @@ export default function SolverPage() {
           setError("探索を開始できませんでした。ページを再読み込みしてください。");
           finish();
         };
-        worker.postMessage({ facelets: trimmed, stage: mode, slot, slices, depth, down, front } satisfies SubstepRequest);
+        worker.postMessage({ facelets: trimmed, stage: mode, slot, slices, wide, rotations, depth, down, front } satisfies SubstepRequest);
       } catch (cause) {
         stop();
         setLoading(false);
@@ -190,7 +192,9 @@ export default function SolverPage() {
               <option value="standard">Standard Search</option><option value="deep">Deep Search</option>
             </select></label>
             <label className="slice-option"><input type="checkbox" checked={slices} onChange={event => { reset(); setSlices(event.target.checked); }} /> Include Slice Moves · M/E/S を含める</label>
-            <small>外層・中央層ともに、90° と 180° を 1 手と数えます。</small>
+            <label className="slice-option"><input type="checkbox" checked={wide} onChange={event => { reset(); setWide(event.target.checked); }} /> Include Wide Moves</label>
+            <label className="slice-option"><input type="checkbox" checked={rotations} onChange={event => { reset(); setRotations(event.target.checked); }} /> Include Cube Rotations</label>
+            <small>90°・180°ともに 1 動作。ターン数は外層・中央層・ワイドターンの合計です。</small>
           </>}
           <div className="search-controls">
             <button className="primary-button" type="submit" disabled={loading}>{isSubstep ? "Search · 候補を探索" : "Solve · 解法を計算"}</button>

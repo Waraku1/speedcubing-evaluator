@@ -9,14 +9,14 @@ import {
 import { AlgorithmDetail, AlgorithmPractice, PracticeStats } from "./AlgorithmDetail";
 import "./library.css";
 
-const SORTS = ["Recent first", "Fewest moves", "Name", "Learning status"] as const;
+const SORTS = ["Recent first", "Fewest actions", "Name", "Learning status"] as const;
 type Sort = (typeof SORTS)[number];
 const FILTERS = ["all", "f2l", "oll", "pll"] as const;
 type Filter = (typeof FILTERS)[number];
 
 function compare(a: SavedAlgorithm, b: SavedAlgorithm, sort: Sort): number {
   const recent = b.updatedAt.localeCompare(a.updatedAt);
-  if (sort === "Fewest moves") return a.moveCount - b.moveCount || recent;
+  if (sort === "Fewest actions") return a.moveCount - b.moveCount || recent;
   if (sort === "Name") return a.name.localeCompare(b.name) || recent;
   if (sort === "Learning status") {
     return LEARNING_STATUSES.indexOf(a.progress.status) - LEARNING_STATUSES.indexOf(b.progress.status) || recent;
@@ -175,7 +175,7 @@ export function AlgorithmLibrary() {
             <div className="library-row-title">
               <h3>{entry.name}</h3><span className="library-status">{entry.progress.status}</span>
             </div>
-            <p className="library-muted">{entry.stage.toUpperCase()}{entry.slot && ` · ${entry.slot} slot`} · {entry.moveCount} moves</p>
+            <p className="library-muted">{entry.stage.toUpperCase()}{entry.slot && ` · ${entry.slot} slot`} · {entry.moveCount} actions</p>
             <code className="library-notation">{entry.algorithm}</code>
             {entry.notes && <p className="library-notes">{entry.notes}</p>}
             <PracticeStats progress={entry.progress} full />
