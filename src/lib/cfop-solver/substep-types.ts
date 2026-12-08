@@ -5,6 +5,9 @@ import type { F2LSlot } from "./detection";
 export { CUBE_FACES, OPPOSITE, type CubeFace } from "../cube/executionNotation";
 export type SearchStage = "f2l" | "oll" | "pll";
 
+export type SearchStrategy = "shortest" | "multi-objective";
+export const DEFAULT_EXTRA_TURNS = { standard: 2, deep: 4 } as const;
+
 export type SubstepRequest = {
   facelets: string;
   stage: SearchStage;
@@ -12,6 +15,9 @@ export type SubstepRequest = {
   slices: boolean;
   wide?: boolean;
   rotations?: boolean;
+  strategy?: SearchStrategy;
+  extraTurns?: number;
+  experimentalSliceDemand?: boolean;
   depth: "standard" | "deep";
   down: CubeFace;
   front: CubeFace;
@@ -27,17 +33,31 @@ export type SubstepCandidate = ReturnType<typeof executionCounts> & {
   auf: ExecutionTurn | null;
   playback: string[];
   analysis: CandidateAnalysis;
+  discoveryPhase?: "discovery" | "exploration";
 };
 
 export type SubstepResult = {
   candidates: SubstepCandidate[];
-  status: "searching" | "already-complete" | "optimal" | "best-found" | "time-limit" | "no-solution";
+  status: "cancelled" | "searching" | "already-complete" | "optimal" | "best-found" | "time-limit" | "no-solution";
   timedOut: boolean;
   provenLength: number | null;
   elapsedMs: number;
   frameColors: Record<CubeFace, CubeFace>;
+  comparison?: {
+    phase: "discovery" | "exploration";
+    experimentalSliceDemand: boolean;
+    extraTurns: number;
+    bestKnownLength: number | null;
+    turnLimit: number;
+    depthLimit: number;
+    budgetMs: number;
+    comparableCount: number;
+    unsupportedCount: number;
+  };
 };
 
 export type SubstepMessage =
   | { type: "progress" | "complete"; result: SubstepResult }
   | { type: "error"; message: string };
+
+export type SubstepWorkerRequest = SubstepRequest | { type: "cancel" };

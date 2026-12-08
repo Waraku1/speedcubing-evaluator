@@ -4,12 +4,15 @@ import {
   ALL_F2L_SLOTS, isAlignedCrossSolved, isF2LSlotSolved, isF2LSolved, isOLLSolved,
 } from "./detection";
 import { analyzeSubstep } from "./substep-analysis";
-import { applyNormalizedMove, finalAuf, replayNormalized, SEARCH_MOVES, selectFrame } from "./substep-frame";
+import { applyNormalizedMove, finalAuf, normalizedPath, replayNormalized, SEARCH_MOVES, selectFrame } from "./substep-frame";
 import { goalPatterns } from "./substep-patterns";
 import { offerSeeds } from "./substep-seeds";
-import type { SubstepCandidate, SubstepRequest, SubstepResult } from "./substep-types";
+import { comparisonObjectives, ParetoArchive } from "./substep-pareto";
+import { EXPERIMENTAL_SLICE_PROFILE_V1 } from "./substep-reference-model";
+import { DEFAULT_EXTRA_TURNS, type SubstepCandidate, type SubstepRequest, type SubstepResult } from "./substep-types";
 
 const TARGET = 10;
+const UNSUPPORTED_LIMIT = 12;
 const BUDGET = { standard: 2400, deep: 15000 };
 const AXIS = [0, 0, 1, 1, 2, 2, 1, 0, 2];
 const U_TURNS = [0, 1, 2];
@@ -39,6 +42,20 @@ export function searchSubstep(
   onProgress: (result: SubstepResult) => void = () => {},
   budgetMs: number = BUDGET[request.depth],
 ): SubstepResult {
+  const steps = searchSubstepSteps(request, onProgress, () => false, budgetMs);
+  let next = steps.next();
+  while (!next.done) next = steps.next();
+  return next.value;
+}
+
+// The worker advances this iterator in short batches. The synchronous
+// entry point above uses the same traversal without scheduling overhead.
+export function* searchSubstepSteps(
+  request: SubstepRequest,
+  onProgress: (result: SubstepResult) => void,
+  cancelled: () => boolean,
+  budgetMs: number = BUDGET[request.depth],
+): Generator<void, SubstepResult> {
   const started = performance.now();
   const { state, frameColors } = selectFrame(request.facelets, request.down, request.front);
   const { stage, slot } = request;
@@ -61,16 +78,50 @@ export function searchSubstep(
     return isAlignedCrossSolved(current).solved && slots.every(selected => isF2LSlotSolved(current, selected));
   };
 
+  const multi = request.strategy === "multi-objective";
+  const archive = multi ? new ParetoArchive<SubstepCandidate>() : null;
+  const unsupported: SubstepCandidate[] = [];
   const candidates: SubstepCandidate[] = [];
   const seen = new Set<string>();
-  const variantPaths = request.wide || request.rotations ? new Map<SubstepCandidate, number[]>() : null;
+  const depthLimit = request.depth === "deep" ? 16 : 13;
+  const extraTurns = request.extraTurns !== undefined && Number.isFinite(request.extraTurns)
+    ? Math.max(0, Math.min(4, Math.trunc(request.extraTurns)))
+    : DEFAULT_EXTRA_TURNS[request.depth];
+  const experimental = multi && request.experimentalSliceDemand === true;
+  const profile = experimental ? EXPERIMENTAL_SLICE_PROFILE_V1 : undefined;
+  const deadline = started + budgetMs;
+  const discoveryDeadline = started + budgetMs * 0.6;
+  let bestKnownLength: number | null = null;
   let provenLength: number | null = null;
+  let phase: "discovery" | "exploration" = "discovery";
   let timedOut = false;
   let lastUpdate = -Infinity;
+  let lastYield = started;
   let dirty = false;
 
-  function snapshot(status: SubstepResult["status"]): SubstepResult {
-    return { status, timedOut, provenLength, candidates: [...candidates], elapsedMs: performance.now() - started, frameColors };
+  function turnLimit() {
+    const reference = provenLength ?? bestKnownLength;
+    return reference === null ? depthLimit : Math.min(depthLimit, reference + extraTurns);
+  }
+
+  function snapshot(status: SubstepResult["status"], final = false, variants: SubstepCandidate[] = []): SubstepResult {
+    const base = { status, timedOut, provenLength, elapsedMs: performance.now() - started, frameColors };
+    if (!archive) {
+      const retained = candidates.slice(0, TARGET - variants.length);
+      return { ...base, candidates: [...retained, ...variants] };
+    }
+    const shownUnsupported = final
+      ? [...unsupported.slice(0, UNSUPPORTED_LIMIT - variants.length), ...variants]
+      : unsupported.slice(0, 2);
+    return {
+      ...base,
+      candidates: [...(final ? archive.values() : archive.preview(TARGET - shownUnsupported.length)), ...shownUnsupported],
+      comparison: {
+        phase, experimentalSliceDemand: experimental, extraTurns, bestKnownLength,
+        turnLimit: turnLimit(), depthLimit, budgetMs, comparableCount: archive.size,
+        unsupportedCount: final ? shownUnsupported.length : unsupported.length,
+      },
+    };
   }
 
   function makeCandidate(replay: ReturnType<typeof replayNormalized>, path: readonly number[], expected: string): SubstepCandidate {
@@ -83,19 +134,20 @@ export function searchSubstep(
     }
     return {
       ...executionCounts(replay.moves), moves: replay.moves, playback: replay.playback,
-      algorithm: replay.moves.join(" "), auf, analysis: analyzeSubstep(replay.moves),
+      algorithm: replay.moves.join(" "), auf, analysis: analyzeSubstep(replay.moves, profile),
     };
   }
 
   function finish(status: SubstepResult["status"]): SubstepResult {
     const variants: SubstepCandidate[] = [];
-    if (variantPaths && candidates.length) {
+    if (status !== "cancelled" && (request.wide || request.rotations)) {
+      const bases = archive ? [...archive.values(), ...unsupported].sort((a, b) => a.turnCount - b.turnCount) : candidates;
       // Reserve at most two places for execution variants. Keep the rest
       // available for distinct paths through normalized cube states.
       let wideBase: SubstepCandidate | undefined;
       if (request.wide) {
-        for (const base of candidates) {
-          const path = variantPaths.get(base)!;
+        for (const base of bases) {
+          const path = normalizedPath(state, base.algorithm);
           const outer = path.findIndex(index => !isSliceMove(SEARCH_MOVES[index]));
           if (outer < 0) continue;
           const replay = replayNormalized(state, path, { wideAt: outer });
@@ -106,9 +158,9 @@ export function searchSubstep(
         }
       }
       if (request.rotations) {
-        const bases = [...candidates.filter(base => base !== wideBase), ...(wideBase ? [wideBase] : [])];
-        for (const base of bases) {
-          const path = variantPaths.get(base)!;
+        const rotationBases = [...bases.filter(base => base !== wideBase), ...(wideBase ? [wideBase] : [])];
+        for (const base of rotationBases) {
+          const path = normalizedPath(state, base.algorithm);
           if (path.length < 2) continue;
           const rotateBefore = Math.floor((path.length - 1) / 2);
           const expected = path.reduce(applyNormalizedMove, state);
@@ -122,27 +174,25 @@ export function searchSubstep(
         }
       }
     }
-    const result = snapshot(status);
-    return variants.length
-      ? { ...result, candidates: [...candidates.slice(0, TARGET - variants.length), ...variants] }
-      : result;
+    return snapshot(status, true, variants);
   }
 
-  function publish() {
-    if (dirty && performance.now() - lastUpdate >= 125) {
+  function publish(heartbeat = false) {
+    const elapsed = performance.now() - lastUpdate;
+    if ((dirty && elapsed >= 125) || (heartbeat && elapsed >= 500)) {
       dirty = false;
       lastUpdate = performance.now();
       onProgress(snapshot("searching"));
     }
   }
 
-  function expired() {
-    if (performance.now() - started >= budgetMs) timedOut = true;
+  function expired(now = performance.now()) {
+    if (now >= deadline) timedOut = true;
     return timedOut;
   }
 
   function offer(proposed: readonly number[], fromSearch = false) {
-    if (candidates.length === TARGET && proposed.length >= candidates[TARGET - 1].turnCount && fromSearch) return;
+    if (!multi && candidates.length === TARGET && proposed.length >= candidates[TARGET - 1].turnCount && fromSearch) return;
     let path = fromSearch ? [...proposed] : simplify(proposed);
     if (!path.length) return;
     const states = [state];
@@ -165,16 +215,37 @@ export function searchSubstep(
     }
     const finalState = states.at(-1)!;
     if (!path.length || !meetsGoal(finalState)) return;
-    if (candidates.length === TARGET && path.length >= candidates[TARGET - 1].turnCount) return;
-    const candidate = makeCandidate(replayNormalized(state, path), path, finalState);
-    if (seen.has(candidate.algorithm)) return;
-    seen.add(candidate.algorithm);
-    candidates.push(candidate);
-    variantPaths?.set(candidate, path);
-    candidates.sort((a, b) => a.turnCount - b.turnCount);
-    if (candidates.length > TARGET) {
-      const removed = candidates.pop()!;
-      variantPaths?.delete(removed);
+    if (!multi && candidates.length === TARGET && path.length >= candidates[TARGET - 1].turnCount) return;
+    if (multi && bestKnownLength !== null && path.length > Math.max(bestKnownLength, turnLimit())) return;
+
+    const replay = replayNormalized(state, path);
+    const algorithm = replay.moves.join(" ");
+    if (archive ? archive.has(algorithm) || unsupported.some(item => item.algorithm === algorithm) : seen.has(algorithm)) return;
+    const candidate = makeCandidate(replay, path, finalState);
+    if (bestKnownLength === null || path.length < bestKnownLength) {
+      bestKnownLength = path.length;
+      if (archive) {
+        const ceiling = Math.max(bestKnownLength, turnLimit());
+        archive.keepThrough(ceiling);
+        while (unsupported.length && unsupported[unsupported.length - 1].turnCount > ceiling) unsupported.pop();
+      }
+    }
+
+    if (archive) {
+      candidate.discoveryPhase = phase;
+      const objectives = comparisonObjectives(candidate.turnCount, candidate.analysis);
+      if (objectives) {
+        if (!archive.offer(candidate, objectives)) return;
+      } else {
+        unsupported.push(candidate);
+        unsupported.sort((a, b) => a.turnCount - b.turnCount || (a.algorithm < b.algorithm ? -1 : 1));
+        if (unsupported.length > UNSUPPORTED_LIMIT) unsupported.pop();
+      }
+    } else {
+      seen.add(candidate.algorithm);
+      candidates.push(candidate);
+      candidates.sort((a, b) => a.turnCount - b.turnCount);
+      if (candidates.length > TARGET) candidates.pop();
     }
     dirty = true;
     publish();
@@ -186,69 +257,112 @@ export function searchSubstep(
     if (auf !== undefined) {
       offer([auf]);
       provenLength = 1;
-      return finish("optimal");
+      if (!multi || extraTurns === 0) return finish(multi ? "best-found" : "optimal");
     }
   }
 
-  // Leave most of the budget to goal-directed search, even on a slow device.
   const seedDeadline = started + Math.min(600, budgetMs * 0.35);
   if (budgetMs > 0) offerSeeds(state, request, slots, offer, () => performance.now() >= seedDeadline);
-  if (expired()) return finish(candidates.length ? "time-limit" : "no-solution");
+  yield;
+  if (cancelled()) return finish("cancelled");
+  if (expired()) return finish(bestKnownLength !== null ? "time-limit" : "no-solution");
 
   const moveCount = request.slices ? SEARCH_MOVES.length : 18;
   const patterns = goalPatterns(state, stage, slots, moveCount);
   const roots = patterns.map(pattern => pattern.start);
   const lowerBound = Math.max(...patterns.map((pattern, i) => pattern.distance[roots[i]]));
-  const levels = [roots];
-  const path: number[] = [];
-  let nodes = 0;
+  const levels = [roots, ...Array.from({ length: depthLimit }, () => new Array<number>(patterns.length))];
+  const naturalOrder = Array.from({ length: moveCount }, (_, index) => index);
+  const referenceOrder = multi ? naturalOrder.map(index => {
+    const reference = analyzeSubstep([SEARCH_MOVES[index]], profile);
+    return { index, finger: reference.status === "demand" ? reference.totals.fingerDemand : Infinity };
+  }).sort((a, b) => a.finger - b.finger || a.index - b.index).map(entry => entry.index) : naturalOrder;
 
-  function visit(depth: number, remaining: number, axis: number, families: number): boolean {
-    if ((++nodes & 1023) === 0 && expired()) return false;
-    const coords = levels[depth];
-    const atGoal = patterns.every((pattern, index) => pattern.distance[coords[index]] === 0);
-    if (atGoal) {
-      offer(path, true);
-      return true;
-    }
-    if (!remaining) return true;
-    const next = levels[depth + 1];
-    for (let move = 0; move < moveCount; move++) {
-      const family = Math.floor(move / 3);
-      const nextAxis = AXIS[family];
-      // On one axis the layers commute, including the centre-normalized
-      // slice. Any repeated layer can be merged without increasing cost.
-      const used = nextAxis === axis ? families : 0;
-      if (used & (1 << family)) continue;
-      let index = 0;
-      for (; index < patterns.length; index++) {
-        const pattern = patterns[index];
-        next[index] = pattern.next(coords[index], move);
-        if (pattern.distance[next[index]] >= remaining) break;
+  // Reuse the pattern coordinates and same-axis grammar from shortest IDA*.
+  // An explicit stack lets the worker take cancellation between batches.
+  function* visit(limit: number, exploration: boolean): Generator<void, "exhausted" | "found" | "paused"> {
+    const path: number[] = [];
+    const cursor = new Uint8Array(limit + 1);
+    const axes = new Int8Array(limit + 1);
+    const families = new Uint16Array(limit + 1);
+    axes[0] = -1;
+    let iterations = 0;
+    let depth = 0;
+    while (depth >= 0) {
+      if ((++iterations & 255) === 0) {
+        let now = performance.now();
+        if (now - lastYield >= 12) {
+          publish(true);
+          yield;
+          lastYield = now = performance.now();
+        }
+        if (cancelled() || expired(now) ||
+          (multi && !exploration && bestKnownLength !== null && now >= discoveryDeadline)) return "paused";
       }
-      if (index < patterns.length) continue;
-      path.push(move);
-      const complete = visit(depth + 1, remaining - 1, nextAxis, used | (1 << family));
+      const coords = levels[depth];
+      const remaining = (exploration ? Math.min(limit, turnLimit()) : limit) - depth;
+      if (cursor[depth] === 0 && remaining >= 0 &&
+        patterns.every((pattern, index) => pattern.distance[coords[index]] === 0)) {
+        offer(path, true);
+        if (multi && !exploration && bestKnownLength === depth) return "found";
+      } else if (remaining > 0 && cursor[depth] < moveCount) {
+        // Use cheap single-action reference estimates only to order some
+        // passes. Admissible cube distances are the only cost bound.
+        const order = exploration && depth % 2 === 0 ? referenceOrder : naturalOrder;
+        const move = order[cursor[depth]++];
+        const family = Math.floor(move / 3);
+        const axis = AXIS[family];
+        const used = axis === axes[depth] ? families[depth] : 0;
+        if (used & (1 << family)) continue;
+        const next = levels[depth + 1];
+        let index = 0;
+        for (; index < patterns.length; index++) {
+          const pattern = patterns[index];
+          next[index] = pattern.next(coords[index], move);
+          if (pattern.distance[next[index]] >= remaining) break;
+        }
+        if (index < patterns.length) continue;
+        path.push(move);
+        depth++;
+        axes[depth] = axis;
+        families[depth] = used | (1 << family);
+        cursor[depth] = 0;
+        continue;
+      }
+      depth--;
       path.pop();
-      if (!complete) return false;
     }
-    return true;
+    return "exhausted";
   }
 
-  // A seed matching the admissible lower bound is already certified.
-  if (candidates[0]?.turnCount === lowerBound) provenLength = lowerBound;
-  for (let limit = lowerBound; limit <= (request.depth === "deep" ? 16 : 13); limit++) {
-    if (expired()) break;
-    if (provenLength !== null && candidates.length === TARGET && candidates[TARGET - 1].turnCount <= limit) break;
-    while (levels.length <= limit) levels.push(new Array<number>(patterns.length));
-    const complete = visit(0, limit, -1, 0);
-    if (candidates[0]?.turnCount === limit) {
-      provenLength = limit; // Every smaller depth was exhausted.
+  if (bestKnownLength === lowerBound) provenLength = lowerBound;
+  let exhaustedThrough = lowerBound - 1;
+  for (let limit = lowerBound; limit <= depthLimit; limit++) {
+    if (expired() || cancelled()) break;
+    if (multi && (provenLength !== null || (bestKnownLength !== null && performance.now() >= discoveryDeadline))) break;
+    if (!multi && provenLength !== null && candidates.length === TARGET && candidates[TARGET - 1].turnCount <= limit) break;
+    const traversal = yield* visit(limit, false);
+    if (bestKnownLength === limit) {
+      // All smaller depths were exhausted or ruled out by the admissible bound.
+      provenLength = limit;
       dirty = true;
     }
+    if (traversal === "exhausted") exhaustedThrough = limit;
     publish();
-    if (!complete) break;
+    if (traversal !== "exhausted") break;
   }
 
-  return finish(provenLength !== null ? "optimal" : candidates.length ? (timedOut ? "time-limit" : "best-found") : "no-solution");
+  if (multi && bestKnownLength !== null && !cancelled() && !expired()) {
+    phase = "exploration";
+    dirty = true;
+    publish();
+    const limit = turnLimit();
+    yield* visit(limit, true);
+    if (bestKnownLength === exhaustedThrough + 1) provenLength = bestKnownLength;
+  }
+
+  if (cancelled()) return finish("cancelled");
+  const status = !multi && provenLength !== null ? "optimal"
+    : bestKnownLength !== null ? (timedOut ? "time-limit" : "best-found") : "no-solution";
+  return finish(status);
 }

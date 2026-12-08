@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { assertPhysicallySolvableCubeFaceletsV1 } from "@/lib/cube/cubeFaceletValidationV1";
 import { loadCFOPPlayback, type WorkbenchGoal, type WorkbenchMode, type WorkbenchResult } from "./cfop-playback";
 import { DemandDetails, SubstepResults } from "./substep-results";
-import { CUBE_FACES, OPPOSITE, type CandidateAnalysis, type CubeFace, type SearchStage, type SubstepCandidate, type SubstepMessage, type SubstepRequest, type SubstepResult } from "@/lib/cfop-solver/substep-types";
+import { CUBE_FACES, DEFAULT_EXTRA_TURNS, OPPOSITE, type CandidateAnalysis, type CubeFace, type SearchStage, type SearchStrategy, type SubstepCandidate, type SubstepMessage, type SubstepRequest, type SubstepResult, type SubstepWorkerRequest } from "@/lib/cfop-solver/substep-types";
 import { ALL_F2L_SLOTS, type F2LSlot } from "@/lib/cfop-solver/detection";
 import { analyzeSubstep } from "@/lib/cfop-solver/substep-analysis";
 import { EXPERIMENTAL_SLICE_PROFILE_V1 } from "@/lib/cfop-solver/substep-reference-model";
@@ -36,6 +36,8 @@ export default function SolverPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  const [strategy, setStrategy] = useState<SearchStrategy>("shortest");
+  const [extraTurns, setExtraTurns] = useState<number | null>(null);
   const [slot, setSlot] = useState<F2LSlot>("FR");
   const [slices, setSlices] = useState(true);
   const [wide, setWide] = useState(false);
@@ -45,9 +47,9 @@ export default function SolverPage() {
   const [front, setFront] = useState<CubeFace>("F");
   const [substep, setSubstep] = useState<SubstepResult | null>(null);
   const [selected, setSelected] = useState<SubstepCandidate | null>(null);
-  const [cancelled, setCancelled] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const [experimentalSliceDemand, setExperimentalSliceDemand] = useState(false);
-  const operation = useRef<{ stop: () => void } | null>(null);
+  const operation = useRef<{ stop: () => void; cancel?: () => void } | null>(null);
   const isSubstep = mode !== "complete" && mode !== "partial";
 
   function stop() {
@@ -59,7 +61,7 @@ export default function SolverPage() {
   function reset() {
     stop();
     setLoading(false);
-    setCancelled(false);
+    setCancelling(false);
     setResult(null);
     setSubstep(null);
     setSelected(null);
@@ -90,6 +92,7 @@ export default function SolverPage() {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (operation.current !== null) return;
     reset();
     setLoading(true);
     const trimmed = facelets.trim().toUpperCase();
@@ -98,9 +101,12 @@ export default function SolverPage() {
       try {
         assertPhysicallySolvableCubeFaceletsV1(trimmed);
         const worker = new Worker(new URL("./substep.worker.ts", import.meta.url), { type: "module" });
-        const current = { stop: () => worker.terminate() };
+        const current = {
+          stop: () => worker.terminate(),
+          cancel: () => worker.postMessage({ type: "cancel" } satisfies SubstepWorkerRequest),
+        };
         operation.current = current;
-        const finish = () => { stop(); setLoading(false); };
+        const finish = () => { stop(); setLoading(false); setCancelling(false); };
         worker.onmessage = ({ data }: MessageEvent<SubstepMessage>) => {
           if (operation.current !== current) return;
           if (data.type === "error") setError(data.message);
@@ -112,7 +118,10 @@ export default function SolverPage() {
           setError("探索を開始できませんでした。ページを再読み込みしてください。");
           finish();
         };
-        worker.postMessage({ facelets: trimmed, stage: mode, slot, slices, wide, rotations, depth, down, front } satisfies SubstepRequest);
+        worker.postMessage({
+          facelets: trimmed, stage: mode, slot, slices, wide, rotations, depth, down, front,
+          strategy, extraTurns: extraTurns ?? DEFAULT_EXTRA_TURNS[depth], experimentalSliceDemand,
+        } satisfies SubstepRequest);
       } catch (cause) {
         stop();
         setLoading(false);
@@ -138,22 +147,22 @@ export default function SolverPage() {
     }
   }
 
+  const searchProfile = substep?.comparison?.experimentalSliceDemand ?? false;
+  const reclassified = substep?.comparison !== undefined && searchProfile !== experimentalSliceDemand;
   const sliceAnalyses = useMemo(() => {
     const analyses = new Map<string, CandidateAnalysis>();
-    if (experimentalSliceDemand && substep) {
-      for (const candidate of substep.candidates) {
-        if (candidate.analysis.status === "unsupported") {
-          analyses.set(candidate.algorithm, analyzeSubstep(candidate.moves, EXPERIMENTAL_SLICE_PROFILE_V1));
-        }
-      }
+    if (searchProfile !== experimentalSliceDemand) {
+      const profile = experimentalSliceDemand ? EXPERIMENTAL_SLICE_PROFILE_V1 : undefined;
+      for (const candidate of substep?.candidates ?? []) analyses.set(candidate.algorithm, analyzeSubstep(candidate.moves, profile));
     }
     return analyses;
-  }, [experimentalSliceDemand, substep]);
+  }, [experimentalSliceDemand, searchProfile, substep]);
 
-  const selectedAnalysis = selected && (sliceAnalyses.get(selected.algorithm) ??
-    (experimentalSliceDemand && selected.analysis.status === "unsupported"
-      ? analyzeSubstep(selected.moves, EXPERIMENTAL_SLICE_PROFILE_V1)
-      : selected.analysis));
+  const selectedAnalysis = useMemo(() => {
+    if (!selected) return null;
+    return sliceAnalyses.get(selected.algorithm) ?? analyzeSubstep(selected.moves,
+      experimentalSliceDemand ? EXPERIMENTAL_SLICE_PROFILE_V1 : undefined);
+  }, [experimentalSliceDemand, selected, sliceAnalyses]);
 
   const currentState = selected?.playback[position] ??
     (result ? (position === 0 ? result.initialState : result.steps[position - 1]?.stateAfter ?? result.finalState) : facelets.trim().toUpperCase());
@@ -164,8 +173,9 @@ export default function SolverPage() {
       <section className="solver-left" aria-label="入力と状態">
         <form className="solver-panel input-panel" onSubmit={submit}>
           <div className="panel-heading"><div><h2>入力と到達目標</h2><p>URFDLB順、各面9文字の54面入力</p></div></div>
+          <fieldset className="solver-inputs" disabled={loading}>
           <label htmlFor="facelets">キューブ状態</label>
-          <textarea id="facelets" data-testid="state-string-input" spellCheck={false} disabled={loading && !isSubstep} value={facelets} onChange={(event) => { reset(); setFacelets(event.target.value); }} rows={3} aria-describedby="facelet-help" />
+          <textarea id="facelets" data-testid="state-string-input" spellCheck={false} value={facelets} onChange={(event) => { reset(); setFacelets(event.target.value); }} rows={3} aria-describedby="facelet-help" />
           <small id="facelet-help">U / R / F / D / L / B を各9個。中央色は固定です。</small>
           <div className="choice-row" role="group" aria-label="解法モード">
             {([["complete", "Full Solve · 完全解"], ["partial", "部分解"], ["f2l", "F2L"], ["oll", "OLL"], ["pll", "PLL"]] as const).map(([value, label]) =>
@@ -188,29 +198,43 @@ export default function SolverPage() {
             {mode === "f2l" && <label>対象スロット<select value={slot} onChange={event => { reset(); setSlot(event.target.value as F2LSlot); }}>
               {ALL_F2L_SLOTS.map(value => <option key={value}>{value}</option>)}
             </select></label>}
+            <label>Search strategy<select value={strategy} onChange={event => { reset(); setStrategy(event.target.value as SearchStrategy); }}>
+              <option value="shortest">Shortest Search</option><option value="multi-objective">Multi-objective Search</option>
+            </select></label>
             <label>探索の深さ<select value={depth} onChange={event => { reset(); setDepth(event.target.value as SubstepRequest["depth"]); }}>
               <option value="standard">Standard Search</option><option value="deep">Deep Search</option>
             </select></label>
+            {strategy === "multi-objective" && <label>Extra-turn allowance<select value={extraTurns ?? DEFAULT_EXTRA_TURNS[depth]}
+              onChange={event => { reset(); setExtraTurns(Number(event.target.value)); }}>
+              {[0, 1, 2, 3, 4].map(value => <option key={value} value={value}>+{value} turns</option>)}
+            </select></label>}
+            <label className="slice-option"><input type="checkbox" checked={experimentalSliceDemand}
+              aria-describedby="slice-demand-help" onChange={event => setExperimentalSliceDemand(event.target.checked)} /> Experimental Slice Demand</label>
+            <small id="slice-demand-help">{experimentalSliceDemand
+              ? "Reference model: outer turns + uncalibrated slice-demand-v1. Wide turns and rotations remain unsupported."
+              : "Reference model: outer turns. A sequence with slice, wide, or rotation actions has no complete estimate."}</small>
             <label className="slice-option"><input type="checkbox" checked={slices} onChange={event => { reset(); setSlices(event.target.checked); }} /> Include Slice Moves · M/E/S を含める</label>
             <label className="slice-option"><input type="checkbox" checked={wide} onChange={event => { reset(); setWide(event.target.checked); }} /> Include Wide Moves</label>
             <label className="slice-option"><input type="checkbox" checked={rotations} onChange={event => { reset(); setRotations(event.target.checked); }} /> Include Cube Rotations</label>
             <small>90°・180°ともに 1 動作。ターン数は外層・中央層・ワイドターンの合計です。</small>
           </>}
+          </fieldset>
           <div className="search-controls">
-            <button className="primary-button" type="submit" disabled={loading}>{isSubstep ? "Search · 候補を探索" : "Solve · 解法を計算"}</button>
-            {loading && isSubstep && <button type="button" onClick={() => { stop(); setLoading(false); setCancelled(true); }}>Cancel · 中止</button>}
+            <button className="primary-button" type="submit" disabled={loading}>{isSubstep ? (reclassified ? "Re-search · 現在のモデルで探索" : "Search · 候補を探索") : "Solve · 解法を計算"}</button>
+            {loading && isSubstep && <button type="button" disabled={cancelling} onClick={() => {
+              operation.current?.cancel?.();
+              setCancelling(true);
+            }}>{cancelling ? "Cancelling…" : "Cancel · 中止"}</button>}
           </div>
           {loading && !substep && <p role="status" data-testid="solver-loading">{isSubstep ? "探索中…" : "計算中…"}</p>}
-          {cancelled && !substep && <p role="status">探索をキャンセルしました</p>}
           {error && <p role="alert" className="error-message">{error}</p>}
         </form>
         <section className="solver-panel state-panel"><div className="panel-heading"><div><h2>キューブ状態</h2><p>{selected ? `手順 ${position} / ${selected.moves.length}` : result ? `手順 ${position} / ${result.steps.length}` : "入力プレビュー"}</p></div></div><CubeNet state={currentState.padEnd(54, "?").slice(0, 54)} frame={selected ? substep?.frameColors : undefined} /><p className="state-code">{currentState}</p></section>
       </section>
       <section className="solver-right" aria-label="解法結果">
         {!result && !substep && !loading && <div className="solver-panel empty-panel"><h2>解法結果</h2><p>状態と到達目標を指定して計算してください。</p></div>}
-        {substep && <SubstepResults result={substep} selected={selected?.algorithm ?? null} cancelled={cancelled}
+        {substep && <SubstepResults result={substep} selected={selected?.algorithm ?? null}
           sliceAnalyses={sliceAnalyses} experimentalSliceDemand={experimentalSliceDemand}
-          onExperimentalSliceDemandChange={setExperimentalSliceDemand}
           onSelect={candidate => { setSelected(candidate); setPosition(0); }}
           onSave={async candidate => {
             if (!isSubstep) throw new Error("Select a CFOP substep first.");

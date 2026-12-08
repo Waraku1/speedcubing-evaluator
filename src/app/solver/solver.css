@@ -40,6 +40,7 @@
   }
 
   .panel-heading { margin-bottom: var(--space-4); }
+  .solver-inputs { min-width: 0; margin: 0; padding: 0; border: 0; }
   .input-panel label { display: block; margin: var(--space-3) 0; }
 
   textarea, select, button {
@@ -94,4 +95,33 @@
   @media (max-width: 760px) {
     .solver-layout { grid-template-columns: minmax(0, 1fr); }
   }
+}
+
+.solver-shell {
+  .comparison-summary {
+    display: grid;
+    gap: var(--space-1);
+    margin-bottom: var(--space-3);
+    font-size: .875rem;
+  }
+
+  .tradeoff-plot {
+    margin: var(--space-4) 0;
+    padding: var(--space-2);
+    border: 1px solid var(--ui-border);
+    border-radius: var(--radius-control);
+  }
+
+  .tradeoff-plot figcaption { font-weight: 600; }
+  .tradeoff-plot svg { display: block; width: 100%; max-width: 38rem; margin-inline: auto; }
+  .tradeoff-plot text { fill: var(--ui-muted); font-size: 11px; }
+  .tradeoff-plot line { stroke: var(--ui-border); }
+  .tradeoff-axis { stroke: var(--ui-border-strong); fill: none; }
+  .tradeoff-point { cursor: pointer; fill: var(--ui-muted); }
+  .tradeoff-point[data-front="true"] { fill: var(--ui-info); }
+  .tradeoff-hit { fill: transparent; }
+  .tradeoff-point:hover .tradeoff-hit,
+  .tradeoff-point:focus-visible .tradeoff-hit,
+  .tradeoff-point[aria-pressed="true"] .tradeoff-hit { stroke: var(--ui-focus); stroke-width: 2px; }
+  .candidate-table tr[data-selected="true"] { background: var(--ui-subtle); }
 }

@@ -1,14 +1,26 @@
-import { searchSubstep } from "@/lib/cfop-solver/substep-search";
-import type { SubstepMessage, SubstepRequest } from "@/lib/cfop-solver/substep-types";
+import { searchSubstepSteps } from "@/lib/cfop-solver/substep-search";
+import type { SubstepMessage, SubstepWorkerRequest } from "@/lib/cfop-solver/substep-types";
 
 function send(message: SubstepMessage) {
   self.postMessage(message);
 }
 
-self.onmessage = ({ data }: MessageEvent<SubstepRequest>) => {
+let cancelled = false;
+
+self.onmessage = async ({ data }: MessageEvent<SubstepWorkerRequest>) => {
+  if ("type" in data) {
+    cancelled = true;
+    return;
+  }
   try {
-    const result = searchSubstep(data, progress => send({ type: "progress", result: progress }));
-    send({ type: "complete", result });
+    const search = searchSubstepSteps(data, progress => send({ type: "progress", result: progress }), () => cancelled);
+    let next = search.next();
+    while (!next.done) {
+      // Let cancel messages run without losing the archive held by the worker.
+      await new Promise(resolve => setTimeout(resolve, 0));
+      next = search.next();
+    }
+    send({ type: "complete", result: next.value });
   } catch (cause) {
     send({ type: "error", message: cause instanceof Error ? cause.message : "探索に失敗しました。" });
   }
