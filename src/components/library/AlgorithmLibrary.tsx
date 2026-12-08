@@ -1,0 +1,207 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState, type ChangeEvent } from "react";
+import {
+  deleteAlgorithm, editAlgorithm, exportLibrary, importLibrary, LEARNING_STATUSES,
+  LIBRARY_STORAGE_KEY, loadLibrary, recordAttempt, withLibraryStorage, type LibraryStorage, type SavedAlgorithm,
+} from "@/lib/algorithm-library/algorithmLibrary";
+import { AlgorithmDetail, AlgorithmPractice, PracticeStats } from "./AlgorithmDetail";
+import "./library.css";
+
+const SORTS = ["Recent first", "Fewest moves", "Name", "Learning status"] as const;
+type Sort = (typeof SORTS)[number];
+const FILTERS = ["all", "f2l", "oll", "pll"] as const;
+type Filter = (typeof FILTERS)[number];
+
+function compare(a: SavedAlgorithm, b: SavedAlgorithm, sort: Sort): number {
+  const recent = b.updatedAt.localeCompare(a.updatedAt);
+  if (sort === "Fewest moves") return a.moveCount - b.moveCount || recent;
+  if (sort === "Name") return a.name.localeCompare(b.name) || recent;
+  if (sort === "Learning status") {
+    return LEARNING_STATUSES.indexOf(a.progress.status) - LEARNING_STATUSES.indexOf(b.progress.status) || recent;
+  }
+  return recent;
+}
+
+export function AlgorithmLibrary() {
+  const [entries, setEntries] = useState<SavedAlgorithm[] | null>(null);
+  const [filter, setFilter] = useState<Filter>("all");
+  const [sort, setSort] = useState<Sort>("Recent first");
+  const [query, setQuery] = useState("");
+  const [selection, setSelection] = useState<{ id: string; view: "detail" | "practice" } | null>(null);
+  const [feedback, setFeedback] = useState<{ text: string; error?: boolean } | null>(null);
+  const [readError, setReadError] = useState(false);
+  const [importing, setImporting] = useState(false);
+
+  useEffect(() => {
+    function refresh() {
+      try {
+        setEntries(loadLibrary(window.localStorage));
+        setReadError(false);
+      } catch {
+        setReadError(true);
+      }
+    }
+    function onStorage(event: StorageEvent) {
+      if (event.key === LIBRARY_STORAGE_KEY || event.key === null) refresh();
+    }
+    refresh();
+    const id = window.location.hash.slice(1);
+    if (id) setSelection({ id, view: "detail" });
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+
+  async function apply(operation: (storage: LibraryStorage) => SavedAlgorithm[], message: string): Promise<boolean> {
+    try {
+      setEntries(await withLibraryStorage(operation));
+      setFeedback({ text: message });
+      return true;
+    } catch (error) {
+      showError(error);
+      return false;
+    }
+  }
+
+  function showError(error: unknown) {
+    setFeedback({ error: true, text: error instanceof Error ? error.message : "The operation could not be completed." });
+  }
+
+  function open(id: string, view: "detail" | "practice") {
+    setFeedback(null);
+    setSelection({ id, view });
+  }
+
+  function close() {
+    setSelection(null);
+    setFeedback(null);
+    if (window.location.hash) window.history.replaceState(null, "", window.location.pathname + window.location.search);
+  }
+
+  async function copy(entry: SavedAlgorithm) {
+    try {
+      await navigator.clipboard.writeText(entry.algorithm);
+      setFeedback({ text: "Algorithm copied." });
+    } catch {
+      showError(new Error("Could not copy automatically. Select the notation to copy it manually."));
+    }
+  }
+
+  async function importFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    if (!file) return;
+    setImporting(true);
+    try {
+      const json = await file.text();
+      const { entries: merged, added, skipped, reassigned } = await withLibraryStorage(storage => importLibrary(storage, json));
+      setEntries(merged);
+      setFeedback({
+        text: [
+          `Imported ${added}.`,
+          skipped > 0 && `Skipped ${skipped} matching entries and kept their local notes and progress.`,
+          reassigned > 0 && `Assigned new IDs to ${reassigned} entries with conflicting IDs.`,
+        ].filter(Boolean).join(" "),
+      });
+    } catch (error) {
+      showError(error);
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  function download() {
+    try {
+      const data = exportLibrary(loadLibrary(window.localStorage));
+      const url = URL.createObjectURL(new Blob([data], { type: "application/json" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "aes-algorithm-library-v1.json";
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      showError(error);
+    }
+  }
+
+  const selected = entries?.find(entry => entry.id === selection?.id);
+  const practicing = selected && selection?.view === "practice";
+  const needle = query.trim().toLowerCase();
+  const visible = entries?.filter(entry =>
+    (filter === "all" || filter === entry.stage) &&
+    [entry.name, entry.notes, entry.algorithm].some(value => value.toLowerCase().includes(needle))
+  ).sort((a, b) => compare(a, b, sort));
+
+  return <div className="algorithm-library">
+    <header className="library-heading">
+      <div>
+        <h1>Algorithm Library</h1>
+        <p className="library-muted">Stored in this browser. Clearing browser storage can erase your library and practice history. Export a backup to keep a copy.</p>
+      </div>
+      {!practicing && <Link href="/solver">Discover algorithms in Solver</Link>}
+    </header>
+
+    {feedback && <p className={feedback.error ? "library-error" : "library-message"} role={feedback.error ? "alert" : "status"}>{feedback.text}</p>}
+    {readError ? <p className="library-error" role="alert">Could not read the library from browser storage.</p>
+    : entries === null ? <p role="status">Loading library…</p>
+    : practicing ? <AlgorithmPractice
+      key={selected.id}
+      entry={selected}
+      onBack={close}
+      onRecord={(success, elapsed) => apply(storage => recordAttempt(storage, selected.id, success, elapsed), "Attempt saved.")}
+    />
+    : <div className={selected ? "library-columns" : undefined}>
+      <section className="library-panel" aria-labelledby="saved-algorithms">
+        <div className="library-heading">
+          <h2 id="saved-algorithms">Saved algorithms <span className="library-muted">({entries.length})</span></h2>
+          <div className="library-actions">
+            <button type="button" onClick={download}>Export JSON</button>
+            <label className="library-import">Import JSON <input type="file" accept=".json,application/json" onChange={importFile} disabled={importing} /></label>
+          </div>
+        </div>
+        <div className="library-filters">
+          <label>Search<input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Name, notes, or moves" /></label>
+          <label>Stage<select value={filter} onChange={event => setFilter(FILTERS.find(value => value === event.target.value) ?? "all")}>
+            {FILTERS.map(value => <option key={value} value={value}>{value === "all" ? "All stages" : value.toUpperCase()}</option>)}
+          </select></label>
+          <label>Sort by<select value={sort} onChange={event => setSort(SORTS.find(value => value === event.target.value) ?? "Recent first")}>
+            {SORTS.map(value => <option key={value}>{value}</option>)}
+          </select></label>
+        </div>
+        {selection && !selected && <p role="status">This algorithm is no longer in the library.</p>}
+        {visible?.length ? <ul className="library-list">
+          {visible.map(entry => <li key={entry.id} data-selected={selected?.id === entry.id}>
+            <div className="library-row-title">
+              <h3>{entry.name}</h3><span className="library-status">{entry.progress.status}</span>
+            </div>
+            <p className="library-muted">{entry.stage.toUpperCase()}{entry.slot && ` · ${entry.slot} slot`} · {entry.moveCount} moves</p>
+            <code className="library-notation">{entry.algorithm}</code>
+            {entry.notes && <p className="library-notes">{entry.notes}</p>}
+            <PracticeStats progress={entry.progress} full />
+            <div className="library-actions">
+              <button type="button" onClick={() => open(entry.id, "detail")}>Open playback</button>
+              <button type="button" onClick={() => open(entry.id, "practice")}>Start practice</button>
+              <button type="button" onClick={() => void copy(entry)}>Copy</button>
+              <button type="button" className="library-delete" onClick={async () => {
+                if (window.confirm(`Delete “${entry.name}” and its practice history?`)) {
+                  const deleted = await apply(storage => deleteAlgorithm(storage, entry.id), "Algorithm deleted.");
+                  if (deleted) setSelection(current => current?.id === entry.id ? null : current);
+                }
+              }}>Delete</button>
+            </div>
+          </li>)}
+        </ul> : <p className="library-empty">{entries.length ? "No algorithms match your filters." : "Save a candidate from Solver or import a backup to get started."}</p>}
+      </section>
+      {selected && <AlgorithmDetail
+        key={selected.id}
+        entry={selected}
+        onBack={close}
+        onPractice={() => open(selected.id, "practice")}
+        onSave={(name, notes, status) => apply(
+          storage => editAlgorithm(storage, selected.id, name, notes, status), "Changes saved.",
+        )}
+      />}
+    </div>}
+  </div>;
+}

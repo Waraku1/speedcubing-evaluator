@@ -1,6 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
+import type { SavedAlgorithm } from "@/lib/algorithm-library/algorithmLibrary";
 import type { ReferenceDemandVector } from "@/lib/cfop-solver/substep-reference-model";
 import type { CandidateAnalysis, SubstepCandidate, SubstepResult } from "@/lib/cfop-solver/substep-types";
 
@@ -57,7 +59,7 @@ export function DemandDetails({ candidate, analysis }: {
 }
 
 export function SubstepResults({
-  result, selected, cancelled, sliceAnalyses, experimentalSliceDemand, onExperimentalSliceDemandChange, onSelect,
+  result, selected, cancelled, sliceAnalyses, experimentalSliceDemand, onExperimentalSliceDemandChange, onSelect, onSave,
 }: {
   result: SubstepResult;
   selected: string | null;
@@ -66,9 +68,11 @@ export function SubstepResults({
   experimentalSliceDemand: boolean;
   onExperimentalSliceDemandChange: (enabled: boolean) => void;
   onSelect: (candidate: SubstepCandidate) => void;
+  onSave: (candidate: SubstepCandidate) => Promise<{ entry: SavedAlgorithm; duplicate: boolean }>;
 }) {
   const [sort, setSort] = useState<SortKey>("length");
   const [copyStatus, setCopyStatus] = useState("");
+  const [saveFeedback, setSaveFeedback] = useState<{ text: string; id?: string } | null>(null);
   const candidates = sortedCandidates(result.candidates.map(candidate => ({
     candidate,
     analysis: sliceAnalyses.get(candidate.algorithm) ?? candidate.analysis,
@@ -81,6 +85,15 @@ export function SubstepResults({
       setCopyStatus("コピーできませんでした。手順のテキストを選択してコピーしてください。");
     }
   }
+  async function save(candidate: SubstepCandidate) {
+    try {
+      const { entry, duplicate } = await onSave(candidate);
+      setSaveFeedback({ text: duplicate ? "Already in your library." : "Saved to this browser.", id: entry.id });
+    } catch (error) {
+      setSaveFeedback({ text: error instanceof Error ? error.message : "Could not save this algorithm." });
+    }
+  }
+
   return <section className="solver-panel" data-testid="substep-results">
     <div className="panel-heading"><div><h2>候補手順</h2>
       <p role="status">
@@ -121,11 +134,15 @@ export function SubstepResults({
             <td><div className="candidate-actions">
               <button type="button" onClick={() => onSelect(candidate)} aria-pressed={selected === candidate.algorithm}>再生・分析</button>
               <button type="button" onClick={() => void copy(candidate.algorithm)} aria-label={`${candidate.algorithm} をコピー`}>コピー</button>
+              <button type="button" lang="en" onClick={() => void save(candidate)}>Save algorithm</button>
             </div></td>
           </tr>)}</tbody>
         </table>
       </div>
       <p role="status" aria-live="polite">{copyStatus}</p>
+      {saveFeedback && <p role={saveFeedback.id ? "status" : "alert"} lang="en">
+        {saveFeedback.text} {saveFeedback.id && <Link href={`/library#${saveFeedback.id}`}>Open in Library</Link>}
+      </p>}
     </>}
   </section>;
 }

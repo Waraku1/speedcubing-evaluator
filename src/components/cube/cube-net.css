@@ -1,0 +1,16 @@
+.cube-net {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--space-2);
+  max-width: 320px;
+  margin: auto;
+  .cube-face > span { display: block; text-align: center; color: var(--ui-muted); }
+  .face-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
+  .face-grid i { display: block; aspect-ratio: 1; border-radius: 2px; border: 1px solid #0005; }
+  .face-U { grid-area: 1 / 2; }
+  .face-L { grid-area: 2 / 1; }
+  .face-F { grid-area: 2 / 2; }
+  .face-R { grid-area: 2 / 3; }
+  .face-B { grid-area: 2 / 4; }
+  .face-D { grid-area: 3 / 2; }
+}

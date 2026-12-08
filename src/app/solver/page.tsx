@@ -8,23 +8,14 @@ import { CUBE_FACES, OPPOSITE, type CandidateAnalysis, type CubeFace, type Searc
 import { ALL_F2L_SLOTS, type F2LSlot } from "@/lib/cfop-solver/detection";
 import { analyzeSubstep } from "@/lib/cfop-solver/substep-analysis";
 import { EXPERIMENTAL_SLICE_PROFILE_V1 } from "@/lib/cfop-solver/substep-reference-model";
+import { CubeNet } from "@/components/cube/CubeNet";
+import { saveSolverCandidate, withLibraryStorage } from "@/lib/algorithm-library/algorithmLibrary";
 import "./solver.css";
 
 const SOLVED = "UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB";
 // Retain compatibility with earlier scanner builds that stored a solver input.
 const DETECTED_SCAN_STORAGE_KEY = "detectedCubeFaceletsV1";
 type SolverMode = WorkbenchMode | SearchStage;
-const COLORS: Record<string, string> = { U: "#ffffff", R: "#c83e3e", F: "#2f855a", D: "#f2c94c", L: "#dd7a16", B: "#2b6cb0" };
-
-function CubeNet({ state, frame }: { state: string; frame?: Record<CubeFace, CubeFace> }) {
-  return <div className="cube-net" aria-label="現在のキューブ状態" data-testid="cube-face-editor">
-    {CUBE_FACES.map((face, index) => <div className={`cube-face face-${face}`} key={face}>
-      <span>{face}</span><div className="face-grid">{state.slice(index * 9, index * 9 + 9).split("").map((color, i) =>
-        <i key={i} style={{ background: COLORS[frame?.[color as CubeFace] ?? color] ?? "#334155" }} aria-label={`${face}${i + 1}: ${color}`} />)}</div>
-    </div>)}
-  </div>;
-}
-
 function PlaybackControls({ position, length, seek }: {
   position: number;
   length: number;
@@ -216,7 +207,13 @@ export default function SolverPage() {
         {substep && <SubstepResults result={substep} selected={selected?.algorithm ?? null} cancelled={cancelled}
           sliceAnalyses={sliceAnalyses} experimentalSliceDemand={experimentalSliceDemand}
           onExperimentalSliceDemandChange={setExperimentalSliceDemand}
-          onSelect={candidate => { setSelected(candidate); setPosition(0); }} />}
+          onSelect={candidate => { setSelected(candidate); setPosition(0); }}
+          onSave={async candidate => {
+            if (!isSubstep) throw new Error("Select a CFOP substep first.");
+            return withLibraryStorage(storage => saveSolverCandidate(storage, {
+              facelets: facelets.trim().toUpperCase(), stage: mode, slot, down, front,
+            }, substep.frameColors, candidate));
+          }} />}
         {selected && selectedAnalysis && <section className="solver-panel" aria-label="候補の再生と参考推定">
           <div className="panel-heading"><div><h2>候補の再生と参考推定</h2>
             <p data-testid="current-step">{position === 0 ? "開始状態" : `${position} / ${selected.moves.length} · ${selected.moves[position - 1]}`}</p>
