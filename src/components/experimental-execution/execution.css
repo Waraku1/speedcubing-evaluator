@@ -16,3 +16,12 @@
 .execution-steps dl { display: grid; grid-template-columns: minmax(5rem, 8rem) minmax(0, 1fr); gap: 0.2em 0.6em; }
 .execution-steps dt { font-weight: 600; }
 .execution-steps li { padding-block: var(--space-2); border-bottom: 1px solid var(--ui-border); }
+
+.execution-trace select { max-width: 100%; }
+.execution-finger-state { margin: var(--space-2) 0; }
+.execution-finger-table { overflow-x: auto; }
+.execution-finger-table th, .execution-finger-table td {
+  border-bottom: 1px solid var(--ui-border);
+  padding: 0.25em 0.4em;
+  text-align: left;
+}

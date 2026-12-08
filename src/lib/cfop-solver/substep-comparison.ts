@@ -1,5 +1,7 @@
 import { CUBE_FACES } from "../cube/executionNotation";
-import type { ExperimentalSummaryV1, SolvingFrameV1 } from "../experimental-execution/contracts";
+import { MODEL_V2, profileIdentityV2, type ProfileV2, type SummaryV2 } from "../experimental-execution/v2/contracts";
+import { profileIdentityV1 } from "../experimental-execution/simulate";
+import type { ExecutionProfileV1, ExperimentalSummaryV1, SolvingFrameV1 } from "../experimental-execution/contracts";
 import { comparisonObjectives, type ComparisonPoint } from "./substep-pareto";
 import type { CandidateAnalysis } from "./substep-types";
 
@@ -19,4 +21,16 @@ export function executionComparisonPoint(turnCount: number, summary: Experimenta
     rotationMagnitude.value === null || preparationBreaks.value === null) return null;
   return { identity: summary.comparisonIdentity,
     objectives: [turnCount, fingerEngagements.value, gripChanges.value, rotationMagnitude.value, preparationBreaks.value] };
+}
+
+export function executionComparisonPointV2(turnCount: number, summary: SummaryV2): ComparisonPoint | null {
+  const { driveEngagements, gripChanges, rotationMagnitude, preparationEvents } = summary.observations;
+  if (driveEngagements.value === null || gripChanges.value === null ||
+    rotationMagnitude.value === null || preparationEvents.value === null) return null;
+  return { identity: summary.comparisonIdentity,
+    objectives: [turnCount, driveEngagements.value, gripChanges.value, rotationMagnitude.value, preparationEvents.value] };
+}
+
+export function executionProfileIdentity(profile: ExecutionProfileV1 | ProfileV2) {
+  return profile.model === MODEL_V2 ? profileIdentityV2(profile) : profileIdentityV1(profile);
 }

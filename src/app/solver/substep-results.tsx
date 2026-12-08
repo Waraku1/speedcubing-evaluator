@@ -6,6 +6,8 @@ import { isSliceMove } from "@/lib/cube/executionNotation";
 import type { SavedAlgorithm } from "@/lib/algorithm-library/algorithmLibrary";
 import { REFERENCE_OBJECTIVES as metrics, summarizePareto } from "@/lib/cfop-solver/substep-pareto";
 import { TradeoffPlot, type CandidateRow } from "./substep-tradeoff-plot";
+import { MODEL_V2, V2_OBJECTIVES } from "@/lib/experimental-execution/v2/contracts";
+import { profileLabelV2 } from "@/components/experimental-execution/ExecutionModelV2Panel";
 import { EVENT_OBJECTIVES } from "@/lib/experimental-execution/contracts";
 import { executionProfileLabel } from "@/components/experimental-execution/ExecutionModelPanel";
 import type { CandidateAnalysis, SubstepCandidate, SubstepResult } from "@/lib/cfop-solver/substep-types";
@@ -56,12 +58,12 @@ export function DemandDetails({ candidate, analysis }: {
 }
 
 export function SubstepResults({
-  result, rows, selected, experimental, reclassified, onSelect, onSave,
+  result, rows, selected, model, reclassified, onSelect, onSave,
 }: {
   result: SubstepResult;
   selected: string | null;
   rows: CandidateRow[];
-  experimental: boolean;
+  model: "legacy" | "stateful" | "v2";
   reclassified: boolean;
   onSelect: (candidate: SubstepCandidate) => void;
   onSave: (candidate: SubstepCandidate) => Promise<{ entry: SavedAlgorithm; duplicate: boolean }>;
@@ -72,7 +74,8 @@ export function SubstepResults({
   const [expanded, setExpanded] = useState(false);
   const [frontOnly, setFrontOnly] = useState(false);
   const comparison = result.comparison;
-  const axes = experimental ? EVENT_OBJECTIVES : metrics;
+  const experimental = model !== "legacy";
+  const axes = model === "v2" ? V2_OBJECTIVES : experimental ? EVENT_OBJECTIVES : metrics;
   const activeSort = axes.some(axis => axis.key === sort) ||
     sort === "turnCount" || sort === "actionCount" || sort === "rotationCount" ? sort : "turnCount";
   const pareto = useMemo(() => comparison ? summarizePareto(
@@ -121,7 +124,8 @@ export function SubstepResults({
     {comparison && <div className="comparison-summary">
       <p><strong>Best known turns</strong> {comparison.bestKnownLength ?? "—"} · <strong>Proven shortest</strong> {result.provenLength ?? "—"}</p>
       <p><strong>Retained at search</strong> {comparison.comparableCount} comparable · {comparison.unsupportedCount} unsupported</p>
-      <p><strong>Search model</strong> {comparison.executionProfile ? executionProfileLabel(comparison.executionProfile) :
+      <p><strong>Search model</strong> {comparison.executionProfile?.model === MODEL_V2 ? profileLabelV2(comparison.executionProfile) :
+        comparison.executionProfile ? executionProfileLabel(comparison.executionProfile) :
         comparison.experimentalSliceDemand ? "Outer turns + uncalibrated slice-demand-v1" : "Outer turns"}</p>
       {comparison.bestKnownLength !== null && <p>Extra-turn reference: {result.provenLength !== null ? "proven shortest" : "best known"} + {comparison.extraTurns}.
         Exploration limit: {comparison.turnLimit} turns (depth cap {comparison.depthLimit}).</p>}
@@ -131,7 +135,8 @@ export function SubstepResults({
     </div>}
     {rows.length > 0 && <>
       <p className="small-note">{experimental
-        ? "Only sequences with all four event totals join the five-objective comparison."
+        ? (model === "v2" ? "The plot compares complete primary traces for the current profile. Select a candidate to inspect alternatives."
+          : "Only sequences with all four event totals join the five-objective comparison.")
         : "Finger、Grip、Orientation、Continuity は候補比較用のモデル参考推定です。DomainDemandV1 とは別の指標です。"}</p>
       <p className="small-note">候補はすべて再生検証済みです。最短証明は正規化ターン数に適用されます。回転を含む候補は限定的な実行例です。</p>
       {comparison && pareto && !progress && <>
@@ -156,7 +161,7 @@ export function SubstepResults({
       <div className="candidate-table">
         <table>
           <thead><tr><th scope="col">手順</th><th scope="col">外層</th><th scope="col">Slice</th><th scope="col">Wide</th><th scope="col">回転</th><th scope="col">ターン数</th><th scope="col">動作数</th><th scope="col">{experimental ? "Modeled events" : "モデル参考推定"}</th><th scope="col">操作</th></tr></thead>
-          <tbody>{shown.map(({ candidate, analysis, execution, point }) => <tr key={candidate.algorithm} data-selected={selected === candidate.algorithm}>
+          <tbody>{shown.map(({ candidate, analysis, execution, executionV2, point }) => <tr key={candidate.algorithm} data-selected={selected === candidate.algorithm}>
             <th scope="row">
               <code>{candidate.algorithm}</code>
               {pareto?.nondominated.has(candidate.algorithm) && <small className="candidate-auf">Non-dominated in {progress ? "preview" : "retained set"}</small>}
@@ -165,7 +170,13 @@ export function SubstepResults({
             </th>
             <td>{candidate.outerCount}</td><td>{candidate.sliceCount}</td><td>{candidate.wideCount}</td><td>{candidate.rotationCount}</td>
             <td>{candidate.turnCount}</td><td>{candidate.actionCount}</td>
-            <td>{execution ? <>
+            <td>{executionV2 ? <>
+              <small className="candidate-metric">{executionV2.modeledActions}/{executionV2.actionCount} techniques modeled</small>
+              {V2_OBJECTIVES.map(({ key, label }) => <small className="candidate-metric" key={key}>
+                {label} {executionV2.observations[key].value ?? "Unknown"}
+              </small>)}
+              {!point && <small title={executionV2.unknownTechniques.join(" ")}>Incomplete coverage</small>}
+            </> : execution ? <>
               <small className="candidate-metric">{execution.modeledActions}/{execution.actionCount} techniques modeled</small>
               {EVENT_OBJECTIVES.map(({ key, label }) => <small className="candidate-metric" key={key}>{label} {execution.observations[key].value ?? "Unknown"}</small>)}
               {!point && <small title={execution.unknownTechniques.join(" ")}>Incomplete coverage</small>}
