@@ -4,9 +4,10 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { isSliceMove } from "@/lib/cube/executionNotation";
 import type { SavedAlgorithm } from "@/lib/algorithm-library/algorithmLibrary";
-import { comparisonObjectives, REFERENCE_OBJECTIVES as metrics, summarizePareto } from "@/lib/cfop-solver/substep-pareto";
+import { REFERENCE_OBJECTIVES as metrics, summarizePareto } from "@/lib/cfop-solver/substep-pareto";
 import { TradeoffPlot, type CandidateRow } from "./substep-tradeoff-plot";
-import type { ReferenceDemandVector } from "@/lib/cfop-solver/substep-reference-model";
+import { EVENT_OBJECTIVES } from "@/lib/experimental-execution/contracts";
+import { executionProfileLabel } from "@/components/experimental-execution/ExecutionModelPanel";
 import type { CandidateAnalysis, SubstepCandidate, SubstepResult } from "@/lib/cfop-solver/substep-types";
 
 const statuses: Record<SubstepResult["status"], string> = {
@@ -19,21 +20,19 @@ const statuses: Record<SubstepResult["status"], string> = {
   "no-solution": "No Solution Found Within Budget",
 };
 
-type SortKey = "turnCount" | "actionCount" | "rotationCount" | keyof ReferenceDemandVector;
+type Axis = { key: string; label: string };
 
-
-function sortedCandidates(rows: CandidateRow[], field: SortKey) {
+function sortedCandidates(rows: CandidateRow[], field: string, axes: readonly Axis[]) {
   rows.sort((a, b) => a.candidate.turnCount - b.candidate.turnCount || a.candidate.actionCount - b.candidate.actionCount);
   if (field === "turnCount" || field === "actionCount" || field === "rotationCount") {
     return rows.sort((a, b) => a.candidate[field] - b.candidate[field]);
   }
-
-  const comparable = rows.flatMap(row => row.analysis.status === "demand"
-    ? [{ row, value: row.analysis.totals[field] }]
-    : []).sort((a, b) => a.value - b.value);
-  // Keep unsupported candidates in their move-count positions when sorting by Demand.
+  const metricIndex = axes.findIndex(axis => axis.key === field);
+  if (metricIndex < 0) return rows;
+  const comparable = rows.flatMap(row => row.point ? [{ row, value: row.point.objectives[metricIndex + 1] }] : [])
+    .sort((a, b) => a.value - b.value);
   let index = 0;
-  return rows.map(row => row.analysis.status === "demand" ? comparable[index++].row : row);
+  return rows.map(row => row.point ? comparable[index++].row : row);
 }
 
 export function DemandDetails({ candidate, analysis }: {
@@ -57,33 +56,33 @@ export function DemandDetails({ candidate, analysis }: {
 }
 
 export function SubstepResults({
-  result, selected, sliceAnalyses, experimentalSliceDemand, onSelect, onSave,
+  result, rows, selected, experimental, reclassified, onSelect, onSave,
 }: {
   result: SubstepResult;
   selected: string | null;
-  sliceAnalyses: ReadonlyMap<string, CandidateAnalysis>;
-  experimentalSliceDemand: boolean;
+  rows: CandidateRow[];
+  experimental: boolean;
+  reclassified: boolean;
   onSelect: (candidate: SubstepCandidate) => void;
   onSave: (candidate: SubstepCandidate) => Promise<{ entry: SavedAlgorithm; duplicate: boolean }>;
 }) {
-  const [sort, setSort] = useState<SortKey>("turnCount");
+  const [sort, setSort] = useState("turnCount");
   const [copyStatus, setCopyStatus] = useState("");
   const [saveFeedback, setSaveFeedback] = useState<{ text: string; id?: string } | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [frontOnly, setFrontOnly] = useState(false);
   const comparison = result.comparison;
-  const rows = useMemo(() => result.candidates.map(candidate => ({
-    candidate, analysis: sliceAnalyses.get(candidate.algorithm) ?? candidate.analysis,
-  })), [result.candidates, sliceAnalyses]);
+  const axes = experimental ? EVENT_OBJECTIVES : metrics;
+  const activeSort = axes.some(axis => axis.key === sort) ||
+    sort === "turnCount" || sort === "actionCount" || sort === "rotationCount" ? sort : "turnCount";
   const pareto = useMemo(() => comparison ? summarizePareto(
-    rows.map(row => ({ ...row, algorithm: row.candidate.algorithm })),
-    ({ candidate, analysis }) => comparisonObjectives(candidate.turnCount, analysis),
+    rows.map(row => ({ ...row, algorithm: row.candidate.algorithm })), row => row.point,
   ) : null, [comparison, rows]);
   const plotRows = frontOnly && pareto ? rows.filter(row => pareto.nondominated.has(row.candidate.algorithm)) : rows;
-  const sorted = sortedCandidates([...plotRows], sort);
+  const sorted = sortedCandidates([...plotRows], activeSort, axes);
   const shown = !comparison || expanded || sorted.length <= 10 ? sorted : (() => {
     const shortest = sorted.reduce((a, b) => b.candidate.turnCount < a.candidate.turnCount ? b : a);
-    const unsupported = sorted.find(row => row.analysis.status === "unsupported");
+    const unsupported = sorted.find(row => !row.point);
     const byAlgorithm = new Map(sorted.map(row => [row.candidate.algorithm, row]));
     const selectedRow = selected ? byAlgorithm.get(selected) : undefined;
     const priority = [shortest, ...(selectedRow ? [selectedRow] : []), ...pareto!.extremeAlgorithms.flatMap(name => byAlgorithm.get(name) ?? []),
@@ -92,7 +91,6 @@ export function SubstepResults({
     const representatives = new Set([...new Set(priority)].slice(0, 10));
     return sorted.filter(row => representatives.has(row));
   })();
-  const reclassified = comparison && comparison.experimentalSliceDemand !== experimentalSliceDemand;
   const progress = result.status === "searching";
   async function copy(algorithm: string) {
     try {
@@ -123,18 +121,21 @@ export function SubstepResults({
     {comparison && <div className="comparison-summary">
       <p><strong>Best known turns</strong> {comparison.bestKnownLength ?? "—"} · <strong>Proven shortest</strong> {result.provenLength ?? "—"}</p>
       <p><strong>Retained at search</strong> {comparison.comparableCount} comparable · {comparison.unsupportedCount} unsupported</p>
-      <p><strong>Search model</strong> {comparison.experimentalSliceDemand ? "Outer turns + uncalibrated slice-demand-v1" : "Outer turns"}</p>
+      <p><strong>Search model</strong> {comparison.executionProfile ? executionProfileLabel(comparison.executionProfile) :
+        comparison.experimentalSliceDemand ? "Outer turns + uncalibrated slice-demand-v1" : "Outer turns"}</p>
       {comparison.bestKnownLength !== null && <p>Extra-turn reference: {result.provenLength !== null ? "proven shortest" : "best known"} + {comparison.extraTurns}.
         Exploration limit: {comparison.turnLimit} turns (depth cap {comparison.depthLimit}).</p>}
       <p><strong>Time budget</strong> {comparison.budgetMs / 1000} s</p>
       {reclassified && <p role="status">Retained candidates reclassified: {pareto?.comparableCount} comparable · {rows.length - (pareto?.comparableCount ?? 0)} unsupported. Re-search to explore under this model.</p>}
-      <p className="small-note">Trade-offs are limited by the move grammar, time budget, allowance, and archive capacity. Reference estimates are provisional and can saturate.</p>
+      <p className="small-note">Trade-offs are limited by the move grammar, time budget, allowance, and archive capacity. {experimental ? "The experimental counts use a hypothetical technique policy." : "Reference estimates are provisional and can saturate."}</p>
     </div>}
     {rows.length > 0 && <>
-      <p className="small-note">Finger、Grip、Orientation、Continuity は候補比較用のモデル参考推定です。DomainDemandV1 とは別の指標です。</p>
+      <p className="small-note">{experimental
+        ? "Only sequences with all four event totals join the five-objective comparison."
+        : "Finger、Grip、Orientation、Continuity は候補比較用のモデル参考推定です。DomainDemandV1 とは別の指標です。"}</p>
       <p className="small-note">候補はすべて再生検証済みです。最短証明は正規化ターン数に適用されます。回転を含む候補は限定的な実行例です。</p>
       {comparison && pareto && !progress && <>
-        <TradeoffPlot rows={plotRows} nondominated={pareto.nondominated} selected={selected} onSelect={onSelect} />
+        <TradeoffPlot rows={plotRows} axes={axes} experimental={experimental} nondominated={pareto.nondominated} selected={selected} onSelect={onSelect} />
         <div className="candidate-settings">
           <label><input type="checkbox" checked={frontOnly} onChange={event => setFrontOnly(event.target.checked)} /> Non-dominated candidates only</label>
           {sorted.length > 10 && <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
@@ -144,18 +145,18 @@ export function SubstepResults({
       </>}
       <div className="candidate-settings">
         <div className="candidate-sort">
-          <label>並べ替え <select value={sort} onChange={event => setSort(event.target.value as SortKey)}>
+          <label>並べ替え <select value={activeSort} onChange={event => setSort(event.target.value)}>
             <option value="turnCount">Turn count · ターン数</option>
             <option value="actionCount">Action count · 動作数</option>
             <option value="rotationCount">Rotation count · 回転数</option>
-            {metrics.map(({ key, label }) => <option key={key} value={key}>{label} 推定</option>)}
+            {axes.map(({ key, label }) => <option key={key} value={key}>{label}{experimental ? "" : " 推定"}</option>)}
           </select></label>
         </div>
       </div>
       <div className="candidate-table">
         <table>
-          <thead><tr><th scope="col">手順</th><th scope="col">外層</th><th scope="col">Slice</th><th scope="col">Wide</th><th scope="col">回転</th><th scope="col">ターン数</th><th scope="col">動作数</th><th scope="col">モデル参考推定</th><th scope="col">操作</th></tr></thead>
-          <tbody>{shown.map(({ candidate, analysis }) => <tr key={candidate.algorithm} data-selected={selected === candidate.algorithm}>
+          <thead><tr><th scope="col">手順</th><th scope="col">外層</th><th scope="col">Slice</th><th scope="col">Wide</th><th scope="col">回転</th><th scope="col">ターン数</th><th scope="col">動作数</th><th scope="col">{experimental ? "Modeled events" : "モデル参考推定"}</th><th scope="col">操作</th></tr></thead>
+          <tbody>{shown.map(({ candidate, analysis, execution, point }) => <tr key={candidate.algorithm} data-selected={selected === candidate.algorithm}>
             <th scope="row">
               <code>{candidate.algorithm}</code>
               {pareto?.nondominated.has(candidate.algorithm) && <small className="candidate-auf">Non-dominated in {progress ? "preview" : "retained set"}</small>}
@@ -164,7 +165,11 @@ export function SubstepResults({
             </th>
             <td>{candidate.outerCount}</td><td>{candidate.sliceCount}</td><td>{candidate.wideCount}</td><td>{candidate.rotationCount}</td>
             <td>{candidate.turnCount}</td><td>{candidate.actionCount}</td>
-            <td>{analysis.status === "demand" ? <>
+            <td>{execution ? <>
+              <small className="candidate-metric">{execution.modeledActions}/{execution.actionCount} techniques modeled</small>
+              {EVENT_OBJECTIVES.map(({ key, label }) => <small className="candidate-metric" key={key}>{label} {execution.observations[key].value ?? "Unknown"}</small>)}
+              {!point && <small title={execution.unknownTechniques.join(" ")}>Incomplete coverage</small>}
+            </> : analysis.status === "demand" ? <>
               {analysis.experimentalProfile && <small className="candidate-metric">実験的推定</small>}
               {metrics.map(({ key, label }) => <small className="candidate-metric" key={key}>{label} {analysis.totals[key].toFixed(2)}</small>)}
             </> : <small title={analysis.moves.join(", ")}>{analysis.moves.every(isSliceMove) ? "未定義のスライス手" : "数値比較不可"}</small>}</td>

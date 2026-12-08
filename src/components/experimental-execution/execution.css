@@ -1,0 +1,18 @@
+.execution-profile, .execution-trace {
+  margin-block: var(--space-2);
+  padding: var(--space-3);
+  background: var(--ui-subtle);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-control);
+  overflow-wrap: anywhere;
+}
+
+.execution-profile p + p, .execution-trace p + p { margin-block-start: var(--space-2); }
+.execution-trace ul, .execution-trace ol { padding-inline-start: 1.3em; }
+.execution-trace > ul { list-style: disc; margin-block: var(--space-2); }
+.execution-trace ol { list-style: decimal; }
+.execution-trace li { margin-block: 0.3em; }
+.execution-trace summary { margin-block-start: var(--space-2); cursor: pointer; }
+.execution-steps dl { display: grid; grid-template-columns: minmax(5rem, 8rem) minmax(0, 1fr); gap: 0.2em 0.6em; }
+.execution-steps dt { font-weight: 600; }
+.execution-steps li { padding-block: var(--space-2); border-bottom: 1px solid var(--ui-border); }

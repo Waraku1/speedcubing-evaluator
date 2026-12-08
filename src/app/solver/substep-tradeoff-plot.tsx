@@ -1,22 +1,30 @@
 "use client";
 
 import { useId, useState } from "react";
-import { REFERENCE_OBJECTIVES } from "@/lib/cfop-solver/substep-pareto";
+import type { ComparisonPoint } from "@/lib/cfop-solver/substep-pareto";
+import type { ExperimentalSummaryV1 } from "@/lib/experimental-execution/contracts";
 import type { CandidateAnalysis, SubstepCandidate } from "@/lib/cfop-solver/substep-types";
 
-export type CandidateRow = { candidate: SubstepCandidate; analysis: CandidateAnalysis };
+export type CandidateRow = {
+  candidate: SubstepCandidate;
+  analysis: CandidateAnalysis;
+  point: ComparisonPoint | null;
+  execution?: ExperimentalSummaryV1;
+};
 
-export function TradeoffPlot({ rows, nondominated, selected, onSelect }: {
+export function TradeoffPlot({ rows, axes, experimental, nondominated, selected, onSelect }: {
   rows: CandidateRow[];
+  axes: readonly { key: string; label: string }[];
+  experimental: boolean;
   nondominated: ReadonlySet<string>;
   selected: string | null;
   onSelect: (candidate: SubstepCandidate) => void;
 }) {
   const id = useId();
-  const [metric, setMetric] = useState<(typeof REFERENCE_OBJECTIVES)[number]["key"]>("fingerDemand");
-  const label = REFERENCE_OBJECTIVES.find(objective => objective.key === metric)!.label;
-  const points = rows.flatMap(({ candidate, analysis }) =>
-    analysis.status === "demand" ? [{ candidate, value: analysis.totals[metric] }] : []);
+  const [metric, setMetric] = useState(0);
+  const label = axes[metric].label;
+  const points = rows.flatMap(({ candidate, point }) =>
+    point ? [{ candidate, value: point.objectives[metric + 1] }] : []);
   if (!points.length) return <p>No retained candidates have complete estimates under this model.</p>;
 
   const minTurn = Math.min(...points.map(({ candidate }) => candidate.turnCount));
@@ -32,13 +40,13 @@ export function TradeoffPlot({ rows, nondominated, selected, onSelect }: {
   return <figure className="tradeoff-plot" aria-labelledby={id}>
     <div className="candidate-settings">
       <figcaption id={id}>Trade-off plot</figcaption>
-      <label>Reference estimate <select value={metric} onChange={event => {
-        const option = REFERENCE_OBJECTIVES.find(item => item.key === event.target.value);
-        if (option) setMetric(option.key);
-      }}>{REFERENCE_OBJECTIVES.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}</select></label>
+      <label>{experimental ? "Execution observation" : "Reference estimate"} <select value={axes[metric].key} onChange={event => {
+        const index = axes.findIndex(item => item.key === event.target.value);
+        if (index >= 0) setMetric(index);
+      }}>{axes.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}</select></label>
     </div>
-    <svg viewBox="0 0 476 198" role="group" aria-label={`Normalized turns and ${label} estimates`}>
-      <text x="8" y="14">{label} estimate</text>
+    <svg viewBox="0 0 476 198" role="group" aria-label={`Normalized turns and ${label}`}>
+      <text x="8" y="14">{label}{experimental ? "" : " estimate"}</text>
       {valueTicks.map(value => <g key={value}>
         <line x1="54" x2="460" y1={y(value)} y2={y(value)} />
         <text x="49" y={y(value) + 4} textAnchor="end">{value.toFixed(2)}</text>
