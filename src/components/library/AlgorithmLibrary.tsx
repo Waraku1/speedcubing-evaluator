@@ -6,6 +6,7 @@ import {
   deleteAlgorithm, editAlgorithm, exportLibrary, importLibrary, LEARNING_STATUSES,
   LIBRARY_STORAGE_KEY, loadLibrary, recordAttempt, withLibraryStorage, type LibraryStorage, type SavedAlgorithm,
 } from "@/lib/algorithm-library/algorithmLibrary";
+import { exportResearchV2, loadResearchV2 } from "@/lib/experimental-execution/v2/research";
 import { exportResearchObservations, loadResearchObservations } from "@/lib/experimental-execution/research";
 import { AlgorithmDetail, AlgorithmPractice, PracticeStats } from "./AlgorithmDetail";
 import "./library.css";
@@ -112,14 +113,15 @@ export function AlgorithmLibrary() {
     }
   }
 
-  function download(research = false) {
+  function download(research?: "v1" | "v2") {
     try {
-      const data = research ? exportResearchObservations(loadResearchObservations(window.localStorage)) :
+      const data = research === "v2" ? exportResearchV2(loadResearchV2(window.localStorage)) :
+        research === "v1" ? exportResearchObservations(loadResearchObservations(window.localStorage)) :
         exportLibrary(loadLibrary(window.localStorage));
       const url = URL.createObjectURL(new Blob([data], { type: "application/json" }));
       const link = document.createElement("a");
       link.href = url;
-      link.download = research ? "aes-execution-research-v1.json" : "aes-algorithm-library-v1.json";
+      link.download = research ? `aes-execution-research-${research}.json` : "aes-algorithm-library-v1.json";
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (error) {
@@ -159,7 +161,8 @@ export function AlgorithmLibrary() {
           <h2 id="saved-algorithms">Saved algorithms <span className="library-muted">({entries.length})</span></h2>
           <div className="library-actions">
             <button type="button" onClick={() => download()}>Export JSON</button>
-            <button type="button" onClick={() => download(true)}>Export research JSON</button>
+            <button type="button" onClick={() => download("v1")}>Export research JSON</button>
+            <button type="button" onClick={() => download("v2")}>Export v2 research JSON</button>
             <label className="library-import">Import JSON <input type="file" accept=".json,application/json" onChange={importFile} disabled={importing} /></label>
           </div>
         </div>

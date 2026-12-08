@@ -8,9 +8,12 @@ import { CUBE_FACES, DEFAULT_EXTRA_TURNS, OPPOSITE, type CubeFace, type SearchSt
 import { ALL_F2L_SLOTS, type F2LSlot } from "@/lib/cfop-solver/detection";
 import { analyzeSubstep } from "@/lib/cfop-solver/substep-analysis";
 import { EXPERIMENTAL_SLICE_PROFILE_V1 } from "@/lib/cfop-solver/substep-reference-model";
-import { executionComparisonPoint, legacyComparisonIdentity, legacyComparisonPoint } from "@/lib/cfop-solver/substep-comparison";
+import { executionComparisonPoint, executionComparisonPointV2, executionProfileIdentity, legacyComparisonIdentity, legacyComparisonPoint } from "@/lib/cfop-solver/substep-comparison";
 import { executionProfileV1 } from "@/lib/experimental-execution/contracts";
-import { analyzeExecutionV1, profileIdentityV1 } from "@/lib/experimental-execution/simulate";
+import { profileV2 } from "@/lib/experimental-execution/v2/contracts";
+import { analyzeExecutionV2 } from "@/lib/experimental-execution/v2/simulate";
+import { ExecutionProfileV2Controls, ExecutionTraceV2Panel } from "@/components/experimental-execution/ExecutionModelV2Panel";
+import { analyzeExecutionV1 } from "@/lib/experimental-execution/simulate";
 import { ExecutionProfileControls, ExecutionTracePanel } from "@/components/experimental-execution/ExecutionModelPanel";
 import { CubeNet } from "@/components/cube/CubeNet";
 import { saveSolverCandidate, withLibraryStorage } from "@/lib/algorithm-library/algorithmLibrary";
@@ -53,7 +56,8 @@ export default function SolverPage() {
   const [selected, setSelected] = useState<SubstepCandidate | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [experimentalSliceDemand, setExperimentalSliceDemand] = useState(false);
-  const [stateful, setStateful] = useState(false);
+  const [model, setModel] = useState<"legacy" | "stateful" | "v2">("legacy");
+  const [v2Profile, setV2Profile] = useState(() => profileV2());
   const [executionProfile, setExecutionProfile] = useState(() => executionProfileV1());
   const operation = useRef<{ stop: () => void; cancel?: () => void } | null>(null);
   const isSubstep = mode !== "complete" && mode !== "partial";
@@ -127,7 +131,7 @@ export default function SolverPage() {
         worker.postMessage({
           facelets: trimmed, stage: mode, slot, slices, wide, rotations, depth, down, front,
           strategy, extraTurns: extraTurns ?? DEFAULT_EXTRA_TURNS[depth], experimentalSliceDemand,
-          executionProfile: stateful ? executionProfile : undefined,
+          executionProfile: model === "v2" ? v2Profile : model === "stateful" ? executionProfile : undefined,
         } satisfies SubstepRequest);
       } catch (cause) {
         stop();
@@ -155,11 +159,11 @@ export default function SolverPage() {
   }
 
   const searchComparison = substep?.comparison;
-  const searchExecutionId = searchComparison?.executionProfile ? profileIdentityV1(searchComparison.executionProfile) : null;
-  const displayExecutionId = stateful ? profileIdentityV1(executionProfile) : null;
+  const searchExecutionId = searchComparison?.executionProfile ? executionProfileIdentity(searchComparison.executionProfile) : null;
+  const displayExecutionId = model === "legacy" ? null : executionProfileIdentity(model === "v2" ? v2Profile : executionProfile);
   const searchSliceDemand = searchComparison?.experimentalSliceDemand ?? false;
   const reclassified = searchComparison !== undefined && (searchExecutionId !== displayExecutionId ||
-    (!stateful && searchSliceDemand !== experimentalSliceDemand));
+    (model === "legacy" && searchSliceDemand !== experimentalSliceDemand));
   const colors = substep?.frameColors;
   const frame = useMemo(() => colors ? { down, front, colors } : null, [colors, down, front]);
   const rows = useMemo(() => {
@@ -167,7 +171,12 @@ export default function SolverPage() {
     const identity = legacyComparisonIdentity(frame, experimentalSliceDemand);
     const sliceProfile = experimentalSliceDemand ? EXPERIMENTAL_SLICE_PROFILE_V1 : undefined;
     return substep.candidates.map(candidate => {
-      if (stateful) {
+      if (model === "v2") {
+        const executionV2 = candidate.executionV2 && displayExecutionId === searchExecutionId
+          ? candidate.executionV2 : analyzeExecutionV2(candidate, frame, v2Profile);
+        return { candidate, analysis: candidate.analysis, executionV2, point: executionComparisonPointV2(candidate.turnCount, executionV2) };
+      }
+      if (model === "stateful") {
         const execution = candidate.execution && displayExecutionId === searchExecutionId
           ? candidate.execution : analyzeExecutionV1(candidate, frame, executionProfile);
         return { candidate, analysis: candidate.analysis, execution, point: executionComparisonPoint(candidate.turnCount, execution) };
@@ -176,12 +185,14 @@ export default function SolverPage() {
         ? candidate.analysis : analyzeSubstep(candidate.moves, sliceProfile);
       return { candidate, analysis, point: legacyComparisonPoint(candidate.turnCount, analysis, identity) };
     });
-  }, [frame, substep, experimentalSliceDemand, stateful, displayExecutionId, searchExecutionId, executionProfile, searchSliceDemand]);
+  }, [frame, substep, experimentalSliceDemand, model, displayExecutionId, searchExecutionId, executionProfile, v2Profile, searchSliceDemand]);
 
   const selectedAnalysis = useMemo(() => selected ? analyzeSubstep(selected.moves,
     experimentalSliceDemand ? EXPERIMENTAL_SLICE_PROFILE_V1 : undefined) : null, [experimentalSliceDemand, selected]);
-  const selectedExecution = useMemo(() => stateful && selected && frame
-    ? analyzeExecutionV1(selected, frame, executionProfile, true) : null, [stateful, selected, frame, executionProfile]);
+  const selectedExecution = useMemo(() => model === "stateful" && selected && frame
+    ? analyzeExecutionV1(selected, frame, executionProfile, true) : null, [model, selected, frame, executionProfile]);
+  const selectedV2 = useMemo(() => model === "v2" && selected && frame
+    ? analyzeExecutionV2(selected, frame, v2Profile, true) : null, [model, selected, frame, v2Profile]);
 
   const currentState = selected?.playback[position] ??
     (result ? (position === 0 ? result.initialState : result.steps[position - 1]?.stateAfter ?? result.finalState) : facelets.trim().toUpperCase());
@@ -227,11 +238,16 @@ export default function SolverPage() {
               onChange={event => { reset(); setExtraTurns(Number(event.target.value)); }}>
               {[0, 1, 2, 3, 4].map(value => <option key={value} value={value}>+{value} turns</option>)}
             </select></label>}
-            <label>Comparison model<select value={stateful ? "stateful" : "legacy"} onChange={event => setStateful(event.target.value === "stateful")}>
+            <label>Comparison model<select value={model} onChange={event => {
+              const value = event.target.value;
+              if (value === "legacy" || value === "stateful" || value === "v2") setModel(value);
+            }}>
               <option value="legacy">Legacy Reference Model</option>
               <option value="stateful">Stateful Execution Model v1 (Experimental)</option>
+              <option value="v2">Evidence-grounded Execution Model v2</option>
             </select></label>
-            {stateful ? <ExecutionProfileControls profile={executionProfile} onChange={setExecutionProfile} /> : <>
+            {model === "v2" ? <ExecutionProfileV2Controls profile={v2Profile} onChange={setV2Profile} />
+              : model === "stateful" ? <ExecutionProfileControls profile={executionProfile} onChange={setExecutionProfile} /> : <>
             <label className="slice-option"><input type="checkbox" checked={experimentalSliceDemand}
               aria-describedby="slice-demand-help" onChange={event => setExperimentalSliceDemand(event.target.checked)} /> Experimental Slice Demand</label>
             <small id="slice-demand-help">{experimentalSliceDemand
@@ -259,7 +275,7 @@ export default function SolverPage() {
       <section className="solver-right" aria-label="解法結果">
         {!result && !substep && !loading && <div className="solver-panel empty-panel"><h2>解法結果</h2><p>状態と到達目標を指定して計算してください。</p></div>}
         {substep && <SubstepResults result={substep} selected={selected?.algorithm ?? null}
-          rows={rows} experimental={stateful} reclassified={reclassified}
+          rows={rows} model={model} reclassified={reclassified}
           onSelect={candidate => { setSelected(candidate); setPosition(0); }}
           onSave={async candidate => {
             if (!isSubstep) throw new Error("Select a CFOP substep first.");
@@ -274,6 +290,7 @@ export default function SolverPage() {
           <code className="all-moves">{selected.algorithm}</code>
           <PlaybackControls position={position} length={selected.moves.length} seek={setPosition} />
           {selectedExecution && <ExecutionTracePanel result={selectedExecution} />}
+          {selectedV2 && <ExecutionTraceV2Panel result={selectedV2} />}
           <details className="demand-details"><summary>モデル参考推定の詳細</summary><DemandDetails candidate={selected} analysis={selectedAnalysis} /></details>
         </section>}
         {result && <div data-testid="solve-result">

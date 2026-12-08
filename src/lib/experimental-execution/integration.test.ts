@@ -10,11 +10,11 @@ import { executionProfileV1 } from "./contracts";
 import { appendResearchObservation, exportResearchObservations, loadResearchObservations, RESEARCH_STORAGE_KEY } from "./research";
 import { analyzeExecutionV1 } from "./simulate";
 
-const request: SubstepRequest = {
+const request = {
   facelets: new Cube().move("R U R'").asString(), stage: "f2l", slot: "FR", slices: true,
   wide: true, rotations: true, down: "D", front: "F", depth: "standard",
   strategy: "multi-objective", executionProfile: executionProfileV1(),
-};
+} satisfies SubstepRequest;
 
 describe("experimental Simulator integration", () => {
   it("scores actual replay with one profile, retains comparable extended alternatives and rejects mixed policies", () => {
