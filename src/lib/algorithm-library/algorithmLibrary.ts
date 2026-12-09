@@ -15,7 +15,7 @@ const SCHEMA_ID = "AES_ALGORITHM_LIBRARY";
 export const LEARNING_STATUSES = ["New", "Learning", "Mastered"] as const;
 export type LearningStatus = (typeof LEARNING_STATUSES)[number];
 
-type Progress = {
+export type Progress = {
   status: LearningStatus;
   attempts: number;
   successes: number;
@@ -48,29 +48,29 @@ export type SavedAlgorithm = AlgorithmSource & {
 
 export type LibraryStorage = Pick<Storage, "getItem" | "setItem">;
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function hasFields(value: Record<string, unknown>, fields: readonly string[]) {
+export function hasFields(value: Record<string, unknown>, fields: readonly string[]) {
   return Object.keys(value).length === fields.length && fields.every(field => Object.hasOwn(value, field));
 }
 
-function isOneOf<T extends string>(value: unknown, allowed: readonly T[]): value is T {
+export function isOneOf<T extends string>(value: unknown, allowed: readonly T[]): value is T {
   return allowed.some(option => option === value);
 }
 
-function isCount(value: unknown): value is number {
+export function isCount(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
-function isTimestamp(value: unknown): value is string {
+export function isTimestamp(value: unknown): value is string {
   if (typeof value !== "string") return false;
   const date = new Date(value);
   return Number.isFinite(date.getTime()) && date.toISOString() === value;
 }
 
-function parseProgress(value: unknown): Progress {
+export function parseProgress(value: unknown): Progress {
   if (!isRecord(value) || !hasFields(value, [
     "status", "attempts", "successes", "timedSuccesses", "bestTimeMs", "latestAttemptAt",
   ])) throw new Error("Invalid learning progress.");
@@ -196,9 +196,9 @@ function writeLibrary(storage: LibraryStorage, entries: SavedAlgorithm[]) {
 }
 
 /** Serialize browser writes across tabs where Web Locks is available. */
-export async function withLibraryStorage<T>(update: (storage: LibraryStorage) => T): Promise<T> {
+export async function withLibraryStorage<T>(update: (storage: LibraryStorage) => T, storageKey = LIBRARY_STORAGE_KEY): Promise<T> {
   const write = () => update(window.localStorage);
-  return navigator.locks ? navigator.locks.request(LIBRARY_STORAGE_KEY, write) : write();
+  return navigator.locks ? navigator.locks.request(storageKey, write) : write();
 }
 
 export function saveSolverCandidate(
@@ -266,7 +266,7 @@ function updateEntry(storage: LibraryStorage, id: string, update: (entry: SavedA
   return writeLibrary(storage, entries);
 }
 
-function updateTimestamp(entry: SavedAlgorithm): string {
+export function updateTimestamp(entry: { updatedAt: string }): string {
   const now = new Date().toISOString();
   return now < entry.updatedAt ? entry.updatedAt : now;
 }
@@ -290,24 +290,26 @@ export function attemptDurationMs(startedAt: number, stoppedAt: number) {
   return Math.max(1, Math.round(stoppedAt - startedAt));
 }
 
+export function recordProgress<T extends Pick<SavedAlgorithm, "progress" | "updatedAt">>(entry: T, success: boolean, timeMs: number | null): T {
+  if (timeMs !== null && (!isCount(timeMs) || timeMs === 0)) throw new Error("Invalid attempt duration.");
+  const { progress } = entry;
+  if (!Number.isSafeInteger(progress.attempts + 1)) throw new Error("Attempt count is at its storage limit.");
+  const now = updateTimestamp(entry);
+  return {
+    ...entry,
+    updatedAt: now,
+    progress: {
+      ...progress,
+      attempts: progress.attempts + 1,
+      successes: progress.successes + Number(success),
+      timedSuccesses: progress.timedSuccesses + Number(success && timeMs !== null),
+      bestTimeMs: success && timeMs !== null ? Math.min(progress.bestTimeMs ?? timeMs, timeMs) : progress.bestTimeMs,
+      latestAttemptAt: now,
+    },
+  };
+}
+
 export function recordAttempt(storage: LibraryStorage, id: string, success: boolean, timeMs: number | null) {
   if (timeMs !== null && (!isCount(timeMs) || timeMs === 0)) throw new Error("Invalid attempt duration.");
-  return updateEntry(storage, id, entry => {
-    const { progress } = entry;
-    if (!Number.isSafeInteger(progress.attempts + 1)) throw new Error("Attempt count is at its storage limit.");
-    const now = updateTimestamp(entry);
-    const best = progress.bestTimeMs;
-    return {
-      ...entry,
-      updatedAt: now,
-      progress: {
-        ...progress,
-        attempts: progress.attempts + 1,
-        successes: progress.successes + Number(success),
-        timedSuccesses: progress.timedSuccesses + Number(success && timeMs !== null),
-        bestTimeMs: success && timeMs !== null ? Math.min(best ?? timeMs, timeMs) : best,
-        latestAttemptAt: now,
-      },
-    };
-  });
+  return updateEntry(storage, id, entry => recordProgress(entry, success, timeMs));
 }

@@ -108,6 +108,12 @@ export function replayExecution(initial: string, moves: readonly ExecutionMove[]
   return replay(initial, moves.length, index => moves[index]);
 }
 
+/** Recover the canonical-color input net for the next normalized CFOP stage. */
+export function canonicalPlaybackInput(state: string, colors: Readonly<Record<CubeFace, CubeFace>>) {
+  const cube = Cube.fromString(Array.from(state, face => colors[face as CubeFace]).join(""));
+  return cube.move(cube.upright()).asString();
+}
+
 /** Final normalized U turn as executed, skipping any final whole-cube reorientation. */
 export function finalAuf({ moves, playback }: ReturnType<typeof replayExecution>) {
   for (let index = moves.length - 1; index >= 0; index--) {

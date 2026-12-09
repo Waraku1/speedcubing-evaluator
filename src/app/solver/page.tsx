@@ -5,10 +5,11 @@ import { assertPhysicallySolvableCubeFaceletsV1 } from "@/lib/cube/cubeFaceletVa
 import { loadCFOPPlayback, type WorkbenchGoal, type WorkbenchMode, type WorkbenchResult } from "./cfop-playback";
 import { DemandDetails, SubstepResults } from "./substep-results";
 import { CUBE_FACES, DEFAULT_EXTRA_TURNS, OPPOSITE, type CubeFace, type SearchStage, type SearchStrategy, type SubstepCandidate, type SubstepMessage, type SubstepRequest, type SubstepResult, type SubstepWorkerRequest } from "@/lib/cfop-solver/substep-types";
-import { ALL_F2L_SLOTS, type F2LSlot } from "@/lib/cfop-solver/detection";
+import { ALL_F2L_SLOTS, isF2LSlotSolved, type F2LSlot } from "@/lib/cfop-solver/detection";
+import { canonicalPlaybackInput, selectFrame } from "@/lib/cfop-solver/substep-frame";
 import { analyzeSubstep } from "@/lib/cfop-solver/substep-analysis";
 import { EXPERIMENTAL_SLICE_PROFILE_V1 } from "@/lib/cfop-solver/substep-reference-model";
-import { executionComparisonPoint, executionComparisonPointV2, executionComparisonPoint21, executionProfileIdentity, legacyComparisonIdentity, legacyComparisonPoint } from "@/lib/cfop-solver/substep-comparison";
+import { executionComparisonPoint, executionComparisonPointV2, executionComparisonPoint21, executionProfileIdentity, legacyComparisonIdentity, legacyComparisonPoint, scopeComparison } from "@/lib/cfop-solver/substep-comparison";
 import { executionProfileV1 } from "@/lib/experimental-execution/contracts";
 import { profile21 } from "@/lib/experimental-execution/v2_1/contracts";
 import { analyzeExecution21 } from "@/lib/experimental-execution/v2_1/simulate";
@@ -20,24 +21,16 @@ import { analyzeExecutionV1 } from "@/lib/experimental-execution/simulate";
 import { ExecutionProfileControls, ExecutionTracePanel } from "@/components/experimental-execution/ExecutionModelPanel";
 import { CubeNet } from "@/components/cube/CubeNet";
 import { saveSolverCandidate, withLibraryStorage } from "@/lib/algorithm-library/algorithmLibrary";
+import { MethodSolver } from "./MethodSolver";
+import { PlaybackControls } from "./playback-controls";
 import "./solver.css";
 
 const SOLVED = "UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB";
 // Retain compatibility with earlier scanner builds that stored a solver input.
 const DETECTED_SCAN_STORAGE_KEY = "detectedCubeFaceletsV1";
 type SolverMode = WorkbenchMode | SearchStage;
-function PlaybackControls({ position, length, seek }: {
-  position: number;
-  length: number;
-  seek: (position: number) => void;
-}) {
-  return <div className="step-controls">
-    <button type="button" onClick={() => seek(position - 1)} disabled={position === 0} data-testid="previous-step-button">← 前へ</button>
-    <button type="button" onClick={() => seek(position + 1)} disabled={position >= length} data-testid="next-step-button">次へ →</button>
-  </div>;
-}
-
 export default function SolverPage() {
+  const [method, setMethod] = useState<"cfop" | "roux" | "zz">("cfop");
   const [facelets, setFacelets] = useState(SOLVED);
   const [mode, setMode] = useState<SolverMode>("complete");
   const [goal, setGoal] = useState<WorkbenchGoal>("cross");
@@ -177,25 +170,26 @@ export default function SolverPage() {
     if (!frame || !substep) return [];
     const identity = legacyComparisonIdentity(frame, experimentalSliceDemand);
     const sliceProfile = experimentalSliceDemand ? EXPERIMENTAL_SLICE_PROFILE_V1 : undefined;
+    const scoped = (point: ReturnType<typeof legacyComparisonPoint>) => scopeComparison(point, substep.goalScope);
     return substep.candidates.map(candidate => {
       if (model === "v2.1") {
         const execution21 = candidate.execution21 && displayExecutionId === searchExecutionId
           ? candidate.execution21 : analyzeExecution21(candidate, frame, profileV21);
-        return { candidate, analysis: candidate.analysis, execution21, point: executionComparisonPoint21(candidate.turnCount, execution21) };
+        return { candidate, analysis: candidate.analysis, execution21, point: scoped(executionComparisonPoint21(candidate.turnCount, execution21)) };
       }
       if (model === "v2") {
         const executionV2 = candidate.executionV2 && displayExecutionId === searchExecutionId
           ? candidate.executionV2 : analyzeExecutionV2(candidate, frame, v2Profile);
-        return { candidate, analysis: candidate.analysis, executionV2, point: executionComparisonPointV2(candidate.turnCount, executionV2) };
+        return { candidate, analysis: candidate.analysis, executionV2, point: scoped(executionComparisonPointV2(candidate.turnCount, executionV2)) };
       }
       if (model === "stateful") {
         const execution = candidate.execution && displayExecutionId === searchExecutionId
           ? candidate.execution : analyzeExecutionV1(candidate, frame, executionProfile);
-        return { candidate, analysis: candidate.analysis, execution, point: executionComparisonPoint(candidate.turnCount, execution) };
+        return { candidate, analysis: candidate.analysis, execution, point: scoped(executionComparisonPoint(candidate.turnCount, execution)) };
       }
       const analysis = searchSliceDemand === experimentalSliceDemand
         ? candidate.analysis : analyzeSubstep(candidate.moves, sliceProfile);
-      return { candidate, analysis, point: legacyComparisonPoint(candidate.turnCount, analysis, identity) };
+      return { candidate, analysis, point: scoped(legacyComparisonPoint(candidate.turnCount, analysis, identity)) };
     });
   }, [frame, substep, experimentalSliceDemand, model, displayExecutionId, searchExecutionId, executionProfile, v2Profile, profileV21, searchSliceDemand]);
 
@@ -209,11 +203,34 @@ export default function SolverPage() {
   const selected21 = useMemo(() => model === "v2.1" && selected && frame
     ? analyzeExecution21(selected, frame, profileV21, true) : null, [model, selected, frame, profileV21]);
 
+  function continueCfop() {
+    if (!substep || !isSubstep || (mode !== "f2l" && mode !== "oll")) return;
+    const terminal = selected?.playback.at(-1) ??
+      (substep.status === "already-complete" ? selectFrame(facelets.trim().toUpperCase(), down, front).state : null);
+    if (!terminal) return;
+    const input = canonicalPlaybackInput(terminal, substep.frameColors);
+    const normalized = selectFrame(input, down, front).state;
+    const remaining = mode === "f2l" && ALL_F2L_SLOTS.find(next => !isF2LSlotSolved(normalized, next));
+    reset();
+    setFacelets(input);
+    if (remaining) setSlot(remaining);
+    else setMode(mode === "f2l" ? "oll" : "pll");
+  }
+
   const currentState = selected?.playback[position] ??
     (result ? (position === 0 ? result.initialState : result.steps[position - 1]?.stateAfter ?? result.finalState) : facelets.trim().toUpperCase());
   const currentStep = result && position > 0 ? result.steps[position - 1] : null;
+  const selector = <div className="solver-method" lang="en">
+    <label>Method<select value={method} onChange={event => {
+      reset();
+      const value = event.target.value;
+      if (value === "cfop" || value === "roux" || value === "zz") setMethod(value);
+    }}><option value="cfop">CFOP</option><option value="roux">Roux</option><option value="zz">ZZ</option></select></label>
+  </div>;
+  if (method !== "cfop") return <MethodSolver key={method} method={method} initialFacelets={facelets} selector={selector} />;
   return <main className="app-main solver-shell" id="solver-main" tabIndex={-1} lang="ja">
     <header className="solver-header"><div><h1>CFOP Solver</h1><p>キューブ状態から、段階ごとの解法と候補手順を確認します。</p></div><a href="/detect">カメラ検出へ ↗</a></header>
+    {selector}
     <div className="solver-layout">
       <section className="solver-left" aria-label="入力と状態">
         <form className="solver-panel input-panel" onSubmit={submit}>
@@ -300,6 +317,8 @@ export default function SolverPage() {
               facelets: facelets.trim().toUpperCase(), stage: mode, slot, down, front,
             }, substep.frameColors, candidate));
           }} />}
+        {!loading && (mode === "f2l" || mode === "oll") && (selected || substep?.status === "already-complete") &&
+          <div className="search-controls"><button type="button" onClick={continueCfop}>Continue CFOP · 次へ</button></div>}
         {selected && selectedAnalysis && <section className="solver-panel" aria-label="候補の再生と参考推定">
           <div className="panel-heading"><div><h2>候補の再生と参考推定</h2>
             <p data-testid="current-step">{position === 0 ? "開始状態" : `${position} / ${selected.moves.length} · ${selected.moves[position - 1]}`}</p>

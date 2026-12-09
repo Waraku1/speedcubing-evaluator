@@ -44,3 +44,7 @@ export function executionProfileIdentity(profile: ExecutionProfileV1 | ProfileV2
   if (profile.model === MODEL_21) return identity21(profile);
   return profile.model === MODEL_V2 ? profileIdentityV2(profile) : profileIdentityV1(profile);
 }
+
+export function scopeComparison(point: ComparisonPoint | null, scope: string | undefined): ComparisonPoint | null {
+  return point && scope ? { ...point, identity: JSON.stringify([scope, point.identity]) } : point;
+}

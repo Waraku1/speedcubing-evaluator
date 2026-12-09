@@ -9,6 +9,8 @@ import {
 import { analyzeSubstep } from "@/lib/cfop-solver/substep-analysis";
 import { EXPERIMENTAL_SLICE_PROFILE_V1 } from "@/lib/cfop-solver/substep-reference-model";
 import { CUBE_FACES, executionCounts, isSliceMove, type ExecutionMove } from "@/lib/cube/executionNotation";
+import { replayMethodAlgorithm, stageLabel, type LibraryAlgorithm } from "@/lib/algorithm-library/methodLibrary";
+import { MethodExecutionControls, MethodExecutionTrace, useMethodExecution } from "@/components/experimental-execution/MethodExecution";
 import { ExecutionResearch } from "./ExecutionResearch";
 import { CUBE_DRAFT_FACE_NAMES_V1 } from "@/lib/ui/cubeDraftV1";
 
@@ -26,11 +28,11 @@ export function PracticeStats({ progress, full = false }: { progress: SavedAlgor
   </p>;
 }
 
-function Frame({ entry }: { entry: SavedAlgorithm }) {
+function Frame({ entry }: { entry: LibraryAlgorithm }) {
   return <p>Solving orientation · Down {CUBE_DRAFT_FACE_NAMES_V1[entry.down]} ({entry.down}) · Front {CUBE_DRAFT_FACE_NAMES_V1[entry.front]} ({entry.front})</p>;
 }
 
-function StateNet({ entry, state, label }: { entry: SavedAlgorithm; state: string; label: string }) {
+function StateNet({ entry, state, label }: { entry: LibraryAlgorithm; state: string; label: string }) {
   const inputColors = CUBE_FACES.map(face => entry.frameColors[face]);
   const facelets = Array.from(state, token => inputColors[CUBE_FACES.findIndex(face => face === token)]).join("");
   return <div className="library-state">
@@ -40,7 +42,7 @@ function StateNet({ entry, state, label }: { entry: SavedAlgorithm; state: strin
 }
 
 function AlgorithmPlayback({ entry, moves, states }: {
-  entry: SavedAlgorithm; moves: readonly ExecutionMove[]; states: readonly string[];
+  entry: LibraryAlgorithm; moves: readonly ExecutionMove[]; states: readonly string[];
 }) {
   const [step, setStep] = useState(0);
   return <div className="library-section">
@@ -57,14 +59,15 @@ function AlgorithmPlayback({ entry, moves, states }: {
   </div>;
 }
 
-function ReferenceEstimates({ moves }: { moves: readonly ExecutionMove[] }) {
-  const [experimental, setExperimental] = useState(false);
+export function ReferenceEstimates({ moves, sliceDemand }: { moves: readonly ExecutionMove[]; sliceDemand?: boolean }) {
+  const [ownSetting, setExperimental] = useState(false);
+  const experimental = sliceDemand ?? ownSetting;
   const hasSlices = moves.some(isSliceMove);
   const result = useMemo(() => analyzeSubstep(moves, experimental ? EXPERIMENTAL_SLICE_PROFILE_V1 : undefined), [moves, experimental]);
   return <div className="library-section">
     <h3>Model-based reference estimates</h3>
     <p className="library-muted">For comparing algorithms. Canonical DomainDemandV1 is a separate artifact.</p>
-    {hasSlices && <label className="library-checkbox">
+    {hasSlices && sliceDemand === undefined && <label className="library-checkbox">
       <input type="checkbox" checked={experimental} onChange={event => setExperimental(event.target.checked)} />
       Experimental Slice Demand · uncalibrated slice-demand-v1
     </label>}
@@ -80,12 +83,12 @@ function ReferenceEstimates({ moves }: { moves: readonly ExecutionMove[] }) {
 }
 
 export function AlgorithmDetail({ entry, onSave, onPractice, onBack }: {
-  entry: SavedAlgorithm;
+  entry: LibraryAlgorithm;
   onSave: (name: string, notes: string, status: LearningStatus) => Promise<boolean>;
   onPractice: () => void;
   onBack: () => void;
 }) {
-  const { playback, moves } = useMemo(() => replaySavedAlgorithm(entry), [entry]);
+  const { playback, moves } = useMemo(() => "goal" in entry ? replayMethodAlgorithm(entry) : replaySavedAlgorithm(entry), [entry]);
   const counts = executionCounts(moves);
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -103,7 +106,7 @@ export function AlgorithmDetail({ entry, onSave, onPractice, onBack }: {
       </div>
     </div>
     <p className="library-muted">
-      {entry.stage.toUpperCase()}{entry.slot && ` · ${entry.slot} slot`} · {counts.turnCount} turns · {counts.actionCount} actions
+      {stageLabel(entry)}{entry.slot && ` · ${entry.slot} slot`} · {counts.turnCount} turns · {counts.actionCount} actions
       {entry.auf && ` · Final AUF ${entry.auf}`}
     </p>
     <p className="library-muted">{counts.outerCount} outer · {counts.sliceCount} slice · {counts.wideCount} wide · {counts.rotationCount} rotations</p>
@@ -111,8 +114,10 @@ export function AlgorithmDetail({ entry, onSave, onPractice, onBack }: {
     <Frame entry={entry} />
     <PracticeStats progress={entry.progress} full />
     <AlgorithmPlayback entry={entry} states={playback} moves={moves} />
-    <ReferenceEstimates moves={moves} />
-    <ExecutionResearch entry={entry} moves={moves} playback={playback} />
+    {"goal" in entry ? <MethodReanalysis entry={entry} moves={moves} playback={playback} /> : <>
+      <ReferenceEstimates moves={moves} />
+      <ExecutionResearch entry={entry} moves={moves} playback={playback} />
+    </>}
     <form className="library-section library-edit" onSubmit={save}>
       <h3>Edit algorithm</h3>
       <label>Name<input name="name" required defaultValue={entry.name} /></label>
@@ -125,6 +130,20 @@ export function AlgorithmDetail({ entry, onSave, onPractice, onBack }: {
   </section>;
 }
 
+function MethodReanalysis({ entry, moves, playback }: {
+  entry: Extract<LibraryAlgorithm, { goal: unknown }>; moves: readonly ExecutionMove[]; playback: readonly string[];
+}) {
+  const options = useMethodExecution();
+  const frame = useMemo(() => ({ down: entry.down, front: entry.front, colors: entry.frameColors }), [entry]);
+  const replay = useMemo(() => ({ moves, playback }), [moves, playback]);
+  return <details className="library-section">
+    <summary>Execution reanalysis</summary>
+    <MethodExecutionControls options={options} label="Execution model" />
+    {options.model === "legacy" ? <ReferenceEstimates moves={moves} sliceDemand={options.sliceDemand} />
+      : <MethodExecutionTrace replay={replay} frame={frame} profile={options.profile} />}
+  </details>;
+}
+
 type Attempt =
   | { phase: "ready" }
   | { phase: "timing"; started: number }
@@ -132,11 +151,11 @@ type Attempt =
   | { phase: "recorded"; success: boolean; elapsed: number | null };
 
 export function AlgorithmPractice({ entry, onRecord, onBack }: {
-  entry: SavedAlgorithm;
+  entry: LibraryAlgorithm;
   onRecord: (success: boolean, elapsed: number | null) => Promise<boolean>;
   onBack: () => void;
 }) {
-  const { moves, playback } = useMemo(() => replaySavedAlgorithm(entry), [entry]);
+  const { moves, playback } = useMemo(() => "goal" in entry ? replayMethodAlgorithm(entry) : replaySavedAlgorithm(entry), [entry]);
   const [attempt, setAttempt] = useState<Attempt>({ phase: "ready" });
   const [displayMs, setDisplayMs] = useState(0);
   const [revealed, setRevealed] = useState(false);

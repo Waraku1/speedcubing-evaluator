@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { isSliceMove } from "@/lib/cube/executionNotation";
-import type { SavedAlgorithm } from "@/lib/algorithm-library/algorithmLibrary";
 import { REFERENCE_OBJECTIVES as metrics, summarizePareto } from "@/lib/cfop-solver/substep-pareto";
 import { TradeoffPlot, type CandidateRow } from "./substep-tradeoff-plot";
 import { MODEL_21, V21_OBJECTIVES } from "@/lib/experimental-execution/v2_1/contracts";
@@ -60,7 +59,7 @@ export function DemandDetails({ candidate, analysis }: {
 }
 
 export function SubstepResults({
-  result, rows, selected, model, reclassified, onSelect, onSave,
+  result, rows, selected, model, reclassified, onSelect, onSave, fixedFrame = false,
 }: {
   result: SubstepResult;
   selected: string | null;
@@ -68,7 +67,8 @@ export function SubstepResults({
   model: "legacy" | "stateful" | "v2" | "v2.1";
   reclassified: boolean;
   onSelect: (candidate: SubstepCandidate) => void;
-  onSave: (candidate: SubstepCandidate) => Promise<{ entry: SavedAlgorithm; duplicate: boolean }>;
+  onSave: (candidate: SubstepCandidate) => Promise<{ entry: { id: string }; duplicate: boolean }>;
+  fixedFrame?: boolean;
 }) {
   const [sort, setSort] = useState("turnCount");
   const [copyStatus, setCopyStatus] = useState("");
@@ -117,7 +117,7 @@ export function SubstepResults({
   return <section className="solver-panel" data-testid="substep-results">
     <div className="panel-heading"><div><h2>候補手順</h2>
       <p role="status">
-        {comparison && progress ? (comparison.phase === "discovery" ? "Shortest discovery" : "Trade-off exploration") : statuses[result.status]}
+        {comparison && progress ? (comparison.phase === "discovery" ? "Shortest discovery" : "Trade-off exploration") : fixedFrame && result.status === "optimal" ? "Optimal · physical turns" : statuses[result.status]}
         {result.provenLength !== null && ` · 最短 ${result.provenLength} ターン`}
         {result.timedOut && result.status === "optimal" && " · 候補の追加探索は時間上限に到達"}
         {` · ${comparison ? comparison.comparableCount + comparison.unsupportedCount : rows.length} 件 · ${(result.elapsedMs / 1000).toFixed(2)} 秒`}
@@ -141,9 +141,9 @@ export function SubstepResults({
         ? ((model === "v2" || model === "v2.1") ? "The plot compares complete primary traces for the current profile. Select a candidate to inspect alternatives."
           : "Only sequences with all four event totals join the five-objective comparison.")
         : "Finger、Grip、Orientation、Continuity は候補比較用のモデル参考推定です。DomainDemandV1 とは別の指標です。"}</p>
-      <p className="small-note">候補はすべて再生検証済みです。最短証明は正規化ターン数に適用されます。回転を含む候補は限定的な実行例です。</p>
+      <p className="small-note">{fixedFrame ? "Every candidate was verified against the exact physical goal." : "候補はすべて再生検証済みです。最短証明は正規化ターン数に適用されます。回転を含む候補は限定的な実行例です。"}</p>
       {comparison && pareto && !progress && <>
-        <TradeoffPlot rows={plotRows} axes={axes} experimental={experimental} nondominated={pareto.nondominated} selected={selected} onSelect={onSelect} />
+        <TradeoffPlot turnLabel={fixedFrame ? "Physical turns" : undefined} rows={plotRows} axes={axes} experimental={experimental} nondominated={pareto.nondominated} selected={selected} onSelect={onSelect} />
         <div className="candidate-settings">
           <label><input type="checkbox" checked={frontOnly} onChange={event => setFrontOnly(event.target.checked)} /> Non-dominated candidates only</label>
           {sorted.length > 10 && <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
@@ -204,7 +204,7 @@ export function SubstepResults({
       {frontOnly && !shown.length && <p>No non-dominated candidates with complete estimates.</p>}
       <p role="status" aria-live="polite">{copyStatus}</p>
       {saveFeedback && <p role={saveFeedback.id ? "status" : "alert"} lang="en">
-        {saveFeedback.text} {saveFeedback.id && <Link href={`/library#${saveFeedback.id}`}>Open in Library</Link>}
+        {saveFeedback.text} {saveFeedback.id && <Link href={`/library#${fixedFrame ? "method:" : ""}${saveFeedback.id}`}>Open in Library</Link>}
       </p>}
     </>}
   </section>;

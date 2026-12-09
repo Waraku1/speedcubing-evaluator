@@ -16,7 +16,8 @@ export type CandidateRow = {
   execution21?: Summary21;
 };
 
-export function TradeoffPlot({ rows, axes, experimental, nondominated, selected, onSelect }: {
+export function TradeoffPlot({ rows, axes, experimental, nondominated, selected, onSelect, turnLabel = "Normalized turns" }: {
+  turnLabel?: string;
   rows: CandidateRow[];
   axes: readonly { key: string; label: string }[];
   experimental: boolean;
@@ -49,7 +50,7 @@ export function TradeoffPlot({ rows, axes, experimental, nondominated, selected,
         if (index >= 0) setMetric(index);
       }}>{axes.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}</select></label>
     </div>
-    <svg viewBox="0 0 476 198" role="group" aria-label={`Normalized turns and ${label}`}>
+    <svg viewBox="0 0 476 198" role="group" aria-label={`${turnLabel} and ${label}`}>
       <text x="8" y="14">{label}{experimental ? "" : " estimate"}</text>
       {valueTicks.map(value => <g key={value}>
         <line x1="54" x2="460" y1={y(value)} y2={y(value)} />
@@ -57,7 +58,7 @@ export function TradeoffPlot({ rows, axes, experimental, nondominated, selected,
       </g>)}
       <path className="tradeoff-axis" d="M54 22 V154 H460" />
       {turnTicks.map(turns => <text key={turns} x={x(turns)} y="171" textAnchor="middle">{turns}</text>)}
-      <text x="257" y="190" textAnchor="middle">Normalized turns</text>
+      <text x="257" y="190" textAnchor="middle">{turnLabel}</text>
       {points.map(({ candidate, value }) => {
         const front = nondominated.has(candidate.algorithm);
         return <g key={candidate.algorithm} role="button" tabIndex={0}

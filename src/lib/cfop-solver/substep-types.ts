@@ -50,6 +50,7 @@ export type SubstepResult = {
   provenLength: number | null;
   elapsedMs: number;
   frameColors: Record<CubeFace, CubeFace>;
+  goalScope?: string;
   comparison?: {
     phase: "discovery" | "exploration";
     experimentalSliceDemand: boolean;

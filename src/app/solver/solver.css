@@ -125,3 +125,17 @@
   .tradeoff-point[aria-pressed="true"] .tradeoff-hit { stroke: var(--ui-focus); stroke-width: 2px; }
   .candidate-table tr[data-selected="true"] { background: var(--ui-subtle); }
 }
+
+.solver-method {
+  margin: 0 0 1rem;
+}
+.solver-method label {
+  display: inline-flex;
+  align-items: center;
+  gap: .65rem;
+}
+.solver-method select {
+  padding: .4rem .6rem;
+  border-radius: .4rem;
+  font: inherit;
+}
