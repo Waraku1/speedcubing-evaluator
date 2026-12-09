@@ -1,3 +1,5 @@
+import { MODEL_21 } from "../experimental-execution/v2_1/contracts";
+import { analyzeExecution21 } from "../experimental-execution/v2_1/simulate";
 import { executionCounts, isSliceMove } from "../cube/executionNotation";
 import { SOLVED_STATE } from "../cube/moves";
 import {
@@ -11,7 +13,7 @@ import { ParetoArchive } from "./substep-pareto";
 import { MODEL_V2 } from "../experimental-execution/v2/contracts";
 import { analyzeExecutionV2 } from "../experimental-execution/v2/simulate";
 import { analyzeExecutionV1 } from "../experimental-execution/simulate";
-import { executionComparisonPoint, executionComparisonPointV2, legacyComparisonIdentity, legacyComparisonPoint } from "./substep-comparison";
+import { executionComparisonPoint, executionComparisonPointV2, executionComparisonPoint21, legacyComparisonIdentity, legacyComparisonPoint } from "./substep-comparison";
 import { EXPERIMENTAL_SLICE_PROFILE_V1 } from "./substep-reference-model";
 import { DEFAULT_EXTRA_TURNS, type SubstepCandidate, type SubstepRequest, type SubstepResult } from "./substep-types";
 
@@ -92,7 +94,7 @@ export function* searchSubstepSteps(
     ? Math.max(0, Math.min(4, Math.trunc(request.extraTurns)))
     : DEFAULT_EXTRA_TURNS[request.depth];
   const executionProfile = multi ? request.executionProfile : undefined;
-  const executionV2 = executionProfile?.model === MODEL_V2 ? executionProfile : undefined;
+  const budgetScopedExecution = executionProfile?.model === MODEL_V2 || executionProfile?.model === MODEL_21;
   const experimental = multi && !executionProfile && request.experimentalSliceDemand === true;
   const frame = { down: request.down, front: request.front, colors: frameColors };
   const legacyIdentity = legacyComparisonIdentity(frame, experimental);
@@ -143,12 +145,14 @@ export function* searchSubstepSteps(
     return {
       ...executionCounts(replay.moves), moves: replay.moves, playback: replay.playback,
       algorithm: replay.moves.join(" "), auf, analysis: analyzeSubstep(replay.moves, profile),
-      ...(executionProfile?.model === MODEL_V2 ? { executionV2: analyzeExecutionV2(replay, frame, executionProfile) }
+      ...(executionProfile?.model === MODEL_21 ? { execution21: analyzeExecution21(replay, frame, executionProfile) }
+        : executionProfile?.model === MODEL_V2 ? { executionV2: analyzeExecutionV2(replay, frame, executionProfile) }
         : executionProfile ? { execution: analyzeExecutionV1(replay, frame, executionProfile) } : {}),
     };
   }
 
   function comparisonPoint(candidate: SubstepCandidate) {
+    if (candidate.execution21) return executionComparisonPoint21(candidate.turnCount, candidate.execution21);
     if (candidate.executionV2) return executionComparisonPointV2(candidate.turnCount, candidate.executionV2);
     return candidate.execution ? executionComparisonPoint(candidate.turnCount, candidate.execution) :
       legacyComparisonPoint(candidate.turnCount, candidate.analysis, legacyIdentity);
@@ -156,7 +160,7 @@ export function* searchSubstepSteps(
 
   function finish(status: SubstepResult["status"]): SubstepResult {
     const variants: SubstepCandidate[] = [];
-    if (status !== "cancelled" && (request.wide || request.rotations) && (!executionV2 || !expired())) {
+    if (status !== "cancelled" && (request.wide || request.rotations) && (!budgetScopedExecution || !expired())) {
       const bases = archive ? [...archive.values(), ...unsupported].sort((a, b) => a.turnCount - b.turnCount) : candidates;
       // Reserve at most two places for execution variants. Keep the rest
       // available for distinct paths through normalized cube states.
@@ -165,7 +169,7 @@ export function* searchSubstepSteps(
       let wideVariant: SubstepCandidate | undefined;
       if (request.wide) {
         for (const base of variantBases) {
-          if (executionV2 && expired()) break;
+          if (budgetScopedExecution && expired()) break;
           const path = normalizedPath(state, base.algorithm);
           const outer = path.findIndex(index => !isSliceMove(SEARCH_MOVES[index]));
           if (outer < 0) continue;
@@ -194,7 +198,7 @@ export function* searchSubstepSteps(
           const rotateBefore = Math.floor((path.length - 1) / 2);
           const expected = path.reduce(applyNormalizedMove, state);
           for (const rotation of ["x", "y", "z"] as const) {
-            if (executionV2 && expired()) break rotations;
+            if (budgetScopedExecution && expired()) break rotations;
             const replay = replayNormalized(state, path, { rotateBefore, rotation });
             if (replay.moves[rotateBefore + 1] === base.moves[rotateBefore]) continue;
             const variant = makeCandidate(replay, path, expected);
@@ -262,7 +266,7 @@ export function* searchSubstepSteps(
     if (!multi && candidates.length === TARGET && path.length >= candidates[TARGET - 1].turnCount) return;
     if (multi && bestKnownLength !== null && path.length > Math.max(bestKnownLength, turnLimit())) return;
 
-    if (executionV2 && bestKnownLength !== null && expired()) return;
+    if (budgetScopedExecution && bestKnownLength !== null && expired()) return;
     const replay = replayNormalized(state, path);
     const algorithm = replay.moves.join(" ");
     if (archive ? archive.has(algorithm) || unsupported.some(item => item.algorithm === algorithm) : seen.has(algorithm)) return;

@@ -1,3 +1,4 @@
+import type { Profile21, Summary21 } from "../experimental-execution/v2_1/contracts";
 import type { ProfileV2, SummaryV2 } from "../experimental-execution/v2/contracts";
 import type { ExecutionProfileV1, ExperimentalSummaryV1 } from "../experimental-execution/contracts";
 import type { CubeFace, ExecutionMove, ExecutionTurn, executionCounts, RotationMove, SliceMove, WideMove } from "../cube/executionNotation";
@@ -20,7 +21,7 @@ export type SubstepRequest = {
   strategy?: SearchStrategy;
   extraTurns?: number;
   experimentalSliceDemand?: boolean;
-  executionProfile?: ExecutionProfileV1 | ProfileV2;
+  executionProfile?: ExecutionProfileV1 | ProfileV2 | Profile21;
   depth: "standard" | "deep";
   down: CubeFace;
   front: CubeFace;
@@ -38,6 +39,7 @@ export type SubstepCandidate = ReturnType<typeof executionCounts> & {
   analysis: CandidateAnalysis;
   execution?: ExperimentalSummaryV1;
   executionV2?: SummaryV2;
+  execution21?: Summary21;
   discoveryPhase?: "discovery" | "exploration";
 };
 
@@ -51,7 +53,7 @@ export type SubstepResult = {
   comparison?: {
     phase: "discovery" | "exploration";
     experimentalSliceDemand: boolean;
-    executionProfile?: ExecutionProfileV1 | ProfileV2;
+    executionProfile?: ExecutionProfileV1 | ProfileV2 | Profile21;
     extraTurns: number;
     bestKnownLength: number | null;
     turnLimit: number;

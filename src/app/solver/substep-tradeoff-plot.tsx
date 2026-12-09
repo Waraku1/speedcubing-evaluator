@@ -2,6 +2,7 @@
 
 import { useId, useState } from "react";
 import type { ComparisonPoint } from "@/lib/cfop-solver/substep-pareto";
+import type { Summary21 } from "@/lib/experimental-execution/v2_1/contracts";
 import type { SummaryV2 } from "@/lib/experimental-execution/v2/contracts";
 import type { ExperimentalSummaryV1 } from "@/lib/experimental-execution/contracts";
 import type { CandidateAnalysis, SubstepCandidate } from "@/lib/cfop-solver/substep-types";
@@ -12,6 +13,7 @@ export type CandidateRow = {
   point: ComparisonPoint | null;
   execution?: ExperimentalSummaryV1;
   executionV2?: SummaryV2;
+  execution21?: Summary21;
 };
 
 export function TradeoffPlot({ rows, axes, experimental, nondominated, selected, onSelect }: {

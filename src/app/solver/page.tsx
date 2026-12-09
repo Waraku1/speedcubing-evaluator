@@ -8,8 +8,11 @@ import { CUBE_FACES, DEFAULT_EXTRA_TURNS, OPPOSITE, type CubeFace, type SearchSt
 import { ALL_F2L_SLOTS, type F2LSlot } from "@/lib/cfop-solver/detection";
 import { analyzeSubstep } from "@/lib/cfop-solver/substep-analysis";
 import { EXPERIMENTAL_SLICE_PROFILE_V1 } from "@/lib/cfop-solver/substep-reference-model";
-import { executionComparisonPoint, executionComparisonPointV2, executionProfileIdentity, legacyComparisonIdentity, legacyComparisonPoint } from "@/lib/cfop-solver/substep-comparison";
+import { executionComparisonPoint, executionComparisonPointV2, executionComparisonPoint21, executionProfileIdentity, legacyComparisonIdentity, legacyComparisonPoint } from "@/lib/cfop-solver/substep-comparison";
 import { executionProfileV1 } from "@/lib/experimental-execution/contracts";
+import { profile21 } from "@/lib/experimental-execution/v2_1/contracts";
+import { analyzeExecution21 } from "@/lib/experimental-execution/v2_1/simulate";
+import { ExecutionProfile21Controls, ExecutionTrace21Panel } from "@/components/experimental-execution/ExecutionModel21Panel";
 import { profileV2 } from "@/lib/experimental-execution/v2/contracts";
 import { analyzeExecutionV2 } from "@/lib/experimental-execution/v2/simulate";
 import { ExecutionProfileV2Controls, ExecutionTraceV2Panel } from "@/components/experimental-execution/ExecutionModelV2Panel";
@@ -56,7 +59,8 @@ export default function SolverPage() {
   const [selected, setSelected] = useState<SubstepCandidate | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [experimentalSliceDemand, setExperimentalSliceDemand] = useState(false);
-  const [model, setModel] = useState<"legacy" | "stateful" | "v2">("legacy");
+  const [model, setModel] = useState<"legacy" | "stateful" | "v2" | "v2.1">("legacy");
+  const [profileV21, setProfileV21] = useState(() => profile21());
   const [v2Profile, setV2Profile] = useState(() => profileV2());
   const [executionProfile, setExecutionProfile] = useState(() => executionProfileV1());
   const operation = useRef<{ stop: () => void; cancel?: () => void } | null>(null);
@@ -100,6 +104,9 @@ export default function SolverPage() {
     }
   }, []);
 
+  const activeExecutionProfile = model === "v2.1" ? profileV21 : model === "v2" ? v2Profile :
+    model === "stateful" ? executionProfile : undefined;
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (operation.current !== null) return;
@@ -131,7 +138,7 @@ export default function SolverPage() {
         worker.postMessage({
           facelets: trimmed, stage: mode, slot, slices, wide, rotations, depth, down, front,
           strategy, extraTurns: extraTurns ?? DEFAULT_EXTRA_TURNS[depth], experimentalSliceDemand,
-          executionProfile: model === "v2" ? v2Profile : model === "stateful" ? executionProfile : undefined,
+          executionProfile: activeExecutionProfile,
         } satisfies SubstepRequest);
       } catch (cause) {
         stop();
@@ -160,7 +167,7 @@ export default function SolverPage() {
 
   const searchComparison = substep?.comparison;
   const searchExecutionId = searchComparison?.executionProfile ? executionProfileIdentity(searchComparison.executionProfile) : null;
-  const displayExecutionId = model === "legacy" ? null : executionProfileIdentity(model === "v2" ? v2Profile : executionProfile);
+  const displayExecutionId = activeExecutionProfile ? executionProfileIdentity(activeExecutionProfile) : null;
   const searchSliceDemand = searchComparison?.experimentalSliceDemand ?? false;
   const reclassified = searchComparison !== undefined && (searchExecutionId !== displayExecutionId ||
     (model === "legacy" && searchSliceDemand !== experimentalSliceDemand));
@@ -171,6 +178,11 @@ export default function SolverPage() {
     const identity = legacyComparisonIdentity(frame, experimentalSliceDemand);
     const sliceProfile = experimentalSliceDemand ? EXPERIMENTAL_SLICE_PROFILE_V1 : undefined;
     return substep.candidates.map(candidate => {
+      if (model === "v2.1") {
+        const execution21 = candidate.execution21 && displayExecutionId === searchExecutionId
+          ? candidate.execution21 : analyzeExecution21(candidate, frame, profileV21);
+        return { candidate, analysis: candidate.analysis, execution21, point: executionComparisonPoint21(candidate.turnCount, execution21) };
+      }
       if (model === "v2") {
         const executionV2 = candidate.executionV2 && displayExecutionId === searchExecutionId
           ? candidate.executionV2 : analyzeExecutionV2(candidate, frame, v2Profile);
@@ -185,7 +197,7 @@ export default function SolverPage() {
         ? candidate.analysis : analyzeSubstep(candidate.moves, sliceProfile);
       return { candidate, analysis, point: legacyComparisonPoint(candidate.turnCount, analysis, identity) };
     });
-  }, [frame, substep, experimentalSliceDemand, model, displayExecutionId, searchExecutionId, executionProfile, v2Profile, searchSliceDemand]);
+  }, [frame, substep, experimentalSliceDemand, model, displayExecutionId, searchExecutionId, executionProfile, v2Profile, profileV21, searchSliceDemand]);
 
   const selectedAnalysis = useMemo(() => selected ? analyzeSubstep(selected.moves,
     experimentalSliceDemand ? EXPERIMENTAL_SLICE_PROFILE_V1 : undefined) : null, [experimentalSliceDemand, selected]);
@@ -193,6 +205,9 @@ export default function SolverPage() {
     ? analyzeExecutionV1(selected, frame, executionProfile, true) : null, [model, selected, frame, executionProfile]);
   const selectedV2 = useMemo(() => model === "v2" && selected && frame
     ? analyzeExecutionV2(selected, frame, v2Profile, true) : null, [model, selected, frame, v2Profile]);
+
+  const selected21 = useMemo(() => model === "v2.1" && selected && frame
+    ? analyzeExecution21(selected, frame, profileV21, true) : null, [model, selected, frame, profileV21]);
 
   const currentState = selected?.playback[position] ??
     (result ? (position === 0 ? result.initialState : result.steps[position - 1]?.stateAfter ?? result.finalState) : facelets.trim().toUpperCase());
@@ -240,13 +255,15 @@ export default function SolverPage() {
             </select></label>}
             <label>Comparison model<select value={model} onChange={event => {
               const value = event.target.value;
-              if (value === "legacy" || value === "stateful" || value === "v2") setModel(value);
+              if (value === "legacy" || value === "stateful" || value === "v2" || value === "v2.1") setModel(value);
             }}>
               <option value="legacy">Legacy Reference Model</option>
               <option value="stateful">Stateful Execution Model v1 (Experimental)</option>
               <option value="v2">Evidence-grounded Execution Model v2</option>
+              <option value="v2.1">Evidence-grounded Execution Model v2.1</option>
             </select></label>
-            {model === "v2" ? <ExecutionProfileV2Controls profile={v2Profile} onChange={setV2Profile} />
+            {model === "v2.1" ? <ExecutionProfile21Controls profile={profileV21} onChange={setProfileV21} />
+              : model === "v2" ? <ExecutionProfileV2Controls profile={v2Profile} onChange={setV2Profile} />
               : model === "stateful" ? <ExecutionProfileControls profile={executionProfile} onChange={setExecutionProfile} /> : <>
             <label className="slice-option"><input type="checkbox" checked={experimentalSliceDemand}
               aria-describedby="slice-demand-help" onChange={event => setExperimentalSliceDemand(event.target.checked)} /> Experimental Slice Demand</label>
@@ -291,6 +308,7 @@ export default function SolverPage() {
           <PlaybackControls position={position} length={selected.moves.length} seek={setPosition} />
           {selectedExecution && <ExecutionTracePanel result={selectedExecution} />}
           {selectedV2 && <ExecutionTraceV2Panel result={selectedV2} />}
+          {selected21 && <ExecutionTrace21Panel result={selected21} />}
           <details className="demand-details"><summary>モデル参考推定の詳細</summary><DemandDetails candidate={selected} analysis={selectedAnalysis} /></details>
         </section>}
         {result && <div data-testid="solve-result">

@@ -1,3 +1,4 @@
+import { MODEL_21, identity21, type Profile21, type Summary21 } from "../experimental-execution/v2_1/contracts";
 import { CUBE_FACES } from "../cube/executionNotation";
 import { MODEL_V2, profileIdentityV2, type ProfileV2, type SummaryV2 } from "../experimental-execution/v2/contracts";
 import { profileIdentityV1 } from "../experimental-execution/simulate";
@@ -31,6 +32,15 @@ export function executionComparisonPointV2(turnCount: number, summary: SummaryV2
     objectives: [turnCount, driveEngagements.value, gripChanges.value, rotationMagnitude.value, preparationEvents.value] };
 }
 
-export function executionProfileIdentity(profile: ExecutionProfileV1 | ProfileV2) {
+export function executionComparisonPoint21(turnCount: number, summary: Summary21): ComparisonPoint | null {
+  const { driveEvents, gripChanges, rotationMagnitude, preparationEvents } = summary.observations;
+  if (driveEvents.value === null || gripChanges.value === null ||
+    rotationMagnitude.value === null || preparationEvents.value === null) return null;
+  return { identity: summary.comparisonIdentity,
+    objectives: [turnCount, driveEvents.value, gripChanges.value, rotationMagnitude.value, preparationEvents.value] };
+}
+
+export function executionProfileIdentity(profile: ExecutionProfileV1 | ProfileV2 | Profile21) {
+  if (profile.model === MODEL_21) return identity21(profile);
   return profile.model === MODEL_V2 ? profileIdentityV2(profile) : profileIdentityV1(profile);
 }
