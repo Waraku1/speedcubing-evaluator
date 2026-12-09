@@ -1,19 +1,18 @@
+import { visitDepth } from "../goal-search/ida";
 import { MODEL_21 } from "../experimental-execution/v2_1/contracts";
 import { analyzeExecution21 } from "../experimental-execution/v2_1/simulate";
 import { executionCounts, isSliceMove } from "../cube/executionNotation";
 import { SOLVED_STATE } from "../cube/moves";
-import {
-  ALL_F2L_SLOTS, isAlignedCrossSolved, isF2LSlotSolved, isF2LSolved, isOLLSolved,
-} from "./detection";
+import { prepareCfopGoal } from "./substep-goal";
 import { analyzeSubstep } from "./substep-analysis";
-import { applyNormalizedMove, finalAuf, normalizedPath, replayNormalized, SEARCH_MOVES, selectFrame } from "./substep-frame";
+import { applyNormalizedMove, finalAuf, normalizedPath, replayNormalized, SEARCH_MOVES } from "./substep-frame";
 import { goalPatterns } from "./substep-patterns";
 import { offerSeeds } from "./substep-seeds";
 import { ParetoArchive } from "./substep-pareto";
 import { MODEL_V2 } from "../experimental-execution/v2/contracts";
 import { analyzeExecutionV2 } from "../experimental-execution/v2/simulate";
 import { analyzeExecutionV1 } from "../experimental-execution/simulate";
-import { executionComparisonPoint, executionComparisonPointV2, executionComparisonPoint21, legacyComparisonIdentity, legacyComparisonPoint } from "./substep-comparison";
+import { executionComparisonPoint, executionComparisonPointV2, executionComparisonPoint21, legacyComparisonIdentity, legacyComparisonPoint, scopeComparison } from "./substep-comparison";
 import { EXPERIMENTAL_SLICE_PROFILE_V1 } from "./substep-reference-model";
 import { DEFAULT_EXTRA_TURNS, type SubstepCandidate, type SubstepRequest, type SubstepResult } from "./substep-types";
 
@@ -63,26 +62,8 @@ export function* searchSubstepSteps(
   budgetMs: number = BUDGET[request.depth],
 ): Generator<void, SubstepResult> {
   const started = performance.now();
-  const { state, frameColors } = selectFrame(request.facelets, request.down, request.front);
-  const { stage, slot } = request;
-  const slots = stage === "f2l" ? ALL_F2L_SLOTS.filter(
-    candidate => candidate === slot || isF2LSlotSolved(state, candidate),
-  ) : ALL_F2L_SLOTS;
-  if (stage === "f2l" && !isAlignedCrossSolved(state).solved) {
-    throw new Error("選択した D 面でクロスを完成させ、側面の色をセンターにそろえてください。");
-  }
-  if (stage !== "f2l" && !isF2LSolved(state).solved) {
-    throw new Error(`${stage.toUpperCase()} の探索前に、選択した D 面で F2L を完成させてください。`);
-  }
-  if (stage === "pll" && !isOLLSolved(state)) {
-    throw new Error("PLL の探索前に、選択した U 面の向きを OLL でそろえてください。");
-  }
-
-  const meetsGoal = (current: string) => {
-    if (stage === "pll") return current === SOLVED_STATE;
-    if (stage === "oll") return isF2LSolved(current).solved && isOLLSolved(current);
-    return isAlignedCrossSolved(current).solved && slots.every(selected => isF2LSlotSolved(current, selected));
-  };
+  const { state, frameColors, slots, alphabet, meets: meetsGoal, scope } = prepareCfopGoal(request);
+  const { stage } = request;
 
   const multi = request.strategy === "multi-objective";
   const archive = multi ? new ParetoArchive<SubstepCandidate>() : null;
@@ -106,7 +87,6 @@ export function* searchSubstepSteps(
   let phase: "discovery" | "exploration" = "discovery";
   let timedOut = false;
   let lastUpdate = -Infinity;
-  let lastYield = started;
   let dirty = false;
 
   function turnLimit() {
@@ -115,7 +95,7 @@ export function* searchSubstepSteps(
   }
 
   function snapshot(status: SubstepResult["status"], final = false, variants: SubstepCandidate[] = []): SubstepResult {
-    const base = { status, timedOut, provenLength, elapsedMs: performance.now() - started, frameColors };
+    const base = { status, timedOut, provenLength, elapsedMs: performance.now() - started, frameColors, goalScope: scope };
     if (!archive) {
       const retained = candidates.slice(0, TARGET - variants.length);
       return { ...base, candidates: [...retained, ...variants] };
@@ -151,11 +131,15 @@ export function* searchSubstepSteps(
     };
   }
 
-  function comparisonPoint(candidate: SubstepCandidate) {
+  function unscopedPoint(candidate: SubstepCandidate) {
     if (candidate.execution21) return executionComparisonPoint21(candidate.turnCount, candidate.execution21);
     if (candidate.executionV2) return executionComparisonPointV2(candidate.turnCount, candidate.executionV2);
     return candidate.execution ? executionComparisonPoint(candidate.turnCount, candidate.execution) :
       legacyComparisonPoint(candidate.turnCount, candidate.analysis, legacyIdentity);
+  }
+
+  function comparisonPoint(candidate: SubstepCandidate) {
+    return scopeComparison(unscopedPoint(candidate), scope);
   }
 
   function finish(status: SubstepResult["status"]): SubstepResult {
@@ -316,72 +300,30 @@ export function* searchSubstepSteps(
   if (cancelled()) return finish("cancelled");
   if (expired()) return finish(bestKnownLength !== null ? "time-limit" : "no-solution");
 
-  const moveCount = request.slices ? SEARCH_MOVES.length : 18;
-  const patterns = goalPatterns(state, stage, slots, moveCount);
+  const moveCount = alphabet.length;
+  const patterns = yield* goalPatterns(state, stage, slots, moveCount, {
+    progress: () => publish(true), pause: () => cancelled() || expired(),
+  });
+  if (!patterns) return finish(cancelled() ? "cancelled" : bestKnownLength === null ? "no-solution" : "time-limit");
   const roots = patterns.map(pattern => pattern.start);
   const lowerBound = Math.max(...patterns.map((pattern, i) => pattern.distance[roots[i]]));
-  const levels = [roots, ...Array.from({ length: depthLimit }, () => new Array<number>(patterns.length))];
   const naturalOrder = Array.from({ length: moveCount }, (_, index) => index);
   const referenceOrder = executionProfile ? [...naturalOrder].reverse() : multi ? naturalOrder.map(index => {
     const reference = analyzeSubstep([SEARCH_MOVES[index]], profile);
     return { index, finger: reference.status === "demand" ? reference.totals.fingerDemand : Infinity };
   }).sort((a, b) => a.finger - b.finger || a.index - b.index).map(entry => entry.index) : naturalOrder;
 
-  // Reuse the pattern coordinates and same-axis grammar from shortest IDA*.
-  // An explicit stack lets the worker take cancellation between batches.
-  function* visit(limit: number, exploration: boolean): Generator<void, "exhausted" | "found" | "paused"> {
-    const path: number[] = [];
-    const cursor = new Uint8Array(limit + 1);
-    const axes = new Int8Array(limit + 1);
-    const families = new Uint16Array(limit + 1);
-    axes[0] = -1;
-    let iterations = 0;
-    let depth = 0;
-    while (depth >= 0) {
-      if ((++iterations & 255) === 0) {
-        let now = performance.now();
-        if (now - lastYield >= 12) {
-          publish(true);
-          yield;
-          lastYield = now = performance.now();
-        }
-        if (cancelled() || expired(now) ||
-          (multi && !exploration && bestKnownLength !== null && now >= discoveryDeadline)) return "paused";
-      }
-      const coords = levels[depth];
-      const remaining = (exploration ? Math.min(limit, turnLimit()) : limit) - depth;
-      if (cursor[depth] === 0 && remaining >= 0 &&
-        patterns.every((pattern, index) => pattern.distance[coords[index]] === 0)) {
+  const family = naturalOrder.map(move => Math.floor(move / 3));
+  function visit(limit: number, exploration: boolean) {
+    return visitDepth({ patterns: patterns!, naturalOrder, alternateOrder: referenceOrder, family, axis: AXIS,
+      limit, exploration, ceiling: turnLimit,
+      control: { progress: () => publish(true), pause: () => cancelled() || expired() ||
+        (multi && !exploration && bestKnownLength !== null && performance.now() >= discoveryDeadline) },
+      goal: path => {
         offer(path, true);
-        if (multi && !exploration && bestKnownLength === depth) return "found";
-      } else if (remaining > 0 && cursor[depth] < moveCount) {
-        // Use cheap single-action reference estimates only to order some
-        // passes. Admissible cube distances are the only cost bound.
-        const order = exploration && depth % 2 === 0 ? referenceOrder : naturalOrder;
-        const move = order[cursor[depth]++];
-        const family = Math.floor(move / 3);
-        const axis = AXIS[family];
-        const used = axis === axes[depth] ? families[depth] : 0;
-        if (used & (1 << family)) continue;
-        const next = levels[depth + 1];
-        let index = 0;
-        for (; index < patterns.length; index++) {
-          const pattern = patterns[index];
-          next[index] = pattern.next(coords[index], move);
-          if (pattern.distance[next[index]] >= remaining) break;
-        }
-        if (index < patterns.length) continue;
-        path.push(move);
-        depth++;
-        axes[depth] = axis;
-        families[depth] = used | (1 << family);
-        cursor[depth] = 0;
-        continue;
-      }
-      depth--;
-      path.pop();
-    }
-    return "exhausted";
+        return multi && !exploration && bestKnownLength === path.length ? "found" : "terminal";
+      },
+    });
   }
 
   if (bestKnownLength === lowerBound) provenLength = lowerBound;

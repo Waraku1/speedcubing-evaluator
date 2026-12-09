@@ -1,0 +1,68 @@
+import Cube from "cubejs";
+import { expect, test } from "@playwright/test";
+
+test("searches CFOP, ZZ and Roux and preserves a movable-center candidate through Library practice", async ({ page }) => {
+  await page.goto("/solver");
+  await expect(page.getByRole("heading", { name: "CFOP Solver" })).toBeVisible();
+  const input = page.getByTestId("state-string-input");
+  await input.fill(new Cube().move("R U R'").asString());
+  await page.getByRole("radio", { name: "F2L", exact: true }).check();
+  await page.getByRole("button", { name: /^Search ·/ }).click();
+  const results = page.getByTestId("substep-results");
+  await expect(results.getByRole("status").first()).toContainText("最短 3 ターン", { timeout: 10_000 });
+  await results.getByRole("row").filter({ hasText: "R U' R'" }).first().getByRole("button", { name: "Save algorithm" }).click();
+  await expect(results.getByText("Saved to this browser.", { exact: false })).toBeVisible();
+
+  const method = page.getByRole("combobox", { name: "Method", exact: true });
+  await method.selectOption("zz");
+  await expect(page.getByRole("heading", { name: "ZZ Solver" })).toBeVisible();
+  const stage = page.getByRole("combobox", { name: "Stage", exact: true });
+  await stage.selectOption("zz-f2l");
+  await expect(page.getByTestId("goal-readiness")).toHaveText("Ready · goal incomplete");
+  await page.getByRole("button", { name: "Search · ZZ-F2L" }).click();
+  await expect(page.getByTestId("method-proof")).toHaveText("Proven shortest · 3 turns");
+  await expect(results.getByText("R U' R'", { exact: true })).toBeVisible();
+
+  await method.selectOption("roux");
+  await input.fill(new Cube().move("r").asString());
+  await stage.selectOption("second-block");
+  await page.getByRole("combobox", { name: "Search strategy", exact: true }).selectOption("multi-objective");
+  await page.getByRole("combobox", { name: "Comparison model", exact: true }).selectOption("v2.1");
+  await page.getByRole("combobox", { name: "Extra-turn allowance", exact: true }).selectOption("0");
+  await page.getByRole("button", { name: "Search · Second Block" }).click();
+  await expect(page.getByTestId("method-proof")).toHaveText("Proven shortest · 1 turn");
+  await expect(results.getByText("Trade-off plot", { exact: true })).toBeVisible();
+  await expect(results.getByText("Rw'", { exact: true })).toBeVisible();
+  const candidate = results.getByRole("row").filter({ has: page.getByText("R'", { exact: true }) });
+  await candidate.getByRole("button", { name: "再生・分析" }).click();
+  await page.getByTestId("next-step-button").click();
+  const centers = page.getByTestId("physical-centers");
+  await expect(centers).toHaveText("FRDBLU");
+  await candidate.getByRole("button", { name: "Save algorithm" }).click();
+  const library = await page.getByRole("link", { name: "Open in Library" }).getAttribute("href");
+  await page.getByRole("button", { name: "Continue to next stage" }).click();
+  await expect(stage).toHaveValue("cmll");
+  await expect(page.getByTestId("goal-readiness")).toHaveText("Goal already complete");
+  await expect(centers).toHaveText("FRDBLU");
+  await page.getByRole("button", { name: "Continue to next stage" }).click();
+  await expect(stage).toHaveValue("lse");
+  await expect(centers).toHaveText("FRDBLU");
+  await expect(page.getByTestId("goal-readiness")).toHaveText("Ready · goal incomplete");
+
+  expect(library).toMatch(/^\/library#method:/);
+  await page.goto(library!);
+  await page.getByRole("combobox", { name: "Method", exact: true }).selectOption("roux");
+  await expect(page.getByRole("heading", { name: "Second Block · 1 action" }).first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^F2L/ })).toHaveCount(0);
+  await page.getByText("Execution reanalysis", { exact: true }).click();
+  await page.getByRole("combobox", { name: "Execution model", exact: true }).selectOption("v2.1");
+  await expect(page.getByRole("region", { name: "Evidence-grounded v2.1 execution trace" })).toBeVisible();
+  await page.getByRole("button", { name: "Start practice" }).last().click();
+  await page.getByText("Optional setup sequence").click();
+  await expect(page.getByRole("img", { name: "Final reference state to use before applying the inverse" })).toBeVisible();
+  await page.getByRole("button", { name: "Practice untimed" }).click();
+  await page.getByRole("button", { name: "Record success" }).click();
+  await expect(page.getByText(/Success recorded/)).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(/1 \/ 1 successful/).first()).toBeVisible();
+});
