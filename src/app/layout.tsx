@@ -6,7 +6,7 @@ export const metadata: Metadata = {
   title: "Algorithm Evaluator for Speedcubing",
   applicationName: "AES",
   description:
-    "Evaluate verified 3x3x3 cube solutions with Domain Demand analysis and human-style CFOP details.",
+    "ルービックキューブの手順を発見、比較、分析、保存、練習する研究ワークベンチ。CFOP、Roux、ZZ に対応。",
 };
 
 export default function RootLayout({
@@ -15,7 +15,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="ja">
       <body>{children}</body>
     </html>
   );

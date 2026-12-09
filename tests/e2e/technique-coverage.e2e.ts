@@ -1,10 +1,13 @@
+import { openFacelets, openAdvanced, openResearchExports } from "./helpers/solver-controls";
 import { expect, test } from "@playwright/test";
 import Cube from "cubejs";
 
 test("inspects and saves a v2.1 wrist sequence for Library reanalysis", async ({ page }) => {
   await page.goto("/solver");
+  await openFacelets(page);
   await page.getByTestId("state-string-input").fill(new Cube().move("R U R'").asString());
   await page.getByRole("radio", { name: "F2L", exact: true }).check();
+  await openAdvanced(page);
   await page.getByLabel("Comparison model").selectOption("v2.1");
   await page.getByLabel("Search strategy").selectOption("multi-objective");
   const search = page.getByRole("button", { name: /^Search ·/ });
@@ -35,6 +38,7 @@ test("inspects and saves a v2.1 wrist sequence for Library reanalysis", async ({
   await page.getByRole("button", { name: "Record research observation" }).click();
   await expect(page.getByText("Research observation saved.")).toBeVisible();
   const download = page.waitForEvent("download");
+  await openResearchExports(page);
   await page.getByRole("button", { name: "Export v2.1 research JSON" }).click();
   expect((await download).suggestedFilename()).toBe("aes-execution-research-v2.1.json");
 });

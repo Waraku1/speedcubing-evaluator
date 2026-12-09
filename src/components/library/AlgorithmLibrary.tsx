@@ -68,10 +68,19 @@ export function AlgorithmLibrary() {
     }
     refresh();
     refreshMethods();
-    const id = window.location.hash.slice(1);
-    if (id) setSelection({ id, view: "detail" });
+    function readLink() {
+      const fragment = window.location.hash.slice(1);
+      if (!fragment) { setSelection(null); return; }
+      const practice = fragment.startsWith("practice:");
+      setSelection({ id: practice ? fragment.slice("practice:".length) : fragment, view: practice ? "practice" : "detail" });
+    }
+    readLink();
     window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
+    window.addEventListener("hashchange", readLink);
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener("hashchange", readLink);
+    };
   }, []);
 
   async function apply(operation: (storage: LibraryStorage) => SavedAlgorithm[], message: string): Promise<boolean> {
@@ -179,11 +188,13 @@ export function AlgorithmLibrary() {
     [entry.name, entry.notes, entry.algorithm].some(value => value.toLowerCase().includes(needle))
   ).sort((a, b) => compare(a, b, sort));
 
-  return <div className="algorithm-library">
+  return <div className="algorithm-library" lang="en">
     <header className="library-heading">
       <div>
         <h1>Algorithm Library</h1>
-        <p className="library-muted">Stored in this browser. Clearing browser storage can erase your library and practice history. Export a backup to keep a copy.</p>
+        <p className="library-muted" lang="ja">手順と練習履歴はこのブラウザー内に保存されます。アカウントは不要です。</p>
+        <p className="library-muted" lang="ja">ブラウザーのデータを消す前に、バックアップを書き出してください。アカウントで管理する
+          {" "}<Link href="/saved" lang="en">Saved analyses</Link> と <Link href="/logs" lang="en">Procedure logs</Link> は別の場所にあります。</p>
       </div>
       {!practicing && <Link href="/solver">Discover algorithms in Solver</Link>}
     </header>
@@ -204,14 +215,25 @@ export function AlgorithmLibrary() {
       <section className="library-panel" aria-labelledby="saved-algorithms">
         <div className="library-heading">
           <h2 id="saved-algorithms">Saved algorithms <span className="library-muted">({allEntries.length})</span></h2>
-          <div className="library-actions">
-            <button type="button" onClick={() => download()}>Export JSON</button>
-            <button type="button" onClick={() => download("methods")}>Export method JSON</button>
-            <button type="button" onClick={() => download("v1")}>Export research JSON</button>
-            <button type="button" onClick={() => download("v2")}>Export v2 research JSON</button>
-            <button type="button" onClick={() => download("v2.1")}>Export v2.1 research JSON</button>
-            <label className="library-import">Import JSON <input type="file" accept=".json,application/json" onChange={importFile} disabled={importing} /></label>
-          </div>
+        </div>
+        <div className="library-utilities">
+          <details>
+            <summary lang="ja">バックアップと復元</summary>
+            <p className="library-muted" lang="ja">CFOP と Roux・ZZ のファイルを個別に書き出します。読み込み時に重複した手順の練習履歴は保持されます。</p>
+            <div className="library-actions">
+              <button type="button" aria-label="Export JSON" onClick={() => download()}>Export CFOP backup</button>
+              <button type="button" aria-label="Export method JSON" onClick={() => download("methods")}>Export Roux / ZZ backup</button>
+              <label className="library-import">Import JSON <input type="file" accept=".json,application/json" onChange={importFile} disabled={importing} /></label>
+            </div>
+          </details>
+          <details>
+            <summary lang="ja">研究データの書き出し</summary>
+            <div className="library-actions">
+              <button type="button" onClick={() => download("v1")}>Export research JSON</button>
+              <button type="button" onClick={() => download("v2")}>Export v2 research JSON</button>
+              <button type="button" onClick={() => download("v2.1")}>Export v2.1 research JSON</button>
+            </div>
+          </details>
         </div>
         <div className="library-filters">
           <label>Search<input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Name, notes, or moves" /></label>

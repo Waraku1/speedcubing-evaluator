@@ -33,7 +33,7 @@ export function* searchGoalSteps(request: GoalRequest, onProgress: (result: Goal
   const started = performance.now();
   const goal = prepareGoal(request);
   const { descriptor, state, frame, scope } = goal;
-  if (!goal.ready) throw new Error(descriptor.prerequisite);
+  if (goal.blocked) throw new Error(goal.blocked);
   const depthLimit = descriptor.depth[request.depth === "standard" ? 0 : 1];
   const bounded = Math.max(0, Math.min(SEARCH_BUDGET[request.depth], budgetMs));
   const deadline = started + bounded;

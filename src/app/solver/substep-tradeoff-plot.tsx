@@ -30,7 +30,7 @@ export function TradeoffPlot({ rows, axes, experimental, nondominated, selected,
   const label = axes[metric].label;
   const points = rows.flatMap(({ candidate, point }) =>
     point ? [{ candidate, value: point.objectives[metric + 1] }] : []);
-  if (!points.length) return <p>No retained candidates have complete estimates under this model.</p>;
+  if (!points.length) return <p>このモデルで比較に必要な参考値が揃った候補はありません。手順の再生と保存はできます。</p>;
 
   const minTurn = Math.min(...points.map(({ candidate }) => candidate.turnCount));
   const maxTurn = Math.max(...points.map(({ candidate }) => candidate.turnCount));
@@ -78,6 +78,6 @@ export function TradeoffPlot({ rows, axes, experimental, nondominated, selected,
         </g>;
       })}
     </svg>
-    <p className="small-note">Diamonds mark candidates non-dominated in the retained set across all five objectives. Points can overlap. Use the list to select any retained candidate.</p>
+    <p className="small-note">菱形は保持候補の中で、5 つの目的すべてを用いて判定した非支配候補です。この図は 2 軸への投影であり、点が重なることがあります。候補一覧からも選択できます。</p>
   </figure>;
 }

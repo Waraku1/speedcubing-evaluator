@@ -1,3 +1,4 @@
+import { openAdvanced } from "./helpers/solver-controls";
 import { expect, test } from "@playwright/test";
 import Cube from "cubejs";
 import { isAlignedCrossSolved, isF2LSolved, isF2LSlotSolved, isOLLSolved } from "../../src/lib/cfop-solver/detection";
@@ -64,7 +65,7 @@ test("production workbench, governed evaluation and Solver coexist", async ({ pa
     await input.fill(state);
     await page.getByRole("radio", { name: stage, exact: true }).check();
     await search.click();
-    await expect(results.getByText("候補手順")).toBeVisible();
+    await expect(results.getByRole("heading", { name: "探索結果" })).toBeVisible();
     await expect(search).toBeEnabled({ timeout: 15_000 });
     const algorithm = await results.locator("tbody code").first().textContent();
     const replay = upright(Cube.fromString(state).move(algorithm!));
@@ -79,16 +80,17 @@ test("production workbench, governed evaluation and Solver coexist", async ({ pa
   }
 
   const row = results.getByRole("row").filter({ has: page.getByText(hPerm, { exact: true }) });
-  const toggle = page.getByRole("checkbox", { name: "Experimental Slice Demand" });
+  await openAdvanced(page);
+  const toggle = page.getByRole("checkbox", { name: /Experimental Slice Demand/ });
   await expect(toggle).not.toBeChecked();
-  await expect(row.getByText("未定義のスライス手")).toBeVisible();
+  await expect(row.getByText("推定が不完全")).toBeVisible();
   const select = row.getByRole("button", { name: "再生・分析" });
   await select.click();
   const next = page.getByTestId("next-step-button");
   await next.click();
-  await page.getByText("モデル参考推定の詳細", { exact: true }).click();
+  await page.getByText("実行モデルと根拠", { exact: true }).click();
   await toggle.check();
-  const playback = page.getByRole("region", { name: "候補の再生と参考推定" });
+  const playback = page.getByRole("region", { name: "選択した候補" });
   await expect(playback.getByRole("row", { name: /合計/ }).getByRole("cell")).toHaveText([
     "3.840", "1.400", "0.000", "0.700",
   ]);
@@ -96,9 +98,9 @@ test("production workbench, governed evaluation and Solver coexist", async ({ pa
   await expect(page.getByTestId("current-step")).toHaveText("1 / 7 · M2");
   await expect(select).toHaveAttribute("aria-pressed", "true");
   for (let index = 1; index < 7; index++) await next.click();
-  expect(upright(Cube.fromString((await page.locator(".state-code").textContent())!))).toBe(SOLVED_STATE);
+  expect(upright(Cube.fromString((await page.getByTestId("playback-facelets").textContent())!))).toBe(SOLVED_STATE);
   await toggle.uncheck();
-  await expect(row.getByText("未定義のスライス手")).toBeVisible();
+  await expect(row.getByText("推定が不完全")).toBeVisible();
   expect(workers).toBe(3);
   expect(evaluations).toBe(1);
 

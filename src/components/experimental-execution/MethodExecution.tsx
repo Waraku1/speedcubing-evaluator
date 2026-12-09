@@ -59,3 +59,11 @@ export function MethodExecutionTrace({ replay, frame, profile }: {
   return trace?.v21 ? <ExecutionTrace21Panel result={trace.v21} /> : trace?.v2 ? <ExecutionTraceV2Panel result={trace.v2} />
     : trace?.v1 ? <ExecutionTracePanel result={trace.v1} /> : null;
 }
+
+export function executionSettingsLabel(profile: Profile, sliceDemand: boolean) {
+  if (!profile) return sliceDemand ? "Legacy Reference Model · slice-demand-v1" : "Legacy Reference Model";
+  if (profile.model === "evidence-grounded-execution-v2.1" || profile.model === "evidence-grounded-execution-v2") {
+    return `${profile.model} · ${profile.handPreference} · ${profile.start}`;
+  }
+  return `Stateful Execution Model v1 · ${profile.handPreference} · ${profile.initialGrip}`;
+}

@@ -1,3 +1,4 @@
+import { openFacelets } from "./helpers/solver-controls";
 import { expect, test } from "@playwright/test";
 import Cube from "cubejs";
 
@@ -9,15 +10,16 @@ test("saves Solver notation, practices it, and restores progress after reload", 
   page.on("worker", worker => workers.push(worker.url()));
 
   await page.goto("/solver");
+  await openFacelets(page);
   await page.getByTestId("state-string-input").fill(state);
   await page.getByRole("radio", { name: "PLL", exact: true }).check();
   await page.getByRole("button", { name: /Search ·/ }).click();
   const row = page.getByRole("row").filter({ has: page.getByText(algorithm, { exact: true }) });
   const save = row.getByRole("button", { name: "Save algorithm" });
   await save.click();
-  await expect(page.getByText("Saved to this browser.")).toBeVisible();
+  await expect(page.getByText("このブラウザーに保存しました。")).toBeVisible();
   await save.click();
-  await expect(page.getByText("Already in your library.")).toBeVisible();
+  await expect(page.getByText("すでに Library に保存されています。")).toBeVisible();
   await page.getByRole("link", { name: "Open in Library" }).click();
   await expect(page).toHaveURL(/\/library#/);
   const detail = page.locator("section[aria-labelledby=algorithm-title]");

@@ -1,6 +1,8 @@
+import Cube from "cubejs";
 import { describe, expect, it } from "vitest";
 import { FIXTURES, fixture } from "../../../scripts/verify-multi-method-solver";
 import { centerKey } from "../goal-search/physical";
+import { prepareGoal } from "../goal-search/registry";
 import { searchGoal } from "../goal-search/search";
 import { parseExecutionAlgorithm } from "../cube/executionNotation";
 import { replayExecution } from "../cfop-solver/substep-frame";
@@ -32,5 +34,20 @@ describe("method-aware algorithm library", () => {
     data.delete(METHOD_LIBRARY_KEY);
     expect(importMethods(storage, backup).added).toBe(1);
     expect(loadMethods(storage)).toEqual([entry]);
+  });
+  it("retains v1 ZZ replays with displaced centers while rejecting a new search from that state", () => {
+    const data = new Map<string, string>();
+    const storage = { getItem: (key: string) => data.get(key) ?? null, setItem: (key: string, value: string) => { data.set(key, value); } };
+    const request = fixture(FIXTURES[4]);
+    const result = searchGoal(request);
+    const example = saveMethodCandidate(storage, request, result, result.candidates[0]).entry;
+    data.clear();
+    const cube = new Cube({ ...new Cube().toJSON(), center: new Cube().move("M2").toJSON().center });
+    const terminal = cube.asString();
+    const start = cube.move("F").asString();
+    const older = { ...example, inputFacelets: start, playbackStart: start, terminal, algorithm: "F'", moveCount: 1 };
+    expect(prepareGoal({ ...request, facelets: start }).blocked).toMatch(/centers in their target positions/);
+    expect(importMethods(storage, JSON.parse(exportMethods([older]))).added).toBe(1);
+    expect(replayMethodAlgorithm(loadMethods(storage)[0]).terminal).toBe(terminal);
   });
 });

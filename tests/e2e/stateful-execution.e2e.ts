@@ -1,3 +1,4 @@
+import { openFacelets, openAdvanced, openResearchExports } from "./helpers/solver-controls";
 import { expect, test } from "@playwright/test";
 import Cube from "cubejs";
 
@@ -5,8 +6,10 @@ test("compares modeled execution, saves playback and records an independent rese
   const algorithm = "R U' R'";
   const facelets = new Cube().move("R U R'").asString();
   await page.goto("/solver");
+  await openFacelets(page);
   await page.getByTestId("state-string-input").fill(facelets);
   await page.getByRole("radio", { name: "F2L", exact: true }).check();
+  await openAdvanced(page);
   const model = page.getByLabel("Comparison model");
   await expect(model).toHaveValue("legacy");
   await model.selectOption("stateful");
@@ -20,12 +23,12 @@ test("compares modeled execution, saves playback and records an independent rese
   await expect(search).toBeEnabled({ timeout: 10_000 });
   const results = page.getByTestId("substep-results");
   console.log("Stateful Standard:", await results.getByRole("status").first().textContent());
-  console.log("Coverage:", await results.getByText("Retained at search", { exact: true }).locator("..").textContent());
+  console.log("Coverage:", await results.getByText(/探索時の保持/).textContent());
   await expect(results.getByText("Proven shortest", { exact: true }).locator("..")).toContainText("3");
   await expect(results.getByLabel("Execution observation")).toHaveValue("fingerEngagements");
   const point = results.getByRole("button", { name: /^R U' R', 3 turns, Finger Engagements 3.000/ });
   await point.press("Enter");
-  const detail = page.getByRole("region", { name: "候補の再生と参考推定" });
+  const detail = page.getByRole("region", { name: "選択した候補" });
   await expect(detail.getByText(/Techniques modeled for 3\/3 actions/)).toBeVisible();
   await detail.getByText("Per-action execution trace", { exact: true }).click();
   await expect(detail.getByText("r-left-assist", { exact: false }).first()).toBeVisible();
@@ -33,7 +36,7 @@ test("compares modeled execution, saves playback and records an independent rese
   await expect(page.getByTestId("current-step")).toHaveText("1 / 3 · R");
 
   await page.getByLabel("Starting grip").selectOption("neutral");
-  await expect(results.getByText(/Retained candidates reclassified/)).toBeVisible();
+  await expect(results.getByText(/保持候補の再分析/)).toBeVisible();
   await expect(detail.getByText(/Finger Engagements: 5/)).toBeVisible();
   await expect(page.getByTestId("current-step")).toHaveText("1 / 3 · R");
   await results.getByRole("row").filter({ has: page.getByText(algorithm, { exact: true }) })
@@ -51,6 +54,7 @@ test("compares modeled execution, saves playback and records an independent rese
   await expect(page.getByText("Research observation saved.")).toBeVisible();
 
   const exported = page.waitForEvent("download");
+  await openResearchExports(page);
   await page.getByRole("button", { name: "Export research JSON" }).click();
   const download = await exported;
   expect(download.suggestedFilename()).toBe("aes-execution-research-v1.json");

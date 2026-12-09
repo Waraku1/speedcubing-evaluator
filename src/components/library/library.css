@@ -95,3 +95,9 @@
     .library-columns > section:nth-child(2) { grid-row: 1; }
   }
 }
+
+.algorithm-library .library-utilities { display: grid; gap: var(--space-2); margin-block: var(--space-3); }
+.algorithm-library .library-utilities details { padding: var(--space-2) var(--space-3); border: 1px solid var(--ui-border); border-radius: var(--radius-control); }
+.algorithm-library .library-utilities summary { cursor: pointer; font-weight: 650; }
+.algorithm-library .library-utilities .library-actions { margin-block-start: var(--space-2); }
+.algorithm-library .library-muted a { text-decoration: underline; text-underline-offset: 2px; }

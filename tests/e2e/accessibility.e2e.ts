@@ -289,7 +289,7 @@ test.describe("C7-C2 automated accessibility closure", () => {
       await page.goto("/");
       await page.keyboard.press("Tab");
       const skipLink = page.getByRole("link", {
-        name: "Skip to evaluator workbench",
+        name: "評価ワークベンチへ移動",
       });
       await expect(skipLink).toBeFocused();
       await page.waitForTimeout(150);
@@ -436,18 +436,11 @@ test.describe("C7-C2 automated accessibility closure", () => {
     ]) {
       await page.setViewportSize(viewport);
       await page.goto("/");
-      const fullProductName = page.locator('[data-product-name="full"]');
-      const compactProductName = page.locator('[data-product-name="compact"]');
-      if (viewport.width < 480) {
-        await expect(fullProductName).toBeHidden();
-        await expect(compactProductName).toBeVisible();
-      } else {
-        await expect(fullProductName).toBeVisible();
-        await expect(compactProductName).toBeHidden();
-      }
+      await expect(page.getByRole("link", { name: "AES home" })).toBeVisible();
+      await expect(page.getByText("Algorithm Evaluator for Speedcubing", { exact: true })).toBeVisible();
       await expect(
         page.getByRole("heading", {
-          name: "Algorithm Evaluator for Speedcubing",
+          name: "Beyond the shortest solution.",
           level: 1,
         })
       ).toBeVisible();

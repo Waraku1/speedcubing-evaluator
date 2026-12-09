@@ -20,7 +20,7 @@ export function stageLabel(entry: LibraryAlgorithm) {
 }
 
 export function replayMethodAlgorithm(source: MethodSource) {
-  const goal = prepareGoal({ ...source, facelets: source.inputFacelets });
+  const goal = prepareGoal({ ...source, facelets: source.inputFacelets }, "library-v1-replay");
   if (goal.meets(goal.state) || goal.state !== source.playbackStart || source.coordinate !== goal.descriptor.coordinate ||
     CUBE_FACES.some(face => goal.frame.colors[face] !== source.frameColors[face])) {
     throw new Error("Saved method start or solving frame is invalid.");
@@ -94,6 +94,7 @@ export function saveMethodCandidate(storage: LibraryStorage, input: FixedInput, 
   const { goal, facelets, basis, down, front, slot } = input;
   const descriptor = resolveGoal(goal);
   const prepared = prepareGoal(input);
+  if (prepared.blocked) throw new Error(prepared.blocked);
   if (prepared.scope !== result.goalScope || candidate.moves.join(" ") !== candidate.algorithm) throw new Error("Candidate does not belong to this search.");
   const now = new Date().toISOString();
   const entry = parseEntry({
