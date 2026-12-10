@@ -1,11 +1,14 @@
+import { openFacelets, openAdvanced, openResearchExports } from "./helpers/solver-controls";
 import { expect, test } from "@playwright/test";
 import Cube from "cubejs";
 
 test("inspects instructional v2 traces and reanalyzes the saved algorithm", async ({ page }) => {
   const input = new Cube().move("F' U F").asString();
   await page.goto("/solver");
+  await openFacelets(page);
   await page.getByTestId("state-string-input").fill(input);
   await page.getByRole("radio", { name: "F2L", exact: true }).check();
+  await openAdvanced(page);
   await page.getByLabel("Comparison model").selectOption("v2");
   await page.getByLabel("Search strategy").selectOption("multi-objective");
   const search = page.getByRole("button", { name: /^Search ·/ });
@@ -13,7 +16,7 @@ test("inspects instructional v2 traces and reanalyzes the saved algorithm", asyn
   await expect(search).toBeEnabled({ timeout: 10_000 });
   const results = page.getByTestId("substep-results");
   console.log("v2 Standard:", await results.getByRole("status").first().textContent());
-  console.log("v2 retained:", await results.getByText("Retained at search", { exact: true }).locator("..").textContent());
+  console.log("v2 retained:", await results.getByText(/探索時の保持/).textContent());
   await expect(results.getByText("Proven shortest", { exact: true }).locator("..")).toContainText("3");
   await expect(results.getByLabel("Execution observation")).toHaveValue("driveEngagements");
   const dot = results.getByRole("button", { name: /^F' U' F, 3 turns, Drive Engagements 3.000/ });
@@ -42,6 +45,7 @@ test("inspects instructional v2 traces and reanalyzes the saved algorithm", asyn
   await page.getByRole("button", { name: "Record research observation" }).click();
   await expect(page.getByText("Research observation saved.")).toBeVisible();
   const exportFile = page.waitForEvent("download");
+  await openResearchExports(page);
   await page.getByRole("button", { name: "Export v2 research JSON" }).click();
   expect((await exportFile).suggestedFilename()).toBe("aes-execution-research-v2.json");
 });

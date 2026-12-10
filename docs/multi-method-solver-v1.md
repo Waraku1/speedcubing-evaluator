@@ -28,6 +28,8 @@ Choose target D and F colors independently of the current centers. With a standa
 
 The fixed-frame validator checks all color counts and requires a proper center orientation. It rotates a copy of the stickers to standard centers and applies the existing cubie orientation and parity checks. It also checks that Cube.js round-trips the validated copy. Fixed-frame candidate verification replays exact tokens independently through Cube.js, compares the raw terminal state, and checks required invariants over the entire playback.
 
+The standard ZZ workflow requires target-fixed centers at the entry of every stage. Outer turns cannot restore displaced centers. The Solver checks this in the declared frame and reports a mismatch.
+
 ZZ EO uses Cube.js’s Kociemba-compatible reference order. An edge is oriented when its cubie's first sticker occupies the first facelet of its current edge position. Eleven independent bits determine the twelfth. The definition is relative to the selected solving frame.
 
 ## Bounds and comparison

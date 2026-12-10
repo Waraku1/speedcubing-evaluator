@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Algorithm Library · AES",
-  description: "Organize and practice your saved CFOP algorithms.",
+  description: "CFOP・Roux・ZZ の手順をブラウザーに保存し、再生と練習に使えます。",
 };
 
 export default async function LibraryPage() {

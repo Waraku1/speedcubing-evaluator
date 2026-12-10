@@ -21,7 +21,7 @@ export default async function ProcedureLogPage({
         Skip to saved procedure
       </a>
       <WorkbenchHeader authUser={authUser} callbackUrl={`/logs/${id}`} />
-      <main className="app-main" id="procedure-detail-main" tabIndex={-1}>
+      <main lang="en" className="app-main" id="procedure-detail-main" tabIndex={-1}>
         {authUser === null ? (
           <div className="app-error">
             <h2>Sign in to open this saved procedure</h2>

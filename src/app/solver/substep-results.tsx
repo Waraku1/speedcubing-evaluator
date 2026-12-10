@@ -1,50 +1,31 @@
 "use client";
 
-import Link from "next/link";
 import { useMemo, useState } from "react";
-import { isSliceMove } from "@/lib/cube/executionNotation";
 import { REFERENCE_OBJECTIVES as metrics, summarizePareto } from "@/lib/cfop-solver/substep-pareto";
 import { TradeoffPlot, type CandidateRow } from "./substep-tradeoff-plot";
-import { MODEL_21, V21_OBJECTIVES } from "@/lib/experimental-execution/v2_1/contracts";
-import { profileLabel21 } from "@/components/experimental-execution/ExecutionModel21Panel";
-import { MODEL_V2, V2_OBJECTIVES } from "@/lib/experimental-execution/v2/contracts";
-import { profileLabelV2 } from "@/components/experimental-execution/ExecutionModelV2Panel";
+import { V21_OBJECTIVES } from "@/lib/experimental-execution/v2_1/contracts";
+import { V2_OBJECTIVES } from "@/lib/experimental-execution/v2/contracts";
 import { EVENT_OBJECTIVES } from "@/lib/experimental-execution/contracts";
-import { executionProfileLabel } from "@/components/experimental-execution/ExecutionModelPanel";
 import type { CandidateAnalysis, SubstepCandidate, SubstepResult } from "@/lib/cfop-solver/substep-types";
+import { CandidateActions, type SaveCandidate } from "./candidate-actions";
 
-const statuses: Record<SubstepResult["status"], string> = {
-  cancelled: "探索をキャンセルしました",
-  searching: "探索中",
-  "already-complete": "目標達成済み · 手順なし",
-  optimal: "Optimal · 正規化ターン数",
-  "best-found": "Best Found",
-  "time-limit": "Time Limit Reached",
-  "no-solution": "No Solution Found Within Budget",
-};
-
+type Model = "legacy" | "stateful" | "v2" | "v2.1";
 type Axis = { key: string; label: string };
 
-function sortedCandidates(rows: CandidateRow[], field: string, axes: readonly Axis[]) {
-  rows.sort((a, b) => a.candidate.turnCount - b.candidate.turnCount || a.candidate.actionCount - b.candidate.actionCount);
-  if (field === "turnCount" || field === "actionCount" || field === "rotationCount") {
-    return rows.sort((a, b) => a.candidate[field] - b.candidate[field]);
-  }
-  const metricIndex = axes.findIndex(axis => axis.key === field);
-  if (metricIndex < 0) return rows;
-  const comparable = rows.flatMap(row => row.point ? [{ row, value: row.point.objectives[metricIndex + 1] }] : [])
-    .sort((a, b) => a.value - b.value);
-  let index = 0;
-  return rows.map(row => row.point ? comparable[index++].row : row);
-}
+const statuses: Record<SubstepResult["status"], string> = {
+  cancelled: "探索を中止しました。検証済みの候補は引き続き使えます。",
+  searching: "探索中",
+  "already-complete": "ゴール達成済み · 手順なし",
+  optimal: "最短手順を証明済み",
+  "best-found": "設定した範囲の探索が完了",
+  "time-limit": "探索時間の上限に到達",
+  "no-solution": "この予算と探索範囲では候補が見つかりませんでした",
+};
 
 export function DemandDetails({ candidate, analysis }: {
-  candidate: SubstepCandidate;
-  analysis: CandidateAnalysis;
+  candidate: SubstepCandidate; analysis: CandidateAnalysis;
 }) {
-  if (analysis.status === "unsupported") {
-    return <p>{analysis.moves.join("、")} の参考モデルが未定義のため、手順全体の数値比較はできません。</p>;
-  }
+  if (analysis.status === "unsupported") return <p>推定が未定義の手 · <code>{analysis.moves.join("、")}</code></p>;
   return <div className="candidate-table">
     {analysis.experimentalProfile && <p className="small-note">実験的推定 · {analysis.experimentalProfile} · 実測による校正前</p>}
     <table>
@@ -58,154 +39,106 @@ export function DemandDetails({ candidate, analysis }: {
   </div>;
 }
 
-export function SubstepResults({
-  result, rows, selected, model, reclassified, onSelect, onSave, fixedFrame = false,
+function details(row: CandidateRow, axes: readonly Axis[]) {
+  const { candidate, execution, executionV2, execution21, analysis, point } = row;
+  const summary = execution21 ?? executionV2 ?? execution;
+  const unsupported = summary?.unknownTechniques ?? (analysis.status === "unsupported" ? analysis.moves : []);
+  return <details className="metric-details">
+    <summary>内訳と参考値</summary>
+    <p>外層 {candidate.outerCount} · Slice {candidate.sliceCount} · Wide {candidate.wideCount} · 回転 {candidate.rotationCount} · 動作 {candidate.actionCount}</p>
+    {summary && <p>{summary.modeledActions}/{summary.actionCount} 動作をモデル化</p>}
+    {axes.map(({ key, label }, index) => {
+      const value = point?.objectives[index + 1] ??
+        (summary?.observations as Readonly<Record<string, { value: number | null }>> | undefined)?.[key]?.value;
+      return <small className="candidate-metric" key={key}>{label} · {value == null ? "Unknown" : Number(value.toFixed(3))}</small>;
+    })}
+    {unsupported.length > 0 && <small>モデルが未定義の手 · <code>{unsupported.join(" ")}</code></small>}
+  </details>;
+}
+
+export function SubstepResults({ result, rows, selected, model, reclassified, pending, onSelect, onSave, fixedFrame = false,
+  activeProfile, scope, budget,
 }: {
-  result: SubstepResult;
-  selected: string | null;
-  rows: CandidateRow[];
-  model: "legacy" | "stateful" | "v2" | "v2.1";
-  reclassified: boolean;
-  onSelect: (candidate: SubstepCandidate) => void;
-  onSave: (candidate: SubstepCandidate) => Promise<{ entry: { id: string }; duplicate: boolean }>;
-  fixedFrame?: boolean;
+  result: SubstepResult; selected: string | null; rows: CandidateRow[]; model: Model;
+  reclassified: boolean; pending?: boolean; onSelect: (candidate: SubstepCandidate) => void; onSave: SaveCandidate;
+  fixedFrame?: boolean; activeProfile: string; scope: string; budget: number;
 }) {
   const [sort, setSort] = useState("turnCount");
-  const [copyStatus, setCopyStatus] = useState("");
-  const [saveFeedback, setSaveFeedback] = useState<{ text: string; id?: string } | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [frontOnly, setFrontOnly] = useState(false);
   const comparison = result.comparison;
   const experimental = model !== "legacy";
   const axes = model === "v2.1" ? V21_OBJECTIVES : model === "v2" ? V2_OBJECTIVES : experimental ? EVENT_OBJECTIVES : metrics;
-  const activeSort = axes.some(axis => axis.key === sort) ||
-    sort === "turnCount" || sort === "actionCount" || sort === "rotationCount" ? sort : "turnCount";
-  const pareto = useMemo(() => comparison ? summarizePareto(
-    rows.map(row => ({ ...row, algorithm: row.candidate.algorithm })), row => row.point,
-  ) : null, [comparison, rows]);
-  const plotRows = frontOnly && pareto ? rows.filter(row => pareto.nondominated.has(row.candidate.algorithm)) : rows;
-  const sorted = sortedCandidates([...plotRows], activeSort, axes);
-  const shown = !comparison || expanded || sorted.length <= 10 ? sorted : (() => {
-    const shortest = sorted.reduce((a, b) => b.candidate.turnCount < a.candidate.turnCount ? b : a);
-    const unsupported = sorted.find(row => !row.point);
-    const byAlgorithm = new Map(sorted.map(row => [row.candidate.algorithm, row]));
-    const selectedRow = selected ? byAlgorithm.get(selected) : undefined;
-    const priority = [shortest, ...(selectedRow ? [selectedRow] : []), ...pareto!.extremeAlgorithms.flatMap(name => byAlgorithm.get(name) ?? []),
-      ...(unsupported ? [unsupported] : []),
-      ...sorted.filter(row => pareto!.nondominated.has(row.candidate.algorithm)), ...sorted];
-    const representatives = new Set([...new Set(priority)].slice(0, 10));
-    return sorted.filter(row => representatives.has(row));
-  })();
+  const activeSort = axes.some(axis => axis.key === sort) || ["turnCount", "actionCount", "rotationCount"].includes(sort) ? sort : "turnCount";
+  const pareto = useMemo(() => summarizePareto(rows.map(row => ({ ...row, algorithm: row.candidate.algorithm })), row => row.point), [rows]);
   const progress = result.status === "searching";
-  async function copy(algorithm: string) {
-    try {
-      await navigator.clipboard.writeText(algorithm);
-      setCopyStatus(`コピーしました · ${algorithm}`);
-    } catch {
-      setCopyStatus("コピーできませんでした。手順のテキストを選択してコピーしてください。");
-    }
-  }
-  async function save(candidate: SubstepCandidate) {
-    try {
-      const { entry, duplicate } = await onSave(candidate);
-      setSaveFeedback({ text: duplicate ? "Already in your library." : "Saved to this browser.", id: entry.id });
-    } catch (error) {
-      setSaveFeedback({ text: error instanceof Error ? error.message : "Could not save this algorithm." });
-    }
-  }
+  const plotRows = frontOnly && !pending ? rows.filter(row => !row.point || pareto.nondominated.has(row.candidate.algorithm)) : rows;
+  const metricIndex = axes.findIndex(axis => axis.key === activeSort);
+  const sorted = [...plotRows].sort((a, b) => {
+    const metric = metricIndex >= 0 ? (a.point?.objectives[metricIndex + 1] ?? Infinity) - (b.point?.objectives[metricIndex + 1] ?? Infinity)
+      : a.candidate[activeSort as "turnCount" | "actionCount" | "rotationCount"] - b.candidate[activeSort as "turnCount" | "actionCount" | "rotationCount"];
+    return metric || a.candidate.turnCount - b.candidate.turnCount || a.candidate.algorithm.localeCompare(b.candidate.algorithm);
+  });
+  const shortest = sorted.reduce<CandidateRow | undefined>((best, row) => !best || row.candidate.turnCount < best.candidate.turnCount ? row : best, undefined);
+  const priorities = new Set([
+    shortest?.candidate.algorithm, selected, sorted.find(row => !row.point)?.candidate.algorithm, ...pareto.extremeAlgorithms,
+    ...sorted.map(row => row.candidate.algorithm),
+  ].filter(Boolean));
+  const keep = new Set([...priorities].slice(0, 10));
+  const shown = expanded || sorted.length <= 10 ? sorted : sorted.filter(row => keep.has(row.candidate.algorithm));
+  const best = comparison?.bestKnownLength ?? (result.candidates.length ? Math.min(...result.candidates.map(candidate => candidate.turnCount)) : null);
+  const total = comparison ? comparison.comparableCount + comparison.unsupportedCount : result.candidates.length;
+  const turns = fixedFrame ? "物理ターン" : "正規化ターン";
 
-  return <section className="solver-panel" data-testid="substep-results">
-    <div className="panel-heading"><div><h2>候補手順</h2>
-      <p role="status">
-        {comparison && progress ? (comparison.phase === "discovery" ? "Shortest discovery" : "Trade-off exploration") : fixedFrame && result.status === "optimal" ? "Optimal · physical turns" : statuses[result.status]}
-        {result.provenLength !== null && ` · 最短 ${result.provenLength} ターン`}
-        {result.timedOut && result.status === "optimal" && " · 候補の追加探索は時間上限に到達"}
-        {` · ${comparison ? comparison.comparableCount + comparison.unsupportedCount : rows.length} 件 · ${(result.elapsedMs / 1000).toFixed(2)} 秒`}
-      </p>
-    </div></div>
-    {comparison && <div className="comparison-summary">
-      <p><strong>Best known turns</strong> {comparison.bestKnownLength ?? "—"} · <strong>Proven shortest</strong> {result.provenLength ?? "—"}</p>
-      <p><strong>Retained at search</strong> {comparison.comparableCount} comparable · {comparison.unsupportedCount} unsupported</p>
-      <p><strong>Search model</strong> {comparison.executionProfile?.model === MODEL_21 ? profileLabel21(comparison.executionProfile) :
-        comparison.executionProfile?.model === MODEL_V2 ? profileLabelV2(comparison.executionProfile) :
-        comparison.executionProfile ? executionProfileLabel(comparison.executionProfile) :
-        comparison.experimentalSliceDemand ? "Outer turns + uncalibrated slice-demand-v1" : "Outer turns"}</p>
-      {comparison.bestKnownLength !== null && <p>Extra-turn reference: {result.provenLength !== null ? "proven shortest" : "best known"} + {comparison.extraTurns}.
-        Exploration limit: {comparison.turnLimit} turns (depth cap {comparison.depthLimit}).</p>}
-      <p><strong>Time budget</strong> {comparison.budgetMs / 1000} s</p>
-      {reclassified && <p role="status">Retained candidates reclassified: {pareto?.comparableCount} comparable · {rows.length - (pareto?.comparableCount ?? 0)} unsupported. Re-search to explore under this model.</p>}
-      <p className="small-note">Trade-offs are limited by the move grammar, time budget, allowance, and archive capacity. {experimental ? "The experimental counts use a hypothetical technique policy." : "Reference estimates are provisional and can saturate."}</p>
-    </div>}
-    {rows.length > 0 && <>
-      <p className="small-note">{experimental
-        ? ((model === "v2" || model === "v2.1") ? "The plot compares complete primary traces for the current profile. Select a candidate to inspect alternatives."
-          : "Only sequences with all four event totals join the five-objective comparison.")
-        : "Finger、Grip、Orientation、Continuity は候補比較用のモデル参考推定です。DomainDemandV1 とは別の指標です。"}</p>
-      <p className="small-note">{fixedFrame ? "Every candidate was verified against the exact physical goal." : "候補はすべて再生検証済みです。最短証明は正規化ターン数に適用されます。回転を含む候補は限定的な実行例です。"}</p>
-      {comparison && pareto && !progress && <>
-        <TradeoffPlot turnLabel={fixedFrame ? "Physical turns" : undefined} rows={plotRows} axes={axes} experimental={experimental} nondominated={pareto.nondominated} selected={selected} onSelect={onSelect} />
-        <div className="candidate-settings">
-          <label><input type="checkbox" checked={frontOnly} onChange={event => setFrontOnly(event.target.checked)} /> Non-dominated candidates only</label>
-          {sorted.length > 10 && <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-            {expanded ? "Show representatives" : `Show all ${sorted.length} retained candidates`}
-          </button>}
-        </div>
-      </>}
+  return <section className="solver-panel results-panel" data-testid="substep-results" aria-labelledby="results-title">
+    <div className="panel-heading">
+      <h2 id="results-title">探索結果</h2>
+      <p role="status">{progress && comparison?.phase === "exploration" ? "トレードオフを探索中" : statuses[result.status]}
+        {result.timedOut && result.status === "optimal" && " · 追加探索は時間上限に到達"}
+        {result.provenLength !== null && ` · 最短 ${result.provenLength} ターン`}</p>
+    </div>
+    <dl className="search-result-summary">
+      <div><dt>Proven shortest</dt><dd>{result.provenLength === null ? best === null ? "未証明" : `未証明 · 現時点 ${best}` : `${result.provenLength} ${turns}`}</dd></div>
+      <div><dt>保持候補</dt><dd>{total} 件</dd></div>
+      <div><dt>経過 / 予算</dt><dd>{(result.elapsedMs / 1000).toFixed(2)} / {budget / 1000} 秒</dd></div>
+      <div><dt>表示モデル</dt><dd>{activeProfile}</dd></div>
+    </dl>
+    <p className="small-note">証明範囲 · {scope} · {turns}</p>
+    {comparison && <p className="small-note">探索時の保持 · {comparison.comparableCount} 比較可能 / {comparison.unsupportedCount} 不完全 · 上限 {comparison.turnLimit} ターン（追加 +{comparison.extraTurns}、深さ {comparison.depthLimit}）</p>}
+    {(result.status === "time-limit" || result.status === "no-solution") && <p className="small-note">この結果だけでは解の存在を判定できません。</p>}
+    {reclassified && <p role="status" className="solver-note" data-testid="retained-reanalysis">
+      {pending ? "保持候補を再分析中…" : `保持候補の再分析 · ${pareto.comparableCount} 件比較可能、${rows.length - pareto.comparableCount} 件不完全。`}
+      {" "}新しい経路は探索していません。現在の条件で探索するには Re-search を選択してください。
+    </p>}
+    {!pending && rows.length > 0 && <>
+      <p className="small-note">表示候補 · {pareto.comparableCount} 件比較可能 / {rows.length - pareto.comparableCount} 件不完全。各候補は目標への到達を再生で確認済みです。</p>
+      {!progress && <TradeoffPlot rows={plotRows} axes={axes} experimental={experimental}
+        turnLabel={fixedFrame ? "Physical turns" : undefined} nondominated={pareto.nondominated} selected={selected} onSelect={onSelect} />}
       <div className="candidate-settings">
-        <div className="candidate-sort">
-          <label>並べ替え <select value={activeSort} onChange={event => setSort(event.target.value)}>
-            <option value="turnCount">Turn count · ターン数</option>
-            <option value="actionCount">Action count · 動作数</option>
-            <option value="rotationCount">Rotation count · 回転数</option>
-            {axes.map(({ key, label }) => <option key={key} value={key}>{label}{experimental ? "" : " 推定"}</option>)}
-          </select></label>
-        </div>
+        <label>並べ替え <select value={activeSort} onChange={event => setSort(event.target.value)}>
+          <option value="turnCount">ターン数</option><option value="actionCount">動作数</option><option value="rotationCount">回転数</option>
+          {axes.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
+        </select></label>
+        {!progress && <label><input type="checkbox" checked={frontOnly} onChange={event => setFrontOnly(event.target.checked)} /> 比較可能な候補は非支配のみ</label>}
+        {sorted.length > shown.length || expanded ? <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+          {expanded ? "代表候補を表示" : `${sorted.length} 件すべて表示`}
+        </button> : null}
       </div>
-      <div className="candidate-table">
-        <table>
-          <thead><tr><th scope="col">手順</th><th scope="col">外層</th><th scope="col">Slice</th><th scope="col">Wide</th><th scope="col">回転</th><th scope="col">ターン数</th><th scope="col">動作数</th><th scope="col">{experimental ? "Modeled events" : "モデル参考推定"}</th><th scope="col">操作</th></tr></thead>
-          <tbody>{shown.map(({ candidate, analysis, execution, executionV2, execution21, point }) => <tr key={candidate.algorithm} data-selected={selected === candidate.algorithm}>
-            <th scope="row">
-              <code>{candidate.algorithm}</code>
-              {pareto?.nondominated.has(candidate.algorithm) && <small className="candidate-auf">Non-dominated in {progress ? "preview" : "retained set"}</small>}
-              {comparison && candidate.turnCount > comparison.turnLimit && <small className="candidate-auf">Seed outside exploration depth</small>}
-              {candidate.auf && <small className="candidate-auf">最終 AUF {candidate.auf}</small>}
-            </th>
-            <td>{candidate.outerCount}</td><td>{candidate.sliceCount}</td><td>{candidate.wideCount}</td><td>{candidate.rotationCount}</td>
-            <td>{candidate.turnCount}</td><td>{candidate.actionCount}</td>
-            <td>{execution21 ? <>
-              <small className="candidate-metric">{execution21.modeledActions}/{execution21.actionCount} techniques modeled</small>
-              {V21_OBJECTIVES.map(({ key, label }) => <small className="candidate-metric" key={key}>
-                {label} {execution21.observations[key].value ?? "Unknown"}
-              </small>)}
-              {!point && <small title={execution21.unknownTechniques.join(" ")}>Incomplete coverage</small>}
-            </> : executionV2 ? <>
-              <small className="candidate-metric">{executionV2.modeledActions}/{executionV2.actionCount} techniques modeled</small>
-              {V2_OBJECTIVES.map(({ key, label }) => <small className="candidate-metric" key={key}>
-                {label} {executionV2.observations[key].value ?? "Unknown"}
-              </small>)}
-              {!point && <small title={executionV2.unknownTechniques.join(" ")}>Incomplete coverage</small>}
-            </> : execution ? <>
-              <small className="candidate-metric">{execution.modeledActions}/{execution.actionCount} techniques modeled</small>
-              {EVENT_OBJECTIVES.map(({ key, label }) => <small className="candidate-metric" key={key}>{label} {execution.observations[key].value ?? "Unknown"}</small>)}
-              {!point && <small title={execution.unknownTechniques.join(" ")}>Incomplete coverage</small>}
-            </> : analysis.status === "demand" ? <>
-              {analysis.experimentalProfile && <small className="candidate-metric">実験的推定</small>}
-              {metrics.map(({ key, label }) => <small className="candidate-metric" key={key}>{label} {analysis.totals[key].toFixed(2)}</small>)}
-            </> : <small title={analysis.moves.join(", ")}>{analysis.moves.every(isSliceMove) ? "未定義のスライス手" : "数値比較不可"}</small>}</td>
-            <td><div className="candidate-actions">
-              <button type="button" onClick={() => onSelect(candidate)} aria-pressed={selected === candidate.algorithm}>再生・分析</button>
-              <button type="button" onClick={() => void copy(candidate.algorithm)} aria-label={`${candidate.algorithm} をコピー`}>コピー</button>
-              <button type="button" lang="en" onClick={() => void save(candidate)}>Save algorithm</button>
-            </div></td>
-          </tr>)}</tbody>
-        </table>
-      </div>
-      {frontOnly && !shown.length && <p>No non-dominated candidates with complete estimates.</p>}
-      <p role="status" aria-live="polite">{copyStatus}</p>
-      {saveFeedback && <p role={saveFeedback.id ? "status" : "alert"} lang="en">
-        {saveFeedback.text} {saveFeedback.id && <Link href={`/library#${fixedFrame ? "method:" : ""}${saveFeedback.id}`}>Open in Library</Link>}
-      </p>}
     </>}
+    {result.candidates.length > 0 && <div className="candidate-list" aria-busy={pending || undefined}>
+      <table role="table" aria-label="保持候補">
+        <thead role="rowgroup"><tr role="row"><th scope="col">手順</th><th scope="col">ターン数</th><th scope="col">比較</th><th scope="col">操作</th></tr></thead>
+        <tbody role="rowgroup">{(pending ? result.candidates.slice(0, 10).map(candidate => ({ candidate, point: null, analysis: candidate.analysis })) : shown).map(row => {
+          const { candidate, point } = row;
+          return <tr role="row" key={candidate.algorithm} data-selected={candidate.algorithm === selected}>
+            <th role="rowheader" scope="row"><code>{candidate.algorithm}</code>{candidate.auf && <small className="candidate-auf">AUF {candidate.auf}</small>}</th>
+            <td role="cell" className="candidate-turns">{candidate.turnCount}<span> ターン</span></td>
+            <td role="cell" className="candidate-eligibility"><span className="comparison-chip" data-comparable={!!point}>{pending ? "再分析中" : point ? pareto.nondominated.has(candidate.algorithm) ? "非支配" : "比較可能" : "推定が不完全"}</span>
+              {!pending && details(row, axes)}</td>
+            <td role="cell"><CandidateActions candidate={candidate} fixedFrame={fixedFrame} save={onSave} selected={candidate.algorithm === selected} select={() => onSelect(candidate)} /></td>
+          </tr>;
+        })}</tbody>
+      </table>
+    </div>}
   </section>;
 }

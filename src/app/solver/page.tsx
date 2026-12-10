@@ -1,63 +1,76 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { assertPhysicallySolvableCubeFaceletsV1 } from "@/lib/cube/cubeFaceletValidationV1";
-import { loadCFOPPlayback, type WorkbenchGoal, type WorkbenchMode, type WorkbenchResult } from "./cfop-playback";
-import { DemandDetails, SubstepResults } from "./substep-results";
-import { CUBE_FACES, DEFAULT_EXTRA_TURNS, OPPOSITE, type CubeFace, type SearchStage, type SearchStrategy, type SubstepCandidate, type SubstepMessage, type SubstepRequest, type SubstepResult, type SubstepWorkerRequest } from "@/lib/cfop-solver/substep-types";
-import { ALL_F2L_SLOTS, isF2LSlotSolved, type F2LSlot } from "@/lib/cfop-solver/detection";
-import { canonicalPlaybackInput, selectFrame } from "@/lib/cfop-solver/substep-frame";
-import { analyzeSubstep } from "@/lib/cfop-solver/substep-analysis";
-import { EXPERIMENTAL_SLICE_PROFILE_V1 } from "@/lib/cfop-solver/substep-reference-model";
-import { executionComparisonPoint, executionComparisonPointV2, executionComparisonPoint21, executionProfileIdentity, legacyComparisonIdentity, legacyComparisonPoint, scopeComparison } from "@/lib/cfop-solver/substep-comparison";
-import { executionProfileV1 } from "@/lib/experimental-execution/contracts";
-import { profile21 } from "@/lib/experimental-execution/v2_1/contracts";
-import { analyzeExecution21 } from "@/lib/experimental-execution/v2_1/simulate";
-import { ExecutionProfile21Controls, ExecutionTrace21Panel } from "@/components/experimental-execution/ExecutionModel21Panel";
-import { profileV2 } from "@/lib/experimental-execution/v2/contracts";
-import { analyzeExecutionV2 } from "@/lib/experimental-execution/v2/simulate";
-import { ExecutionProfileV2Controls, ExecutionTraceV2Panel } from "@/components/experimental-execution/ExecutionModelV2Panel";
-import { analyzeExecutionV1 } from "@/lib/experimental-execution/simulate";
-import { ExecutionProfileControls, ExecutionTracePanel } from "@/components/experimental-execution/ExecutionModelPanel";
 import { CubeNet } from "@/components/cube/CubeNet";
+import { MethodExecutionControls, executionSettingsLabel, useMethodExecution } from "@/components/experimental-execution/MethodExecution";
 import { saveSolverCandidate, withLibraryStorage } from "@/lib/algorithm-library/algorithmLibrary";
-import { MethodSolver } from "./MethodSolver";
+import { ALL_F2L_SLOTS, isF2LSlotSolved, type F2LSlot } from "@/lib/cfop-solver/detection";
+import { canonicalPlaybackInput, SEARCH_MOVES, selectFrame } from "@/lib/cfop-solver/substep-frame";
+import { prepareCfopGoal } from "@/lib/cfop-solver/substep-goal";
+import { DEFAULT_EXTRA_TURNS, type SearchStage, type SearchStrategy, type SubstepCandidate, type SubstepMessage,
+  type SubstepRequest, type SubstepResult, type SubstepWorkerRequest } from "@/lib/cfop-solver/substep-types";
+import { assertPhysicallySolvableCubeFaceletsV1 } from "@/lib/cube/cubeFaceletValidationV1";
+import { SOLVED_STATE } from "@/lib/cube/moves";
+import { profile21 } from "@/lib/experimental-execution/v2_1/contracts";
+import { exampleId, findExample, loadExample } from "@/lib/ui/solverExamples";
+import { transferSolverInput, type SolverMethod } from "@/lib/ui/solverInput";
+import { loadCFOPPlayback, type WorkbenchGoal, type WorkbenchMode, type WorkbenchResult } from "./cfop-playback";
+import { MethodSolver, type FixedDraft } from "./MethodSolver";
 import { PlaybackControls } from "./playback-controls";
+import { focusCandidatePanel, SelectedCandidate } from "./SelectedCandidate";
+import { SolverInputPanel, cfopInputStatus, type InputDraft } from "./SolverInputPanel";
+import { AdvancedSearch, FrameControls, SolverExamples, StrategyControl, TransferInput } from "./SolverControls";
+import { useRetainedAnalysis, type AnalysisSettings } from "./retained-analysis";
+import { SubstepResults } from "./substep-results";
 import "./solver.css";
 
-const SOLVED = "UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB";
-// Retain compatibility with earlier scanner builds that stored a solver input.
+// Compatible with the original Evaluator and scanner transfers.
 const DETECTED_SCAN_STORAGE_KEY = "detectedCubeFaceletsV1";
 type SolverMode = WorkbenchMode | SearchStage;
+const INITIAL_INPUT = { facelets: SOLVED_STATE, basis: "canonical", down: "D", front: "F", entry: "scramble", scramble: "", edited: false } as const satisfies InputDraft;
+const INITIAL_FIXED = {
+  roux: { ...INITIAL_INPUT, stage: "first-block", slot: "FR", strategy: "shortest", depth: "standard" },
+  zz: { ...INITIAL_INPUT, stage: "eo", slot: "FR", strategy: "shortest", depth: "standard" },
+} as const satisfies Record<"roux" | "zz", FixedDraft>;
+
 export default function SolverPage() {
-  const [method, setMethod] = useState<"cfop" | "roux" | "zz">("cfop");
-  const [facelets, setFacelets] = useState(SOLVED);
+  const [method, setMethod] = useState<SolverMethod>("cfop");
+  const [draft, setDraft] = useState<InputDraft>(INITIAL_INPUT);
+  const [fixed, setFixed] = useState<Record<"roux" | "zz", FixedDraft>>(INITIAL_FIXED);
+  const [revision, setRevision] = useState(0);
+  const [examples, setExamples] = useState<Partial<Record<SolverMethod, string>>>({});
+  const [transferError, setTransferError] = useState("");
+  const cfopExecution = useMethodExecution();
+  const rouxExecution = useMethodExecution();
+  const zzExecution = useMethodExecution();
+  const executions = { cfop: cfopExecution, roux: rouxExecution, zz: zzExecution };
+
   const [mode, setMode] = useState<SolverMode>("complete");
   const [goal, setGoal] = useState<WorkbenchGoal>("cross");
   const [result, setResult] = useState<WorkbenchResult | null>(null);
   const [position, setPosition] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-
   const [strategy, setStrategy] = useState<SearchStrategy>("shortest");
-  const [extraTurns, setExtraTurns] = useState<number | null>(null);
+  const [extraTurns, setExtraTurns] = useState<number>();
   const [slot, setSlot] = useState<F2LSlot>("FR");
   const [slices, setSlices] = useState(true);
   const [wide, setWide] = useState(false);
   const [rotations, setRotations] = useState(false);
   const [depth, setDepth] = useState<SubstepRequest["depth"]>("standard");
-  const [down, setDown] = useState<CubeFace>("D");
-  const [front, setFront] = useState<CubeFace>("F");
   const [substep, setSubstep] = useState<SubstepResult | null>(null);
   const [selected, setSelected] = useState<SubstepCandidate | null>(null);
   const [cancelling, setCancelling] = useState(false);
-  const [experimentalSliceDemand, setExperimentalSliceDemand] = useState(false);
-  const [model, setModel] = useState<"legacy" | "stateful" | "v2" | "v2.1">("legacy");
-  const [profileV21, setProfileV21] = useState(() => profile21());
-  const [v2Profile, setV2Profile] = useState(() => profileV2());
-  const [executionProfile, setExecutionProfile] = useState(() => executionProfileV1());
+  const [searched, setSearched] = useState<AnalysisSettings | null>(null);
   const operation = useRef<{ stop: () => void; cancel?: () => void } | null>(null);
   const isSubstep = mode !== "complete" && mode !== "partial";
+  const { facelets, down, front } = draft;
+  const trimmed = facelets.trim().toUpperCase();
+  const settings = { profile: cfopExecution.profile, sliceDemand: cfopExecution.model === "legacy" && cfopExecution.sliceDemand };
+  const summary = executionSettingsLabel(settings.profile, settings.sliceDemand);
+  const alphabet = (slices ? SEARCH_MOVES : SEARCH_MOVES.slice(0, 18)).join(" ");
+  const proofScope = `CFOP ${mode.toUpperCase()}${mode === "f2l" ? ` · ${slot}` : ""} · D=${down} / F=${front} · ${alphabet}`;
+  const budget = depth === "deep" ? 15000 : 2400;
 
   function stop() {
     const current = operation.current;
@@ -67,13 +80,7 @@ export default function SolverPage() {
 
   function reset() {
     stop();
-    setLoading(false);
-    setCancelling(false);
-    setResult(null);
-    setSubstep(null);
-    setSelected(null);
-    setPosition(0);
-    setError("");
+    setLoading(false); setCancelling(false); setResult(null); setSubstep(null); setSelected(null); setPosition(0); setError(""); setSearched(null);
   }
 
   useEffect(() => () => {
@@ -82,40 +89,85 @@ export default function SolverPage() {
     current?.stop();
   }, []);
 
+  function applyExample(example: NonNullable<ReturnType<typeof findExample>>, confirmReplacement: boolean) {
+    const target = example.method === "cfop" ? draft : fixed[example.method];
+    if (confirmReplacement && target.edited && !window.confirm("編集した入力を検証例で置き換えますか？")) return;
+    const loaded = loadExample(example);
+    reset();
+    setTransferError("");
+    setMethod(loaded.method);
+    setRevision(value => value + 1);
+    const execution = executions[loaded.method];
+    execution.setModel(loaded.model);
+    execution.setSliceDemand(loaded.sliceDemand);
+    if (loaded.model === "v2.1") execution.setV21(profile21());
+    setExamples(current => ({ ...current, [loaded.method]: exampleId(loaded) }));
+    const input: InputDraft = { facelets: loaded.facelets, basis: loaded.basis, down: loaded.down, front: loaded.front,
+      scramble: loaded.scramble, entry: "scramble", edited: false };
+    if (loaded.method === "cfop") {
+      setDraft(input); setMode(loaded.stage); setSlot(loaded.slot); setStrategy(loaded.strategy);
+      setDepth(loaded.depth); setExtraTurns(loaded.extra); setSlices(loaded.slices); setWide(false); setRotations(false);
+    } else {
+      const { method, stage, slot, strategy, depth, extra } = loaded;
+      setFixed(current => ({ ...current, [method]: { ...input, stage, slot, strategy, depth, extra } }));
+    }
+  }
+
   useEffect(() => {
-    const linked = new URLSearchParams(window.location.search).get("facelets");
-    const transferred = linked ?? sessionStorage.getItem(DETECTED_SCAN_STORAGE_KEY);
-    if (!transferred) return;
-    if (linked === null) sessionStorage.removeItem(DETECTED_SCAN_STORAGE_KEY);
+    const query = new URLSearchParams(window.location.search);
+    const example = findExample(query.get("example") ?? "");
+    if (example) { applyExample(example, false); return; }
+    const linked = query.get("facelets");
     try {
+      const transferred = linked ?? sessionStorage.getItem(DETECTED_SCAN_STORAGE_KEY);
+      if (!transferred) return;
+      if (linked === null) sessionStorage.removeItem(DETECTED_SCAN_STORAGE_KEY);
       assertPhysicallySolvableCubeFaceletsV1(transferred);
-      setFacelets(transferred);
-      setResult(null);
-      setPosition(0);
+      setDraft(current => ({ ...current, facelets: transferred, entry: "facelets", edited: true }));
     } catch {
       setError("転送されたキューブ状態を読み込めませんでした。入力を確認してください。");
     }
+    // A route handoff is consumed once. Draft changes never reload it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const activeExecutionProfile = model === "v2.1" ? profileV21 : model === "v2" ? v2Profile :
-    model === "stateful" ? executionProfile : undefined;
+  function transferFrom(source: SolverMethod) {
+    const existing = method === "cfop" ? draft : fixed[method];
+    try {
+      const input = transferSolverInput(source === "cfop" ? draft : fixed[source], method);
+      if (existing.edited && !window.confirm("このメソッドで編集した入力をコピー元の状態で置き換えますか？")) return;
+      const updated = { ...input, entry: "facelets", scramble: "", edited: true } as const;
+      reset(); setTransferError(""); setExamples(current => ({ ...current, [method]: undefined }));
+      if (method === "cfop") setDraft(updated);
+      else setFixed(current => ({ ...current, [method]: { ...current[method], ...updated } }));
+      setRevision(value => value + 1);
+    } catch {
+      setTransferError("コピー元が完全で物理的に有効なキューブであることを確認してください。");
+    }
+  }
+
+  const inputIssue = useMemo(() => cfopInputStatus(trimmed), [trimmed]);
+  const goalIssue = useMemo(() => {
+    if (inputIssue || mode === "complete" || mode === "partial") return "";
+    try { prepareCfopGoal({ facelets: trimmed, down, front, stage: mode, slot, slices }); return ""; }
+    catch (cause) { return cause instanceof Error ? cause.message : "開始条件を確認してください。"; }
+  }, [inputIssue, mode, trimmed, down, front, slot, slices]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (operation.current !== null) return;
+    if (operation.current !== null || inputIssue || goalIssue) return;
     reset();
     setLoading(true);
-    const trimmed = facelets.trim().toUpperCase();
 
     if (mode !== "complete" && mode !== "partial") {
       try {
-        assertPhysicallySolvableCubeFaceletsV1(trimmed);
         const worker = new Worker(new URL("./substep.worker.ts", import.meta.url), { type: "module" });
         const current = {
           stop: () => worker.terminate(),
           cancel: () => worker.postMessage({ type: "cancel" } satisfies SubstepWorkerRequest),
         };
         operation.current = current;
+        setSearched(settings);
         const finish = () => { stop(); setLoading(false); setCancelling(false); };
         worker.onmessage = ({ data }: MessageEvent<SubstepMessage>) => {
           if (operation.current !== current) return;
@@ -130,13 +182,11 @@ export default function SolverPage() {
         };
         worker.postMessage({
           facelets: trimmed, stage: mode, slot, slices, wide, rotations, depth, down, front,
-          strategy, extraTurns: extraTurns ?? DEFAULT_EXTRA_TURNS[depth], experimentalSliceDemand,
-          executionProfile: activeExecutionProfile,
+          strategy, extraTurns: extraTurns ?? DEFAULT_EXTRA_TURNS[depth], experimentalSliceDemand: settings.sliceDemand,
+          executionProfile: settings.profile,
         } satisfies SubstepRequest);
       } catch (cause) {
-        stop();
-        setLoading(false);
-        setError(cause instanceof Error ? cause.message : "探索に失敗しました。");
+        stop(); setLoading(false); setError(cause instanceof Error ? cause.message : "探索に失敗しました。");
       }
       return;
     }
@@ -151,196 +201,144 @@ export default function SolverPage() {
     } catch (cause) {
       if (operation.current === current) setError(cause instanceof Error ? cause.message : "通信に失敗しました。");
     } finally {
-      if (operation.current === current) {
-        operation.current = null;
-        setLoading(false);
-      }
+      if (operation.current === current) { operation.current = null; setLoading(false); }
     }
   }
 
-  const searchComparison = substep?.comparison;
-  const searchExecutionId = searchComparison?.executionProfile ? executionProfileIdentity(searchComparison.executionProfile) : null;
-  const displayExecutionId = activeExecutionProfile ? executionProfileIdentity(activeExecutionProfile) : null;
-  const searchSliceDemand = searchComparison?.experimentalSliceDemand ?? false;
-  const reclassified = searchComparison !== undefined && (searchExecutionId !== displayExecutionId ||
-    (model === "legacy" && searchSliceDemand !== experimentalSliceDemand));
-  const colors = substep?.frameColors;
-  const frame = useMemo(() => colors ? { down, front, colors } : null, [colors, down, front]);
-  const rows = useMemo(() => {
-    if (!frame || !substep) return [];
-    const identity = legacyComparisonIdentity(frame, experimentalSliceDemand);
-    const sliceProfile = experimentalSliceDemand ? EXPERIMENTAL_SLICE_PROFILE_V1 : undefined;
-    const scoped = (point: ReturnType<typeof legacyComparisonPoint>) => scopeComparison(point, substep.goalScope);
-    return substep.candidates.map(candidate => {
-      if (model === "v2.1") {
-        const execution21 = candidate.execution21 && displayExecutionId === searchExecutionId
-          ? candidate.execution21 : analyzeExecution21(candidate, frame, profileV21);
-        return { candidate, analysis: candidate.analysis, execution21, point: scoped(executionComparisonPoint21(candidate.turnCount, execution21)) };
-      }
-      if (model === "v2") {
-        const executionV2 = candidate.executionV2 && displayExecutionId === searchExecutionId
-          ? candidate.executionV2 : analyzeExecutionV2(candidate, frame, v2Profile);
-        return { candidate, analysis: candidate.analysis, executionV2, point: scoped(executionComparisonPointV2(candidate.turnCount, executionV2)) };
-      }
-      if (model === "stateful") {
-        const execution = candidate.execution && displayExecutionId === searchExecutionId
-          ? candidate.execution : analyzeExecutionV1(candidate, frame, executionProfile);
-        return { candidate, analysis: candidate.analysis, execution, point: scoped(executionComparisonPoint(candidate.turnCount, execution)) };
-      }
-      const analysis = searchSliceDemand === experimentalSliceDemand
-        ? candidate.analysis : analyzeSubstep(candidate.moves, sliceProfile);
-      return { candidate, analysis, point: scoped(legacyComparisonPoint(candidate.turnCount, analysis, identity)) };
-    });
-  }, [frame, substep, experimentalSliceDemand, model, displayExecutionId, searchExecutionId, executionProfile, v2Profile, profileV21, searchSliceDemand]);
-
-  const selectedAnalysis = useMemo(() => selected ? analyzeSubstep(selected.moves,
-    experimentalSliceDemand ? EXPERIMENTAL_SLICE_PROFILE_V1 : undefined) : null, [experimentalSliceDemand, selected]);
-  const selectedExecution = useMemo(() => model === "stateful" && selected && frame
-    ? analyzeExecutionV1(selected, frame, executionProfile, true) : null, [model, selected, frame, executionProfile]);
-  const selectedV2 = useMemo(() => model === "v2" && selected && frame
-    ? analyzeExecutionV2(selected, frame, v2Profile, true) : null, [model, selected, frame, v2Profile]);
-
-  const selected21 = useMemo(() => model === "v2.1" && selected && frame
-    ? analyzeExecution21(selected, frame, profileV21, true) : null, [model, selected, frame, profileV21]);
+  const frameColors = substep?.frameColors;
+  const frame = useMemo(() => frameColors ? { down, front, colors: frameColors } : null, [frameColors, down, front]);
+  const analyzed = useRetainedAnalysis(substep, frame, settings, searched);
+  const selectionLost = selected && substep && substep.status !== "searching" && !substep.candidates.some(item => item.algorithm === selected.algorithm);
+  const chosen = selectionLost ? null : selected;
+  const canContinue = !loading && (mode === "f2l" || mode === "oll") && (chosen || substep?.status === "already-complete");
 
   function continueCfop() {
-    if (!substep || !isSubstep || (mode !== "f2l" && mode !== "oll")) return;
-    const terminal = selected?.playback.at(-1) ??
-      (substep.status === "already-complete" ? selectFrame(facelets.trim().toUpperCase(), down, front).state : null);
+    if (!substep || (mode !== "f2l" && mode !== "oll")) return;
+    const terminal = chosen?.playback.at(-1) ??
+      (substep.status === "already-complete" ? selectFrame(trimmed, down, front).state : null);
     if (!terminal) return;
     const input = canonicalPlaybackInput(terminal, substep.frameColors);
     const normalized = selectFrame(input, down, front).state;
     const remaining = mode === "f2l" && ALL_F2L_SLOTS.find(next => !isF2LSlotSolved(normalized, next));
     reset();
-    setFacelets(input);
+    setDraft(current => ({ ...current, facelets: input, entry: "facelets", edited: true }));
+    setExamples(current => ({ ...current, cfop: undefined }));
     if (remaining) setSlot(remaining);
     else setMode(mode === "f2l" ? "oll" : "pll");
   }
 
-  const currentState = selected?.playback[position] ??
-    (result ? (position === 0 ? result.initialState : result.steps[position - 1]?.stateAfter ?? result.finalState) : facelets.trim().toUpperCase());
+  const save = (candidate: SubstepCandidate) => {
+    if (!isSubstep || !substep) throw new Error("CFOP の候補を選んでください。");
+    return withLibraryStorage(storage => saveSolverCandidate(storage, {
+      facelets: trimmed, stage: mode, slot, down, front,
+    }, substep.frameColors, candidate));
+  };
+  const chosenRow = analyzed.rows.find(row => row.candidate.algorithm === chosen?.algorithm);
+  const shownCandidate = chosen && chosenRow ? { ...chosen, analysis: chosenRow.analysis } : chosen;
+  const currentState = result ? (position === 0 ? result.initialState : result.steps[position - 1]?.stateAfter ?? result.finalState) : trimmed;
   const currentStep = result && position > 0 ? result.steps[position - 1] : null;
-  const selector = <div className="solver-method" lang="en">
-    <label>Method<select value={method} onChange={event => {
-      reset();
+  const toolbar = <SolverExamples current={examples[method] ?? ""} onLoad={example => applyExample(example, true)}
+    methodSelector={<div className="solver-method"><label>メソッド<select aria-label="Method" value={method} onChange={event => {
       const value = event.target.value;
-      if (value === "cfop" || value === "roux" || value === "zz") setMethod(value);
-    }}><option value="cfop">CFOP</option><option value="roux">Roux</option><option value="zz">ZZ</option></select></label>
-  </div>;
-  if (method !== "cfop") return <MethodSolver key={method} method={method} initialFacelets={facelets} selector={selector} />;
-  return <main className="app-main solver-shell" id="solver-main" tabIndex={-1} lang="ja">
-    <header className="solver-header"><div><h1>CFOP Solver</h1><p>キューブ状態から、段階ごとの解法と候補手順を確認します。</p></div><a href="/detect">カメラ検出へ ↗</a></header>
-    {selector}
+      if (value === "cfop" || value === "roux" || value === "zz") {
+        reset(); setTransferError(""); setMethod(value);
+      }
+    }}><option value="cfop">CFOP</option><option value="roux">Roux</option><option value="zz">ZZ</option></select></label></div>} />;
+  const transfer = <><TransferInput key={method} method={method} onTransfer={transferFrom} disabled={method === "cfop" && loading} />
+    {transferError && <p role="alert" className="error-message">{transferError}</p>}</>;
+  if (method !== "cfop") return <MethodSolver key={`${method}/${revision}`} method={method} draft={fixed[method]} execution={executions[method]}
+    setDraft={change => {
+      setFixed(current => ({ ...current, [method]: { ...current[method], ...change } }));
+      if (change.facelets !== undefined || change.stage || change.down || change.front) setExamples(current => ({ ...current, [method]: undefined }));
+    }} toolbar={toolbar} transfer={transfer} />;
+
+  return <main className="app-main solver-shell" id="solver-main" tabIndex={-1}>
+    <header className="solver-header"><div><h1 lang="en">CFOP Solver</h1><p>完全解、部分解、F2L・OLL・PLL の候補を探索します。</p></div></header>
+    {toolbar}
     <div className="solver-layout">
-      <section className="solver-left" aria-label="入力と状態">
+      <section className="solver-left" aria-label="入力と探索条件">
+        <SolverInputPanel key={revision} method="cfop" draft={draft} disabled={loading} onChange={(change, commit) => {
+          if (commit) { reset(); setExamples(current => ({ ...current, cfop: undefined })); }
+          setDraft(current => ({ ...current, ...change }));
+        }} />
+        {transfer}
         <form className="solver-panel input-panel" onSubmit={submit}>
-          <div className="panel-heading"><div><h2>入力と到達目標</h2><p>URFDLB順、各面9文字の54面入力</p></div></div>
+          <div className="panel-heading"><h2>ゴールと探索</h2></div>
           <fieldset className="solver-inputs" disabled={loading}>
-          <label htmlFor="facelets">キューブ状態</label>
-          <textarea id="facelets" data-testid="state-string-input" spellCheck={false} value={facelets} onChange={(event) => { reset(); setFacelets(event.target.value); }} rows={3} aria-describedby="facelet-help" />
-          <small id="facelet-help">U / R / F / D / L / B を各9個。中央色は固定です。</small>
-          <div className="choice-row" role="group" aria-label="解法モード">
-            {([["complete", "Full Solve · 完全解"], ["partial", "部分解"], ["f2l", "F2L"], ["oll", "OLL"], ["pll", "PLL"]] as const).map(([value, label]) =>
-              <label key={value}><input type="radio" name="mode" value={value} checked={mode === value}
-                onChange={() => { reset(); setMode(value); }} /> {label}</label>)}
-          </div>
-          {mode === "partial" && <label htmlFor="goal">到達目標<select id="goal" disabled={loading} value={goal} onChange={(event) => { reset(); setGoal(event.target.value as WorkbenchGoal); }}><option value="cross">Cross</option><option value="f2l">F2L</option><option value="oll">OLL</option></select></label>}
-          {isSubstep && <>
-            <div className="frame-controls">
-              <label>D 面の色<select value={down} onChange={event => {
-                reset();
-                const next = event.target.value as CubeFace;
-                setDown(next);
-                if (front === next || front === OPPOSITE[next]) setFront(CUBE_FACES.find(face => face !== next && face !== OPPOSITE[next])!);
-              }}>{CUBE_FACES.map(face => <option key={face}>{face}</option>)}</select></label>
-              <label>F 面の色<select value={front} onChange={event => { reset(); setFront(event.target.value as CubeFace); }}>
-                {CUBE_FACES.filter(face => face !== down && face !== OPPOSITE[down]).map(face => <option key={face}>{face}</option>)}
-              </select></label>
+            <legend className="sr-only">ゴールと検索の設定</legend>
+            <div className="choice-row stage-choices" role="group" aria-label="解法モード">
+              {([["complete", "Full Solve · 完全解"], ["partial", "部分解"], ["f2l", "F2L"], ["oll", "OLL"], ["pll", "PLL"]] as const).map(([value, label]) =>
+                <label key={value}><input type="radio" name="mode" value={value} checked={mode === value}
+                  onChange={() => { reset(); setMode(value); setExamples(current => ({ ...current, cfop: undefined })); }} /> {label}</label>)}
             </div>
-            {mode === "f2l" && <label>対象スロット<select value={slot} onChange={event => { reset(); setSlot(event.target.value as F2LSlot); }}>
-              {ALL_F2L_SLOTS.map(value => <option key={value}>{value}</option>)}
+            {mode === "partial" && <label>到達目標<select value={goal} onChange={event => { reset(); setGoal(event.target.value as WorkbenchGoal); }}>
+              <option value="cross">Cross</option><option value="f2l">F2L</option><option value="oll">OLL</option>
             </select></label>}
-            <label>Search strategy<select value={strategy} onChange={event => { reset(); setStrategy(event.target.value as SearchStrategy); }}>
-              <option value="shortest">Shortest Search</option><option value="multi-objective">Multi-objective Search</option>
-            </select></label>
-            <label>探索の深さ<select value={depth} onChange={event => { reset(); setDepth(event.target.value as SubstepRequest["depth"]); }}>
-              <option value="standard">Standard Search</option><option value="deep">Deep Search</option>
-            </select></label>
-            {strategy === "multi-objective" && <label>Extra-turn allowance<select value={extraTurns ?? DEFAULT_EXTRA_TURNS[depth]}
-              onChange={event => { reset(); setExtraTurns(Number(event.target.value)); }}>
-              {[0, 1, 2, 3, 4].map(value => <option key={value} value={value}>+{value} turns</option>)}
-            </select></label>}
-            <label>Comparison model<select value={model} onChange={event => {
-              const value = event.target.value;
-              if (value === "legacy" || value === "stateful" || value === "v2" || value === "v2.1") setModel(value);
-            }}>
-              <option value="legacy">Legacy Reference Model</option>
-              <option value="stateful">Stateful Execution Model v1 (Experimental)</option>
-              <option value="v2">Evidence-grounded Execution Model v2</option>
-              <option value="v2.1">Evidence-grounded Execution Model v2.1</option>
-            </select></label>
-            {model === "v2.1" ? <ExecutionProfile21Controls profile={profileV21} onChange={setProfileV21} />
-              : model === "v2" ? <ExecutionProfileV2Controls profile={v2Profile} onChange={setV2Profile} />
-              : model === "stateful" ? <ExecutionProfileControls profile={executionProfile} onChange={setExecutionProfile} /> : <>
-            <label className="slice-option"><input type="checkbox" checked={experimentalSliceDemand}
-              aria-describedby="slice-demand-help" onChange={event => setExperimentalSliceDemand(event.target.checked)} /> Experimental Slice Demand</label>
-            <small id="slice-demand-help">{experimentalSliceDemand
-              ? "Reference model: outer turns + uncalibrated slice-demand-v1. Wide turns and rotations remain unsupported."
-              : "Reference model: outer turns. A sequence with slice, wide, or rotation actions has no complete estimate."}</small>
+            {isSubstep && <>
+              <StrategyControl strategy={strategy} onChange={value => { reset(); setStrategy(value); }} />
+              <AdvancedSearch depth={depth} extra={extraTurns} strategy={strategy} onDepth={value => { reset(); setDepth(value); }}
+                onExtra={value => { reset(); setExtraTurns(value); }}>
+                <FrameControls input={draft} onChange={value => {
+                  reset(); setDraft(current => ({ ...current, ...value, edited: true })); setExamples(current => ({ ...current, cfop: undefined }));
+                }} />
+                {mode === "f2l" && <label>対象スロット<select value={slot} onChange={event => { reset(); setSlot(event.target.value as F2LSlot); }}>
+                  {ALL_F2L_SLOTS.map(value => <option key={value}>{value}</option>)}
+                </select></label>}
+                <MethodExecutionControls options={cfopExecution} />
+                <label className="slice-option"><input type="checkbox" checked={slices} onChange={event => { reset(); setSlices(event.target.checked); }} /> Include Slice Moves · M/E/S</label>
+                <label className="slice-option"><input type="checkbox" checked={wide} onChange={event => { reset(); setWide(event.target.checked); }} /> Include Wide Moves</label>
+                <label className="slice-option"><input type="checkbox" checked={rotations} onChange={event => { reset(); setRotations(event.target.checked); }} /> Include Cube Rotations</label>
+              </AdvancedSearch>
             </>}
-            <label className="slice-option"><input type="checkbox" checked={slices} onChange={event => { reset(); setSlices(event.target.checked); }} /> Include Slice Moves · M/E/S を含める</label>
-            <label className="slice-option"><input type="checkbox" checked={wide} onChange={event => { reset(); setWide(event.target.checked); }} /> Include Wide Moves</label>
-            <label className="slice-option"><input type="checkbox" checked={rotations} onChange={event => { reset(); setRotations(event.target.checked); }} /> Include Cube Rotations</label>
-            <small>90°・180°ともに 1 動作。ターン数は外層・中央層・ワイドターンの合計です。</small>
-          </>}
           </fieldset>
+          {isSubstep && <div className="solver-settings-summary">
+            <p>正規化フレーム · D={down} / F={front}{mode === "f2l" && ` · ${slot}`}</p>
+            <p><code>{alphabet}</code></p>
+            {(wide || rotations) && <p>再生候補の追加表記 · {wide && "ワイド "}{rotations && "回転"} · 証明は上記の探索手に適用されます。</p>}
+            <p>{summary} · {budget / 1000} 秒{strategy === "multi-objective" && ` · 追加 +${extraTurns ?? DEFAULT_EXTRA_TURNS[depth]}`}</p>
+          </div>}
+          <p role="status" className="input-readiness" data-testid="goal-readiness">{inputIssue || goalIssue || "入力を確認済み"}</p>
           <div className="search-controls">
-            <button className="primary-button" type="submit" disabled={loading}>{isSubstep ? (reclassified ? "Re-search · 現在のモデルで探索" : "Search · 候補を探索") : "Solve · 解法を計算"}</button>
+            <button className="primary-button" type="submit" disabled={loading || Boolean(inputIssue || goalIssue)}>{isSubstep
+              ? (analyzed.reclassified ? "Re-search · 現在のモデルで探索" : "Search · 候補を探索") : "Solve · 解法を計算"}</button>
             {loading && isSubstep && <button type="button" disabled={cancelling} onClick={() => {
-              operation.current?.cancel?.();
-              setCancelling(true);
+              operation.current?.cancel?.(); setCancelling(true);
             }}>{cancelling ? "Cancelling…" : "Cancel · 中止"}</button>}
           </div>
           {loading && !substep && <p role="status" data-testid="solver-loading">{isSubstep ? "探索中…" : "計算中…"}</p>}
           {error && <p role="alert" className="error-message">{error}</p>}
         </form>
-        <section className="solver-panel state-panel"><div className="panel-heading"><div><h2>キューブ状態</h2><p>{selected ? `手順 ${position} / ${selected.moves.length}` : result ? `手順 ${position} / ${result.steps.length}` : "入力プレビュー"}</p></div></div><CubeNet state={currentState.padEnd(54, "?").slice(0, 54)} frame={selected ? substep?.frameColors : undefined} /><p className="state-code">{currentState}</p></section>
+        <section className="solver-panel state-panel">
+          <div className="panel-heading"><h2>{result ? "解法の再生状態" : "入力状態"}</h2><p>{result ? `手順 ${position} / ${result.steps.length}` : "探索に使用するキューブ"}</p></div>
+          <CubeNet state={currentState.padEnd(54, "?").slice(0, 54)} /><p className="state-code">{currentState}</p>
+        </section>
       </section>
       <section className="solver-right" aria-label="解法結果">
-        {!result && !substep && !loading && <div className="solver-panel empty-panel"><h2>解法結果</h2><p>状態と到達目標を指定して計算してください。</p></div>}
-        {substep && <SubstepResults result={substep} selected={selected?.algorithm ?? null}
-          rows={rows} model={model} reclassified={reclassified}
-          onSelect={candidate => { setSelected(candidate); setPosition(0); }}
-          onSave={async candidate => {
-            if (!isSubstep) throw new Error("Select a CFOP substep first.");
-            return withLibraryStorage(storage => saveSolverCandidate(storage, {
-              facelets: facelets.trim().toUpperCase(), stage: mode, slot, down, front,
-            }, substep.frameColors, candidate));
-          }} />}
-        {!loading && (mode === "f2l" || mode === "oll") && (selected || substep?.status === "already-complete") &&
-          <div className="search-controls"><button type="button" onClick={continueCfop}>Continue CFOP · 次へ</button></div>}
-        {selected && selectedAnalysis && <section className="solver-panel" aria-label="候補の再生と参考推定">
-          <div className="panel-heading"><div><h2>候補の再生と参考推定</h2>
-            <p data-testid="current-step">{position === 0 ? "開始状態" : `${position} / ${selected.moves.length} · ${selected.moves[position - 1]}`}</p>
-          </div></div>
-          <code className="all-moves">{selected.algorithm}</code>
-          <PlaybackControls position={position} length={selected.moves.length} seek={setPosition} />
-          {selectedExecution && <ExecutionTracePanel result={selectedExecution} />}
-          {selectedV2 && <ExecutionTraceV2Panel result={selectedV2} />}
-          {selected21 && <ExecutionTrace21Panel result={selected21} />}
-          <details className="demand-details"><summary>モデル参考推定の詳細</summary><DemandDetails candidate={selected} analysis={selectedAnalysis} /></details>
-        </section>}
+        {!result && !substep && <div className="solver-panel empty-panel"><h2>解法結果</h2><p>{loading ? "探索中…" : "状態と到達目標を指定して計算してください。"}</p></div>}
+        {substep && <SubstepResults result={substep} selected={chosen?.algorithm ?? null}
+          rows={analyzed.rows} model={cfopExecution.model} reclassified={analyzed.reclassified} pending={analyzed.pending}
+          activeProfile={summary} scope={proofScope} budget={budget}
+          onSelect={candidate => { setSelected(candidate); setPosition(0); focusCandidatePanel(); }} onSave={save} />}
+        {selectionLost && <p role="status">選択していた手順は今回の最終保持候補に含まれていません。</p>}
+        {canContinue && !chosen && <button type="button" onClick={continueCfop}>Continue CFOP · 次へ</button>}
+        {shownCandidate && frame && <SelectedCandidate candidate={shownCandidate} frame={frame}
+          goal={`CFOP ${mode.toUpperCase()}${mode === "f2l" ? ` · ${slot}` : ""}`}
+          profile={settings.profile} position={position} seek={setPosition} save={save}
+          next={canContinue ? { label: "Continue CFOP · 次へ", action: continueCfop } : undefined} />}
         {result && <div data-testid="solve-result">
-          <section className="solver-panel"><div className="panel-heading"><div><h2>段階</h2><p>{result.alreadyReached ? "目標達成済み · 手順なし" : result.mode === "complete" && result.solved ? "完成を検証済み" : `${result.goal.toUpperCase()} に到達 · 部分解はここで終了`}</p></div></div>
-            <div className="phase-list">{result.phases.map((phase) => <div className="phase-row" key={phase.phase}><strong>{phase.phase.toUpperCase()}</strong><span>{phase.htm} HTM</span><code>{phase.moves.join(" ") || "手順なし"}</code></div>)}</div>
+          <section className="solver-panel"><div className="panel-heading"><h2>段階</h2><p>{result.alreadyReached ? "目標達成済み · 手順なし"
+            : result.mode === "complete" && result.solved ? "完成を検証済み" : `${result.goal.toUpperCase()} に到達 · 部分解はここで終了`}</p></div>
+            <div className="phase-list">{result.phases.map(phase => <div className="phase-row" key={phase.phase}><strong>{phase.phase.toUpperCase()}</strong>
+              <span>{phase.htm} HTM</span><code>{phase.moves.join(" ") || "手順なし"}</code></div>)}</div>
           </section>
-          <section className="solver-panel"><div className="panel-heading"><div><h2>現在手順</h2><p data-testid="current-step">{position === 0 ? "開始状態" : `${position} / ${result.steps.length} · ${currentStep?.label}`}</p></div></div>
+          <section className="solver-panel"><div className="panel-heading"><h2>現在手順</h2><p data-testid="current-step" role="status">
+            {position === 0 ? "開始状態" : `${position} / ${result.steps.length} · ${currentStep?.label}`}</p></div>
             <div className="current-moves">{currentStep?.moves.join(" ") || "手順を進めてください"}</div>
             <PlaybackControls position={position} length={result.steps.length} seek={setPosition} />
-            <p className="small-note">{currentStep ? `${currentStep.phase.toUpperCase()} · ${currentStep.htm} HTM` : "各ステップ後の状態を表示します"}</p>
           </section>
-          <section className="solver-panel"><div className="panel-heading"><div><h2>全体手順</h2><p>{result.moves.length} HTM · {result.goal.toUpperCase()}まで</p></div></div><code className="all-moves" data-testid="moves-display">{result.moves.join(" ") || "目標達成済み · 手順なし"}</code></section>
-
+          <section className="solver-panel"><div className="panel-heading"><h2>全体手順</h2><p>{result.moves.length} HTM · {result.goal.toUpperCase()} まで</p></div>
+            <code className="all-moves" data-testid="moves-display">{result.moves.join(" ") || "目標達成済み · 手順なし"}</code>
+          </section>
         </div>}
       </section>
     </div>

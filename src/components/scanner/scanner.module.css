@@ -285,3 +285,9 @@
     font-size: 10px;
   }
 }
+
+.pageIntro {
+  margin-block-end: var(--space-6);
+}
+.pageIntro h1 { font-size: 1.9rem; margin: 0 0 var(--space-2); }
+.pageIntro p { color: var(--ui-muted); margin: 0; max-width: 64ch; }

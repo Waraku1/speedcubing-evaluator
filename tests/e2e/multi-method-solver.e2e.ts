@@ -1,8 +1,10 @@
+import { openFacelets, openAdvanced } from "./helpers/solver-controls";
 import Cube from "cubejs";
 import { expect, test } from "@playwright/test";
 
 test("searches CFOP, ZZ and Roux and preserves a movable-center candidate through Library practice", async ({ page }) => {
   await page.goto("/solver");
+  await openFacelets(page);
   await expect(page.getByRole("heading", { name: "CFOP Solver" })).toBeVisible();
   const input = page.getByTestId("state-string-input");
   await input.fill(new Cube().move("R U R'").asString());
@@ -11,29 +13,33 @@ test("searches CFOP, ZZ and Roux and preserves a movable-center candidate throug
   const results = page.getByTestId("substep-results");
   await expect(results.getByRole("status").first()).toContainText("最短 3 ターン", { timeout: 10_000 });
   await results.getByRole("row").filter({ hasText: "R U' R'" }).first().getByRole("button", { name: "Save algorithm" }).click();
-  await expect(results.getByText("Saved to this browser.", { exact: false })).toBeVisible();
+  await expect(results.getByText("このブラウザーに保存しました。", { exact: false })).toBeVisible();
 
   const method = page.getByRole("combobox", { name: "Method", exact: true });
   await method.selectOption("zz");
   await expect(page.getByRole("heading", { name: "ZZ Solver" })).toBeVisible();
   const stage = page.getByRole("combobox", { name: "Stage", exact: true });
+  await openFacelets(page);
+  await input.fill(new Cube().move("R U R'").asString());
   await stage.selectOption("zz-f2l");
-  await expect(page.getByTestId("goal-readiness")).toHaveText("Ready · goal incomplete");
+  await expect(page.getByTestId("goal-readiness")).toHaveText("探索できます · ゴール未達成");
   await page.getByRole("button", { name: "Search · ZZ-F2L" }).click();
   await expect(page.getByTestId("method-proof")).toHaveText("Proven shortest · 3 turns");
-  await expect(results.getByText("R U' R'", { exact: true })).toBeVisible();
+  await expect(results.getByRole("rowheader", { name: /^R U' R'/ })).toBeVisible();
 
   await method.selectOption("roux");
+  await openFacelets(page);
   await input.fill(new Cube().move("r").asString());
   await stage.selectOption("second-block");
+  await openAdvanced(page);
   await page.getByRole("combobox", { name: "Search strategy", exact: true }).selectOption("multi-objective");
   await page.getByRole("combobox", { name: "Comparison model", exact: true }).selectOption("v2.1");
   await page.getByRole("combobox", { name: "Extra-turn allowance", exact: true }).selectOption("0");
   await page.getByRole("button", { name: "Search · Second Block" }).click();
   await expect(page.getByTestId("method-proof")).toHaveText("Proven shortest · 1 turn");
   await expect(results.getByText("Trade-off plot", { exact: true })).toBeVisible();
-  await expect(results.getByText("Rw'", { exact: true })).toBeVisible();
-  const candidate = results.getByRole("row").filter({ has: page.getByText("R'", { exact: true }) });
+  await expect(results.getByRole("rowheader", { name: "Rw'", exact: true })).toBeVisible();
+  const candidate = results.getByRole("row").filter({ has: page.getByRole("rowheader", { name: "R'", exact: true }) });
   await candidate.getByRole("button", { name: "再生・分析" }).click();
   await page.getByTestId("next-step-button").click();
   const centers = page.getByTestId("physical-centers");
@@ -42,12 +48,12 @@ test("searches CFOP, ZZ and Roux and preserves a movable-center candidate throug
   const library = await page.getByRole("link", { name: "Open in Library" }).getAttribute("href");
   await page.getByRole("button", { name: "Continue to next stage" }).click();
   await expect(stage).toHaveValue("cmll");
-  await expect(page.getByTestId("goal-readiness")).toHaveText("Goal already complete");
+  await expect(page.getByTestId("goal-readiness")).toHaveText("ゴール達成済み · 手順なし");
   await expect(centers).toHaveText("FRDBLU");
   await page.getByRole("button", { name: "Continue to next stage" }).click();
   await expect(stage).toHaveValue("lse");
   await expect(centers).toHaveText("FRDBLU");
-  await expect(page.getByTestId("goal-readiness")).toHaveText("Ready · goal incomplete");
+  await expect(page.getByTestId("goal-readiness")).toHaveText("探索できます · ゴール未達成");
 
   expect(library).toMatch(/^\/library#method:/);
   await page.goto(library!);

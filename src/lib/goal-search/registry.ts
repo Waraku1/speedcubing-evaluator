@@ -95,7 +95,7 @@ export function resolveGoal(identity: GoalIdentity) {
 }
 
 const slotPieces: Record<F2LSlot, readonly number[]> = { FR: [8, corner(4)], FL: [9, corner(5)], BR: [11, corner(7)], BL: [10, corner(6)] };
-export function prepareGoal(input: FixedInput) {
+export function prepareGoal(input: FixedInput, use: "search" | "library-v1-replay" = "search") {
   const descriptor = resolveGoal(input.goal);
   const { state, frame } = selectFixedFrame(input.facelets, input.down, input.front, input.basis);
   if ((descriptor.id === "zz-f2l" ? !ALL_F2L_SLOTS.some(slot => slot === input.slot) : input.slot !== null)) {
@@ -106,12 +106,16 @@ export function prepareGoal(input: FixedInput) {
   const patterns = [...descriptor.patterns, ...slots.map(slot => slotPieces[slot])];
   const scope = JSON.stringify([descriptor.method, descriptor.id, descriptor.version, descriptor.coordinate, descriptor.cost,
     descriptor.allowed, state, frame.down, frame.front, frame.colors, input.slot, slots]);
-  return { descriptor, state, frame, meets, patterns, scope, ready: descriptor.entry(state) };
+  // This workflow guard does not change the v1 goal contract used by stored replays.
+  const blocked = use === "search" && descriptor.method === "zz" && !centerFixed(state)
+    ? "ZZ requires the centers in their target positions. Correct the cube or explicitly reorient the input to the target frame."
+    : descriptor.entry(state) ? null : descriptor.prerequisite;
+  return { descriptor, state, frame, meets, patterns, scope, ready: blocked === null, blocked };
 }
 
 export type PreparedGoal = ReturnType<typeof prepareGoal>;
 export function verifyGoalReplay(goal: PreparedGoal, moves: readonly ExecutionMove[]) {
-  if (!goal.ready) throw new Error(goal.descriptor.prerequisite);
+  if (goal.blocked) throw new Error(goal.blocked);
   if (moves.some(move => !goal.descriptor.allowed.includes(move))) throw new Error("Algorithm uses a move outside the goal alphabet.");
   const replay = replayExecution(goal.state, moves);
   const terminal = replay.playback[replay.playback.length - 1];

@@ -17,7 +17,7 @@ export default async function SavedAnalysesPage() {
     <>
       <a className="skip-link" href="#saved-main">Skip to saved analyses</a>
       <SavedPageHeader authUser={authUser} />
-      <main className="app-main" id="saved-main" tabIndex={-1}>
+      <main lang="en" className="app-main" id="saved-main" tabIndex={-1}>
         {authUser === null ? (
           <div className="app-error">
             <h2>Sign in to view saved analyses</h2>

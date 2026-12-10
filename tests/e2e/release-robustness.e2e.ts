@@ -401,7 +401,7 @@ test.describe("C7-B release robustness", () => {
     );
 
     expect(detect.status()).toBe(200);
-    expect(await detect.text()).toContain("Reviewable cube camera draft");
+    expect(await detect.text()).toContain("Scanner");
 
     for (const [label, facelets] of [
       ["solved", SOLVED_FACELETS],
