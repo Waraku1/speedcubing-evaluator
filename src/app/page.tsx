@@ -27,6 +27,8 @@ export default async function Home() {
             <a href="#evaluate">Evaluate ↓</a>
             <Link href="/detect" prefetch={false}>Scanner →</Link>
             <Link href="/library">Library →</Link>
+            <Link href="/research">研究と検証結果 →</Link>
+            <Link href="/demo">ガイド付きデモ →</Link>
           </div>
         </div>
         <dl className="product-evidence">
