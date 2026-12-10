@@ -1,0 +1,24 @@
+{"caseId":"cfop-f2l-near-goal-01","distance":null,"nodes":100000,"reason":"node limit","certificate":4,"agreement":null}
+{"caseId":"cfop-f2l-near-goal-02","distance":3,"nodes":48014,"reason":null,"certificate":3,"agreement":true}
+{"caseId":"cfop-oll-near-goal-01","distance":null,"nodes":100000,"reason":"node limit","certificate":6,"agreement":null}
+{"caseId":"cfop-oll-near-goal-02","distance":null,"nodes":100000,"reason":"node limit","certificate":6,"agreement":null}
+{"caseId":"cfop-pll-near-goal-01","distance":null,"nodes":100000,"reason":"node limit","certificate":7,"agreement":null}
+{"caseId":"cfop-pll-near-goal-02","distance":null,"nodes":100000,"reason":"node limit","certificate":7,"agreement":null}
+{"caseId":"roux-first-block-near-goal-01","distance":1,"nodes":169,"reason":null,"certificate":1,"agreement":true}
+{"caseId":"roux-first-block-near-goal-02","distance":1,"nodes":64,"reason":null,"certificate":1,"agreement":true}
+{"caseId":"roux-second-block-near-goal-01","distance":1,"nodes":47,"reason":null,"certificate":1,"agreement":true}
+{"caseId":"roux-second-block-near-goal-02","distance":1,"nodes":47,"reason":null,"certificate":1,"agreement":true}
+{"caseId":"roux-cmll-near-goal-01","distance":null,"nodes":46741,"reason":"depth limit","certificate":8,"agreement":null}
+{"caseId":"roux-cmll-near-goal-02","distance":null,"nodes":46741,"reason":"depth limit","certificate":10,"agreement":null}
+{"caseId":"roux-lse-near-goal-01","distance":3,"nodes":160,"reason":null,"certificate":3,"agreement":true}
+{"caseId":"roux-lse-near-goal-02","distance":3,"nodes":184,"reason":null,"certificate":3,"agreement":true}
+{"caseId":"zz-eo-near-goal-01","distance":1,"nodes":226,"reason":null,"certificate":1,"agreement":true}
+{"caseId":"zz-eo-near-goal-02","distance":1,"nodes":181,"reason":null,"certificate":1,"agreement":true}
+{"caseId":"zz-eocross-near-goal-01","distance":1,"nodes":250,"reason":null,"certificate":1,"agreement":true}
+{"caseId":"zz-eocross-near-goal-02","distance":1,"nodes":157,"reason":null,"certificate":1,"agreement":true}
+{"caseId":"zz-zz-f2l-near-goal-01","distance":3,"nodes":331,"reason":null,"certificate":3,"agreement":true}
+{"caseId":"zz-zz-f2l-near-goal-02","distance":4,"nodes":1324,"reason":null,"certificate":4,"agreement":true}
+{"caseId":"zz-ocll-near-goal-01","distance":null,"nodes":15001,"reason":"depth limit","certificate":9,"agreement":null}
+{"caseId":"zz-ocll-near-goal-02","distance":null,"nodes":15001,"reason":"depth limit","certificate":9,"agreement":null}
+{"caseId":"zz-zz-pll-near-goal-01","distance":null,"nodes":15001,"reason":"depth limit","certificate":10,"agreement":null}
+{"caseId":"zz-zz-pll-near-goal-02","distance":null,"nodes":15001,"reason":"depth limit","certificate":10,"agreement":null}
