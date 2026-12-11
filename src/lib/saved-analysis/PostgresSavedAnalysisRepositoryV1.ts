@@ -2,6 +2,7 @@ import { neon, type NeonQueryFunction } from "@neondatabase/serverless";
 
 import type { CFOPResultV1 } from "../../types/cfop-v1";
 import type { EvaluateResultV1 } from "../../types/evaluate-v1";
+import { isOwnerIdV1 } from "../auth/ownerIdentityV1";
 import type {
   SavedAnalysisCreateRecordV1,
   SavedAnalysisListRecordV1,
@@ -16,7 +17,6 @@ type QueryPortV1 = Pick<NeonQueryFunction<false, false>, "query">;
 type DatabaseRowV1 = Readonly<Record<string, unknown>>;
 type EnvironmentSourceV1 = Readonly<Record<string, string | undefined>>;
 
-const OWNER_ID_PATTERN = /^github:\d{1,20}$/;
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -77,11 +77,13 @@ function jsonValue<T>(value: unknown): T {
 }
 
 function baseMetadata(row: DatabaseRowV1): SavedAnalysisListRecordV1 {
+  const ownerId = requiredString(row, "owner_id");
   const schemaVersion = requiredString(row, "schema_version");
   const cubeFormat = requiredString(row, "cube_format");
   const rawLabel = row.label;
   const rawCfopVersion = row.cfop_schema_version;
   if (
+    !isOwnerIdV1(ownerId) ||
     schemaVersion !== "1.0" ||
     cubeFormat !== "URFDLB_FACELETS_V1" ||
     (rawLabel !== null &&
@@ -96,7 +98,7 @@ function baseMetadata(row: DatabaseRowV1): SavedAnalysisListRecordV1 {
 
   return Object.freeze({
     id: requiredString(row, "id"),
-    ownerId: requiredString(row, "owner_id"),
+    ownerId,
     schemaVersion,
     ...(typeof rawLabel === "string" ? { label: rawLabel } : {}),
     cubeFormat,
@@ -134,7 +136,7 @@ function mapSnapshotRow(row: DatabaseRowV1): SavedAnalysisRecordV1 {
 }
 
 function assertOwnerId(ownerId: string): void {
-  if (!OWNER_ID_PATTERN.test(ownerId)) {
+  if (!isOwnerIdV1(ownerId)) {
     throw new SavedAnalysisV1Error("INTERNAL_FAILURE");
   }
 }
