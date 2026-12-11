@@ -39,14 +39,14 @@
 
 .brandBlock { flex: none; }
 
-.primaryNav, .toolLinks, .recordLinks {
+.primaryNav, .toolLinks, .researchLinks, .recordLinks {
   display: flex;
   min-width: 0;
   align-items: center;
   gap: 4px;
 }
 
-.recordLinks {
+.researchLinks, .recordLinks {
   border-inline-start: 1px solid #617582;
   margin-inline-start: 8px;
   padding-inline-start: 12px;
@@ -303,7 +303,7 @@
   margin-top: 12px;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1050px) {
   .headerInner { flex-wrap: wrap; padding: 8px 24px; gap: 2px 16px; }
   .primaryNav { order: 3; width: 100%; flex-wrap: wrap; }
   .accountRow { margin-left: auto; }
@@ -314,7 +314,7 @@
   .accountLabel { display: none; }
   .primaryNav { gap: 0 4px; font-size: .875rem; }
   .primaryNav a { padding-inline: 8px; }
-  .recordLinks { margin-inline-start: 0; padding-inline-start: 0; border-inline-start: 0; }
+  .researchLinks, .recordLinks { margin-inline-start: 0; padding-inline-start: 0; border-inline-start: 0; }
 
   .inputPanel,
   .actionPanel,
