@@ -26,6 +26,7 @@ import * as detailRoute from "../../src/app/api/saved-analyses/[id]/route";
 
 const USER_A: AuthUserV1 = { ownerId: "github:1001", displayName: "User A" };
 const USER_B: AuthUserV1 = { ownerId: "github:2002", displayName: "User B" };
+const GOOGLE_USER: AuthUserV1 = { ownerId: "google:1001", displayName: "User A" };
 const ID_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
 const ID_B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2";
 const cfopCalls = vi.fn((request: CFOPRequestV1) =>
@@ -152,7 +153,8 @@ describe("Saved Analysis V1 authenticated API", () => {
     expect(Object.keys(detailRoute).sort()).toEqual(["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT", "runtime"]);
   });
 
-  it("supports authenticated save, list, detail, and delete without accepting owner identity", async () => {
+  it.each([USER_A, GOOGLE_USER])("supports authenticated CRUD for $ownerId", async (user) => {
+    currentUser = user;
     const createResponse = await createSavedAnalysisPostHandlerV1(dependencies())(postRequest());
     const created = await createResponse.json();
     expect(createResponse.status).toBe(201);
@@ -160,7 +162,7 @@ describe("Saved Analysis V1 authenticated API", () => {
     expect(created.savedAnalysis).toHaveProperty("analysis");
     expect(created.savedAnalysis).not.toHaveProperty("evaluation");
     expect(created.savedAnalysis).not.toHaveProperty("ownerId");
-    expect(repository.records.get(ID_A)?.ownerId).toBe(USER_A.ownerId);
+    expect(repository.records.get(ID_A)?.ownerId).toBe(user.ownerId);
 
     const listResponse = await createSavedAnalysisListHandlerV1(dependencies())(getRequest());
     const list = await listResponse.json();
@@ -179,9 +181,9 @@ describe("Saved Analysis V1 authenticated API", () => {
     expect(repository.records.has(ID_A)).toBe(false);
   });
 
-  it("keeps two owners isolated for list, detail, and delete", async () => {
+  it.each([USER_B, GOOGLE_USER])("isolates GitHub from $ownerId for list, detail, and delete", async (other) => {
     await createSavedAnalysisPostHandlerV1(dependencies())(postRequest());
-    currentUser = USER_B;
+    currentUser = other;
     nextId = ID_B;
 
     const listResponse = await createSavedAnalysisListHandlerV1(dependencies())(getRequest());
@@ -195,6 +197,30 @@ describe("Saved Analysis V1 authenticated API", () => {
     expect(deleteResponse.status).toBe(404);
     expect((await deleteResponse.json()).error.code).toBe("NOT_FOUND");
     expect(repository.records.has(ID_A)).toBe(true);
+
+    expect((await createSavedAnalysisPostHandlerV1(dependencies())(postRequest())).status).toBe(201);
+    currentUser = USER_A;
+    const originalList = await createSavedAnalysisListHandlerV1(dependencies())(getRequest());
+    expect((await originalList.json()).list.items).toEqual([expect.objectContaining({ id: ID_A })]);
+    const otherRequest = getRequest(`/api/saved-analyses/${ID_B}`);
+    expect((await createSavedAnalysisDetailHandlerV1(dependencies())(otherRequest, context(ID_B))).status)
+      .toBe(404);
+    expect((await createSavedAnalysisDeleteHandlerV1(dependencies())(otherRequest, context(ID_B))).status)
+      .toBe(404);
+    expect(repository.records.has(ID_B)).toBe(true);
+  });
+
+  it("rejects client-supplied ownership before saving a record", async () => {
+    const body = await postRequest().json();
+    const request = new NextRequest("http://localhost/api/saved-analyses", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...body, ownerId: GOOGLE_USER.ownerId }),
+    });
+    const response = await createSavedAnalysisPostHandlerV1(dependencies())(request);
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.code).toBe("INVALID_REQUEST");
+    expect(repository.records.size).toBe(0);
   });
 
   it("requires authentication before body parsing or storage access", async () => {

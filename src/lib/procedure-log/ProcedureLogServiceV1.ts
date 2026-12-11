@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import type { CreateProcedureLogRequestV1 } from "../../types/procedure-log-v1";
 import { MOVE_V1_TOKENS } from "../../types/solver-v1";
+import { isOwnerIdV1 } from "../auth/ownerIdentityV1";
 import { applyMoves, countHTM, countQTM, SOLVED_STATE } from "../cube/moves";
 import { createCubeFaceletStateV1 } from "../cube/cubeStateV1";
 import type {
@@ -21,7 +22,7 @@ export type ProcedureLogServiceDependenciesV1 = Readonly<{
 const MOVE_TOKENS = new Set<string>(MOVE_V1_TOKENS);
 
 function assertOwnerId(ownerId: string): void {
-  if (!/^github:\d{1,20}$/.test(ownerId)) {
+  if (!isOwnerIdV1(ownerId)) {
     throw new ProcedureLogV1Error("UNAUTHORIZED");
   }
 }

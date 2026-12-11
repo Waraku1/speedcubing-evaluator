@@ -1,7 +1,10 @@
 import type { Session } from "next-auth";
 import type { NextAuthOptions } from "next-auth";
 import GitHubProvider from "next-auth/providers/github";
+import GoogleProvider from "next-auth/providers/google";
 import type { JWT } from "next-auth/jwt";
+
+import { isOwnerIdV1, ownerIdFromProviderSubjectV1 } from "./ownerIdentityV1";
 
 export const AUTH_ENVIRONMENT_KEYS_V1 = Object.freeze([
   "GITHUB_ID",
@@ -15,6 +18,7 @@ type AuthEnvironmentKeyV1 = (typeof AUTH_ENVIRONMENT_KEYS_V1)[number];
 export type AuthEnvironmentV1 = Readonly<{
   githubId: string;
   githubSecret: string;
+  google?: Readonly<{ clientId: string; clientSecret: string }>;
   nextAuthSecret: string;
   nextAuthUrl: string;
 }>;
@@ -85,31 +89,24 @@ export function resolveAuthEnvironmentV1(
     });
   }
 
+  const clientId = nonEmpty(source.GOOGLE_CLIENT_ID);
+  const clientSecret = nonEmpty(source.GOOGLE_CLIENT_SECRET);
+  const google = clientId && clientSecret &&
+    /^[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$/.test(clientId) &&
+    /^[A-Za-z0-9_-]+$/.test(clientSecret)
+    ? Object.freeze({ clientId, clientSecret })
+    : undefined;
+
   return Object.freeze({
     status: "READY",
     environment: Object.freeze({
       githubId: values.GITHUB_ID as string,
       githubSecret: values.GITHUB_SECRET as string,
+      ...(google === undefined ? {} : { google }),
       nextAuthSecret: values.NEXTAUTH_SECRET as string,
       nextAuthUrl: values.NEXTAUTH_URL as string,
     }),
   });
-}
-
-export function githubOwnerIdV1(subject: unknown): string | null {
-  const value = typeof subject === "number" ? String(subject) : subject;
-  if (typeof value !== "string" || !/^\d{1,20}$/.test(value)) return null;
-  return `github:${value}`;
-}
-
-export function withGitHubOwnerV1(
-  token: JWT,
-  account: Readonly<{ provider?: string; providerAccountId?: string }> | null
-): JWT {
-  if (account?.provider !== "github") return token;
-  const ownerId = githubOwnerIdV1(account.providerAccountId);
-  if (ownerId === null) return token;
-  return { ...token, ownerId };
 }
 
 function optionalText(value: unknown, maximumLength: number): string | undefined {
@@ -120,8 +117,8 @@ function optionalText(value: unknown, maximumLength: number): string | undefined
 }
 
 export function projectPublicSessionV1(session: Session, token: JWT): Session {
-  const ownerId = optionalText(token.ownerId, 64);
-  if (ownerId === undefined || !/^github:\d{1,20}$/.test(ownerId)) {
+  const ownerId = token.ownerId;
+  if (!isOwnerIdV1(ownerId)) {
     return { expires: session.expires };
   }
 
@@ -137,8 +134,8 @@ export function projectPublicSessionV1(session: Session, token: JWT): Session {
 }
 
 export function authUserFromSessionV1(session: Session | null): AuthUserV1 | null {
-  const ownerId = optionalText(session?.user?.ownerId, 64);
-  if (ownerId === undefined || !/^github:\d{1,20}$/.test(ownerId)) return null;
+  const ownerId = session?.user?.ownerId;
+  if (!isOwnerIdV1(ownerId)) return null;
 
   const displayName = optionalText(session?.user?.name, 100);
   const email = optionalText(session?.user?.email, 320);
@@ -155,7 +152,10 @@ export function safeAuthRedirectV1(url: string, baseUrl: string): string {
   try {
     const base = new URL(baseUrl);
     const target = new URL(url, base);
-    return target.origin === base.origin ? target.toString() : base.toString();
+    return target.origin === base.origin && target.protocol === base.protocol &&
+      target.username === "" && target.password === ""
+      ? target.toString()
+      : base.toString();
   } catch {
     return baseUrl;
   }
@@ -171,10 +171,20 @@ export function createAuthOptionsV1(environment: AuthEnvironmentV1): NextAuthOpt
         clientId: environment.githubId,
         clientSecret: environment.githubSecret,
       }),
+      ...(environment.google ? [GoogleProvider(environment.google)] : []),
     ],
     callbacks: {
-      jwt({ token, account }) {
-        return withGitHubOwnerV1(token, account);
+      jwt({ token, account, profile, trigger }) {
+        if (account == null && trigger !== "signIn" && trigger !== "signUp") return token;
+        if (account?.type !== "oauth") return {};
+
+        // The Google provider maps the validated OIDC ID token sub to providerAccountId.
+        if (account.provider === "google" &&
+            (!environment.google || profile?.sub !== account.providerAccountId)) return {};
+
+        const ownerId = ownerIdFromProviderSubjectV1(account.provider, account.providerAccountId);
+        // Replace the session identity even when a provider callback supplies an invalid subject.
+        return ownerId === null ? {} : { ...token, ownerId };
       },
       session({ session, token }) {
         return projectPublicSessionV1(session, token);

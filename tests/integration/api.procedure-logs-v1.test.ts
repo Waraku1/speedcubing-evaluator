@@ -22,6 +22,7 @@ import { ProcedureLogV1Error } from "../../src/lib/procedure-log/procedureLogErr
 
 const USER_A: AuthUserV1 = { ownerId: "github:1001", displayName: "User A" };
 const USER_B: AuthUserV1 = { ownerId: "github:2002", displayName: "User B" };
+const GOOGLE_USER: AuthUserV1 = { ownerId: "google:1001", displayName: "User A" };
 const ID_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
 const ID_B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2";
 const INPUT = applyMoves(SOLVED_STATE, ["R2"]);
@@ -145,7 +146,8 @@ describe("Procedure Log V1 authenticated API", () => {
     ]);
   });
 
-  it("supports authenticated CRUD with server-derived identity and metrics", async () => {
+  it.each([USER_A, GOOGLE_USER])("supports authenticated CRUD and metrics for $ownerId", async (user) => {
+    currentUser = user;
     const createResponse = await createProcedureLogPostHandlerV1(dependencies())(
       postRequest(),
     );
@@ -162,7 +164,7 @@ describe("Procedure Log V1 authenticated API", () => {
     });
     expect(created.procedureLog.cubeState.stateId).toMatch(/^[a-f0-9]{64}$/);
     expect(created.procedureLog).not.toHaveProperty("ownerId");
-    expect(repository.records.get(ID_A)?.ownerId).toBe(USER_A.ownerId);
+    expect(repository.records.get(ID_A)?.ownerId).toBe(user.ownerId);
 
     const listResponse = await createProcedureLogListHandlerV1(dependencies())(
       getRequest(),
@@ -190,9 +192,9 @@ describe("Procedure Log V1 authenticated API", () => {
     expect(repository.records.has(ID_A)).toBe(false);
   });
 
-  it("keeps Account A isolated from Account B list, direct GET, and DELETE", async () => {
+  it.each([USER_B, GOOGLE_USER])("isolates GitHub from $ownerId for list, detail, and delete", async (other) => {
     await createProcedureLogPostHandlerV1(dependencies())(postRequest());
-    currentUser = USER_B;
+    currentUser = other;
     nextId = ID_B;
 
     const listResponse = await createProcedureLogListHandlerV1(dependencies())(
@@ -214,6 +216,17 @@ describe("Procedure Log V1 authenticated API", () => {
     expect(deleteResponse.status).toBe(404);
     expect((await deleteResponse.json()).error.code).toBe("NOT_FOUND");
     expect(repository.records.has(ID_A)).toBe(true);
+
+    expect((await createProcedureLogPostHandlerV1(dependencies())(postRequest())).status).toBe(201);
+    currentUser = USER_A;
+    const originalList = await createProcedureLogListHandlerV1(dependencies())(getRequest());
+    expect((await originalList.json()).list.items).toEqual([expect.objectContaining({ id: ID_A })]);
+    const otherRequest = getRequest(`/api/procedure-logs/${ID_B}`);
+    expect((await createProcedureLogDetailHandlerV1(dependencies())(otherRequest, context(ID_B))).status)
+      .toBe(404);
+    expect((await createProcedureLogDeleteHandlerV1(dependencies())(otherRequest, context(ID_B))).status)
+      .toBe(404);
+    expect(repository.records.has(ID_B)).toBe(true);
   });
 
   it("authenticates before parsing the body or constructing storage", async () => {
@@ -243,7 +256,7 @@ describe("Procedure Log V1 authenticated API", () => {
 
   it("rejects client ownership, invalid moves, and non-solving procedures", async () => {
     const ownerResponse = await createProcedureLogPostHandlerV1(dependencies())(
-      postRequest(requestBody({ ownerId: USER_B.ownerId })),
+      postRequest(requestBody({ ownerId: GOOGLE_USER.ownerId })),
     );
     expect(ownerResponse.status).toBe(400);
     expect((await ownerResponse.json()).error.code).toBe("INVALID_REQUEST");

@@ -12,6 +12,7 @@ import {
   type EvaluateResultV1,
 } from "../../types/evaluate-v1";
 import type { SaveAnalysisRequestV1 } from "../../types/saved-analysis-v1";
+import { isOwnerIdV1 } from "../auth/ownerIdentityV1";
 import {
   atomicDemandStopServiceV1,
   type AtomicDemandStopServiceV1,
@@ -45,7 +46,7 @@ export type SavedAnalysisServiceDependenciesV1 = Readonly<{
 }>;
 
 function assertOwnerId(ownerId: string): void {
-  if (!/^github:\d{1,20}$/.test(ownerId)) {
+  if (!isOwnerIdV1(ownerId)) {
     throw new SavedAnalysisV1Error("UNAUTHORIZED");
   }
 }

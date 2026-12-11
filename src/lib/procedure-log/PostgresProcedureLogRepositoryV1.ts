@@ -4,6 +4,7 @@ import {
   MOVE_V1_TOKENS,
   type MoveV1,
 } from "../../types/solver-v1";
+import { isOwnerIdV1 } from "../auth/ownerIdentityV1";
 import { countQTM } from "../cube/moves";
 import type {
   ProcedureLogCreateRecordV1,
@@ -19,7 +20,6 @@ type QueryPortV1 = Pick<NeonQueryFunction<false, false>, "query">;
 type DatabaseRowV1 = Readonly<Record<string, unknown>>;
 type EnvironmentSourceV1 = Readonly<Record<string, string | undefined>>;
 
-const OWNER_ID_PATTERN = /^github:\d{1,20}$/;
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const STATE_ID_PATTERN = /^[a-f0-9]{64}$/;
@@ -118,7 +118,7 @@ function mapMetadata(row: DatabaseRowV1): ProcedureLogListRecordV1 {
 
   if (
     !UUID_PATTERN.test(id) ||
-    !OWNER_ID_PATTERN.test(ownerId) ||
+    !isOwnerIdV1(ownerId) ||
     schemaVersion !== "1.0" ||
     cubeFormat !== "URFDLB_FACELETS_V1" ||
     !STATE_ID_PATTERN.test(cubeStateId) ||
@@ -168,7 +168,7 @@ function mapSnapshot(row: DatabaseRowV1): ProcedureLogRecordV1 {
 }
 
 function assertOwnerId(ownerId: string): void {
-  if (!OWNER_ID_PATTERN.test(ownerId)) {
+  if (!isOwnerIdV1(ownerId)) {
     throw new ProcedureLogV1Error("INTERNAL_FAILURE");
   }
 }
