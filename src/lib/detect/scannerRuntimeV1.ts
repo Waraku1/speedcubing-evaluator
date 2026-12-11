@@ -92,6 +92,7 @@ type RuntimeTimer = ReturnType<typeof globalThis.setTimeout>;
 
 export class ScannerRuntimeV1 {
   private generation = 0;
+  private startRequest = 0;
   private video: HTMLVideoElement | null = null;
   private canvas: HTMLCanvasElement | null = null;
   private stream: MediaStream | null = null;
@@ -155,7 +156,10 @@ export class ScannerRuntimeV1 {
     canvas: HTMLCanvasElement,
     callbacks: ScannerRuntimeCallbacksV1
   ): Promise<void> {
-    await this.cleanup();
+    const previousCleanup = this.cleanup();
+    const request = ++this.startRequest;
+    await previousCleanup;
+    if (request !== this.startRequest) return;
     this.cleanupPromise = null;
     const generation = ++this.generation;
     this.video = video;
@@ -517,9 +521,12 @@ export class ScannerRuntimeV1 {
   }
 
   cleanup(): Promise<void> {
+    // Cancel even a start() still waiting for the previous cleanup.
+    this.startRequest += 1;
     if (this.cleanupPromise !== null) return this.cleanupPromise;
     const startedAt = performance.now();
     const disposedGeneration = this.generation;
+    const wasModelReady = this.modelReady;
     this.generation += 1;
     this.activePose = null;
     this.samples = [];
@@ -558,6 +565,16 @@ export class ScannerRuntimeV1 {
     this.worker = null;
     this.cleanupPromise = new Promise<void>((resolve) => {
       if (worker === null) {
+        resolve();
+        return;
+      }
+
+      // LOAD_MODEL may be waiting on a stalled network request. DISPOSE is
+      // serialized behind that request in the worker; terminate immediately.
+      if (!wasModelReady) {
+        worker.removeEventListener("message", this.handleWorkerMessage);
+        worker.removeEventListener("error", this.handleWorkerTransportError);
+        worker.terminate();
         resolve();
         return;
       }

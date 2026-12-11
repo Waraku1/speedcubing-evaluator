@@ -617,7 +617,7 @@ test.describe("C5R scanner acceptance contract", () => {
     expect(await scannerEvidence(page)).toMatchObject({
       inferenceStarts: [],
       trackStops: 1,
-      workerDisposals: 1,
+      workerDisposals: 0, // Unready workers are terminated without queued DISPOSE.
       workerTerminations: 1,
     });
 
@@ -658,6 +658,38 @@ test.describe("C5R scanner acceptance contract", () => {
       inferenceStarts: [],
     });
   });
+
+  for (const destination of ["/", "/solver"]) {
+    for (const timedOut of [false, true]) {
+      test(`Scanner escape to ${destination} while ${timedOut ? "timed out" : "loading"}`, async ({ page }) => {
+        await installScannerMocks(page, {
+          workerMode: "hold-model",
+          accelerateModelTimeout: timedOut,
+          delayDispose: true,
+        });
+        await page.goto("/detect");
+        await page.getByRole("button", { name: "English", exact: true }).click();
+        const baseline = await listenerBaseline(page);
+        await page.getByRole("button", { name: "Start camera" }).click();
+        await expect(page.locator(`[data-scanner-state="${timedOut ? "ERROR" : "MODEL_LOADING"}"]`)).toBeVisible();
+        if (timedOut) {
+          await expectScannerReleased(page, baseline);
+          expect(await scannerEvidence(page)).toMatchObject({
+            workerTerminations: 1, workerDisposals: 0, trackStops: 1,
+          });
+        }
+        // Native navigation must be attempted even if the old worker will
+        // never acknowledge a DISPOSE message.
+        const navigation = page.waitForRequest(request =>
+          request.isNavigationRequest() && new URL(request.url()).pathname === destination
+        );
+        await page.locator(`header nav a[href="${destination}"]`).click();
+        await navigation;
+        await expect(page).toHaveURL(url => url.pathname === destination);
+        await expect(page.locator("main")).toBeVisible();
+      });
+    }
+  }
 
   test("SC-14 Manual fallback remains visible after inference failure", async ({
     page,

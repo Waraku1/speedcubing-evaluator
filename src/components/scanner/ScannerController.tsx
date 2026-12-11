@@ -49,6 +49,7 @@ export function ScannerController() {
   >(null);
   const nextPoseRef = useRef<ScanPoseNumberV1>(1);
   const handoffInFlightRef = useRef(false);
+  const leavingRef = useRef(false);
   const retryRef = useRef<HTMLButtonElement | null>(null);
   const [state, setState] = useState<ScannerStateV1>("IDLE");
   const [message, setMessage] = useState<string>(
@@ -61,13 +62,20 @@ export function ScannerController() {
   const [storageError, setStorageError] = useState<string | null>(null);
 
   useEffect(() => {
-    return () => {
+    leavingRef.current = false;
+    const leave = () => {
+      leavingRef.current = true;
       void runtimeRef.current?.cleanup();
+    };
+    window.addEventListener("aes:scanner-exit", leave);
+    return () => {
+      window.removeEventListener("aes:scanner-exit", leave);
+      leave();
     };
   }, []);
 
   useEffect(() => {
-    if (state === "ERROR" || state === "CANCELLED") {
+    if (!leavingRef.current && (state === "ERROR" || state === "CANCELLED")) {
       retryRef.current?.focus();
     }
   }, [state]);
@@ -78,7 +86,7 @@ export function ScannerController() {
   }
 
   function startScanner(): void {
-    if (videoRef.current === null || canvasRef.current === null) return;
+    if (leavingRef.current || videoRef.current === null || canvasRef.current === null) return;
     firstCaptureRef.current = null;
     nextPoseRef.current = 1;
     setNextPose(1);
@@ -198,12 +206,14 @@ export function ScannerController() {
         // Resolving cleanup is the runtime's release boundary: tracks, worker,
         // animation frame, timers, and lifecycle listeners have all been released.
         await scannerRuntime.cleanup();
+        if (leavingRef.current) return;
         window.sessionStorage.setItem(
           SCANNER_DRAFT_HANDOFF_STORAGE_KEY_V1,
           serializedHandoff
         );
         router.push("/");
       } catch {
+        if (leavingRef.current) return;
         handoffInFlightRef.current = false;
         setHandoffBusy(false);
         setStorageError(
