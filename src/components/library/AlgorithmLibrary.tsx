@@ -1,4 +1,5 @@
 "use client";
+import { Text, useLocale } from "@/components/i18n/Locale";
 
 import Link from "next/link";
 import { useEffect, useState, type ChangeEvent } from "react";
@@ -37,6 +38,7 @@ function compare(a: LibraryAlgorithm, b: LibraryAlgorithm, sort: Sort): number {
 }
 
 export function AlgorithmLibrary() {
+  const { t: localize } = useLocale();
   const [entries, setEntries] = useState<SavedAlgorithm[] | null>(null);
   const [methods, setMethods] = useState<MethodAlgorithm[]>([]);
   const [methodFilter, setMethodFilter] = useState("all");
@@ -188,21 +190,20 @@ export function AlgorithmLibrary() {
     [entry.name, entry.notes, entry.algorithm].some(value => value.toLowerCase().includes(needle))
   ).sort((a, b) => compare(a, b, sort));
 
-  return <div className="algorithm-library" lang="en">
+  return <div className="algorithm-library">
     <header className="library-heading">
       <div>
-        <h1>Algorithm Library</h1>
-        <p className="library-muted" lang="ja">手順と練習履歴はこのブラウザー内に保存されます。アカウントは不要です。</p>
-        <p className="library-muted" lang="ja">ブラウザーのデータを消す前に、バックアップを書き出してください。アカウントで管理する
-          {" "}<Link href="/saved" lang="en">Saved analyses</Link> と <Link href="/logs" lang="en">Procedure logs</Link> は別の場所にあります。</p>
+        <h1><Text id="ui.library" /></h1>
+        <p className="library-muted"><Text id="ui.libraryIntro" /></p>
+        <p className="library-muted"><Text id="ui.libraryBackupNote" />{" "}<Link href="/saved"><Text id="ui.savedAnalyses" /></Link>{" "}<Text id="ui.libraryAnd" />{" "}<Link href="/logs"><Text id="ui.procedureLogs" /></Link>{" "}<Text id="ui.librarySeparate" /></p>
       </div>
-      {!practicing && <Link href="/solver">Discover algorithms in Solver</Link>}
+      {!practicing && <Link href="/solver"><Text id="ui.discover" /></Link>}
     </header>
 
     {feedback && <p className={feedback.error ? "library-error" : "library-message"} role={feedback.error ? "alert" : "status"}>{feedback.text}</p>}
-    {methodReadError && <p className="library-error" role="alert">Could not read the method library from browser storage.</p>}
-    {readError ? <p className="library-error" role="alert">Could not read the library from browser storage.</p>
-    : entries === null ? <p role="status">Loading library…</p>
+    {methodReadError && <p className="library-error" role="alert"><Text id="ui.methodStorageError" /></p>}
+    {readError ? <p className="library-error" role="alert"><Text id="ui.libraryStorageError" /></p>
+    : entries === null ? <p role="status"><Text id="ui.libraryLoading" /></p>
     : practicing ? <AlgorithmPractice
       key={entryKey(selected)}
       entry={selected}
@@ -214,53 +215,53 @@ export function AlgorithmLibrary() {
     : <div className={selected ? "library-columns" : undefined}>
       <section className="library-panel" aria-labelledby="saved-algorithms">
         <div className="library-heading">
-          <h2 id="saved-algorithms">Saved algorithms <span className="library-muted">({allEntries.length})</span></h2>
+          <h2 id="saved-algorithms"><Text id="ui.savedAlgorithms" />{" "}<span className="library-muted">({allEntries.length})</span></h2>
         </div>
         <div className="library-utilities">
           <details>
-            <summary lang="ja">バックアップと復元</summary>
-            <p className="library-muted" lang="ja">CFOP と Roux・ZZ のファイルを個別に書き出します。読み込み時に重複した手順の練習履歴は保持されます。</p>
+            <summary><Text id="ui.backupRestore" /></summary>
+            <p className="library-muted"><Text id="ui.backupNote" /></p>
             <div className="library-actions">
-              <button type="button" aria-label="Export JSON" onClick={() => download()}>Export CFOP backup</button>
-              <button type="button" aria-label="Export method JSON" onClick={() => download("methods")}>Export Roux / ZZ backup</button>
-              <label className="library-import">Import JSON <input type="file" accept=".json,application/json" onChange={importFile} disabled={importing} /></label>
+              <button type="button" aria-label={localize("ui.exportJson")} onClick={() => download()}><Text id="ui.exportCfop" /></button>
+              <button type="button" aria-label={localize("ui.exportMethod")} onClick={() => download("methods")}><Text id="ui.exportRouxZz" /></button>
+              <label className="library-import"><Text id="ui.importJson" />{" "}<input type="file" accept=".json,application/json" onChange={importFile} disabled={importing} /></label>
             </div>
           </details>
           <details>
-            <summary lang="ja">研究データの書き出し</summary>
+            <summary><Text id="ui.researchExport" /></summary>
             <div className="library-actions">
-              <button type="button" onClick={() => download("v1")}>Export research JSON</button>
-              <button type="button" onClick={() => download("v2")}>Export v2 research JSON</button>
-              <button type="button" onClick={() => download("v2.1")}>Export v2.1 research JSON</button>
+              <button type="button" onClick={() => download("v1")}><Text id="ui.exportResearch" /></button>
+              <button type="button" onClick={() => download("v2")}><Text id="ui.exportV2" /></button>
+              <button type="button" onClick={() => download("v2.1")}><Text id="ui.exportV21" /></button>
             </div>
           </details>
         </div>
         <div className="library-filters">
-          <label>Search<input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Name, notes, or moves" /></label>
-          <label>Method<select value={methodFilter} onChange={event => { setMethodFilter(event.target.value); setFilter("all"); }}>
-            <option value="all">All methods</option><option value="cfop">CFOP</option><option value="roux">Roux</option><option value="zz">ZZ</option>
+          <label><Text id="ui.searchLabel" /><input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder={localize("ui.librarySearchHint")} /></label>
+          <label><Text id="ui.methodAria" /><select value={methodFilter} onChange={event => { setMethodFilter(event.target.value); setFilter("all"); }}>
+            <option value="all"><Text id="ui.allMethods" /></option><option value="cfop">CFOP</option><option value="roux">Roux</option><option value="zz">ZZ</option>
           </select></label>
-          <label>Stage<select value={filter} onChange={event => setFilter(event.target.value)}>
+          <label><Text id="ui.stageAria" /><select value={filter} onChange={event => setFilter(event.target.value)}>
             {stageFilters.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select></label>
-          <label>Sort by<select value={sort} onChange={event => setSort(SORTS.find(value => value === event.target.value) ?? "Recent first")}>
+          <label><Text id="ui.sortBy" /><select value={sort} onChange={event => setSort(SORTS.find(value => value === event.target.value) ?? "Recent first")}>
             {SORTS.map(value => <option key={value}>{value}</option>)}
           </select></label>
         </div>
-        {selection && !selected && <p role="status">This algorithm is no longer in the library.</p>}
+        {selection && !selected && <p role="status"><Text id="ui.algorithmRemoved" /></p>}
         {visible?.length ? <ul className="library-list">
           {visible.map(entry => <li key={entryKey(entry)} data-selected={selection?.id === entryKey(entry)}>
             <div className="library-row-title">
               <h3>{entry.name}</h3><span className="library-status">{entry.progress.status}</span>
             </div>
-            <p className="library-muted">{methodOf(entry).toUpperCase()} · {stageLabel(entry)}{entry.slot && ` · ${entry.slot} slot`} · {entry.moveCount} actions</p>
+            <p className="library-muted">{methodOf(entry).toUpperCase()} · {stageLabel(entry)}{entry.slot && ` · ${entry.slot} slot`} · {entry.moveCount}{" "}<Text id="ui.totalActions" /></p>
             <code className="library-notation">{entry.algorithm}</code>
             {entry.notes && <p className="library-notes">{entry.notes}</p>}
             <PracticeStats progress={entry.progress} full />
             <div className="library-actions">
-              <button type="button" onClick={() => open(entryKey(entry), "detail")}>Open playback</button>
-              <button type="button" onClick={() => open(entryKey(entry), "practice")}>Start practice</button>
-              <button type="button" onClick={() => void copy(entry)}>Copy</button>
+              <button type="button" onClick={() => open(entryKey(entry), "detail")}><Text id="ui.openPlayback" /></button>
+              <button type="button" onClick={() => open(entryKey(entry), "practice")}><Text id="ui.startPractice" /></button>
+              <button type="button" onClick={() => void copy(entry)}><Text id="ui.copyLabel" /></button>
               <button type="button" className="library-delete" onClick={async () => {
                 if (window.confirm(`Delete “${entry.name}” and its practice history?`)) {
                   const deleted = "goal" in entry
@@ -268,10 +269,10 @@ export function AlgorithmLibrary() {
                     : await apply(storage => deleteAlgorithm(storage, entry.id), "Algorithm deleted.");
                   if (deleted) setSelection(current => current?.id === entryKey(entry) ? null : current);
                 }
-              }}>Delete</button>
+              }}><Text id="ui.delete" /></button>
             </div>
           </li>)}
-        </ul> : <p className="library-empty">{allEntries.length ? "No algorithms match your filters." : "Save a candidate from Solver or import a backup to get started."}</p>}
+        </ul> : <p className="library-empty">{allEntries.length ? <Text id="ui.noMatchingAlgorithms" /> : <Text id="ui.libraryEmpty" />}</p>}
       </section>
       {selected && <AlgorithmDetail
         key={entryKey(selected)}

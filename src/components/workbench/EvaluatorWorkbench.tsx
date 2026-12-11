@@ -1,4 +1,5 @@
 "use client";
+import { Text, useLocale } from "@/components/i18n/Locale";
 
 import Link from "next/link";
 import { useEffect, useReducer, useRef } from "react";
@@ -28,6 +29,7 @@ type ActiveOperation = Readonly<{
 }>;
 
 export function EvaluatorWorkbench() {
+  const { t: localize } = useLocale();
   const [state, dispatch] = useReducer(
     workbenchReducerV1,
     undefined,
@@ -188,7 +190,7 @@ export function EvaluatorWorkbench() {
         {liveMessage()}
       </p>
 
-      <section aria-label="Cube state input" className={styles.inputComposition}>
+      <section aria-label={localize("ui.stateInput")} className={styles.inputComposition}>
         <CubeInputPanel
         activeStickerIndex={state.activeStickerIndex}
         disabled={submitting}
@@ -210,38 +212,28 @@ export function EvaluatorWorkbench() {
 
         <section aria-labelledby="acquisition-heading" className={styles.acquisitionPanel}>
           <div>
-            <p className={styles.stepLabel}>Optional input method</p>
-            <h2 id="acquisition-heading">Camera-assisted draft</h2>
-            <p>
-              Scan two poses locally, review every sticker, then return for the
-              same manual confirmation and evaluation.
-            </p>
+            <p className={styles.stepLabel}><Text id="ui.optionalInput" /></p>
+            <h2 id="acquisition-heading"><Text id="ui.cameraDraft" /></h2>
+            <p><Text id="ui.cameraDraftNote" /></p>
           </div>
-          <Link className={styles.scannerLink} href="/detect" prefetch={false}>
-            Open camera scanner
-          </Link>
+          <Link className={styles.scannerLink} href="/detect" prefetch={false}><Text id="ui.openCamera" /></Link>
         </section>
 
         <section aria-labelledby="submit-heading" className={styles.actionPanel}>
         <div className={styles.sectionHeading}>
           <div>
-            <p className={styles.stepLabel}>Step 2</p>
-            <h2 id="submit-heading">Run server analysis</h2>
+            <p className={styles.stepLabel}><Text id="ui.stepTwo" /></p>
+            <h2 id="submit-heading"><Text id="ui.serverAnalysis" /></h2>
           </div>
         </div>
-        <p className={styles.sectionIntro}>
-          The server checks physical cube validity, verifies the solution, and
-          produces the bounded Domain Demand artifact.
-        </p>
+        <p className={styles.sectionIntro}><Text id="ui.serverAnalysisNote" /></p>
 
         <div className={styles.utilityActions}>
           {ready && !submitting && (
             <Link className={styles.secondaryButton} href={{
               pathname: "/solver",
               query: { facelets: serializeCubeDraftV1(state.draft) },
-            }}>
-              Open cube in Solver
-            </Link>
+            }}><Text id="ui.cubeToSolver" /></Link>
           )}
           <button
             className={styles.secondaryButton}
@@ -252,9 +244,7 @@ export function EvaluatorWorkbench() {
               }
             }}
             type="button"
-          >
-            Load solved example
-          </button>
+          ><Text id="ui.loadSolved" /></button>
           <button
             className={styles.secondaryButton}
             disabled={submitting}
@@ -264,14 +254,9 @@ export function EvaluatorWorkbench() {
               }
             }}
             type="button"
-          >
-            Reset cube
-          </button>
+          ><Text id="ui.resetCube" /></button>
         </div>
-        <p className={styles.exampleNote}>
-          The solved cube is an input example only; it is not observed,
-          detected, scanned, or human evidence.
-        </p>
+        <p className={styles.exampleNote}><Text id="ui.exampleNote" /></p>
 
         <div className={styles.submitActions}>
           <button
@@ -280,17 +265,13 @@ export function EvaluatorWorkbench() {
             onClick={handleRun}
             ref={runRef}
             type="button"
-          >
-            Run evaluation
-          </button>
+          ><Text id="ui.runEvaluation" /></button>
           {submitting ? (
             <button
               className={styles.cancelButton}
               onClick={handleCancel}
               type="button"
-            >
-              Cancel request
-            </button>
+            ><Text id="ui.cancelRequest" /></button>
           ) : null}
         </div>
 
@@ -298,16 +279,16 @@ export function EvaluatorWorkbench() {
           <div className={styles.requestStatus} data-testid="request-status">
             <span aria-hidden="true" className={styles.statusMarker} />
             <div>
-              <strong>Solving and generating Demand</strong>
-              <p>One evaluation request is active. Draft editing is paused.</p>
+              <strong><Text id="ui.generatingDemand" /></strong>
+              <p><Text id="ui.activeRequestNote" /></p>
             </div>
           </div>
         ) : null}
 
         {state.phase === "CANCELLED" ? (
           <div className={styles.cancelledStatus} data-testid="cancelled-status">
-            <strong>Request cancelled</strong>
-            <p>Your cube draft is unchanged and ready to submit again.</p>
+            <strong><Text id="ui.requestCancelled" /></strong>
+            <p><Text id="ui.readyAfterCancel" /></p>
           </div>
         ) : null}
 
@@ -322,10 +303,9 @@ export function EvaluatorWorkbench() {
             <p className={styles.errorCode}>{state.error.code}</p>
             <h3>{state.error.title}</h3>
             <p>{state.error.explanation}</p>
-            <p>Your cube draft has been preserved.</p>
+            <p><Text id="ui.draftPreserved" /></p>
             {state.error.requestId !== undefined ? (
-              <p>
-                Support request ID:{" "}
+              <p><Text id="ui.supportId" />{" "}
                 <span className="mono">{state.error.requestId}</span>
               </p>
             ) : null}
@@ -334,9 +314,7 @@ export function EvaluatorWorkbench() {
                 className={styles.secondaryButton}
                 onClick={handleRun}
                 type="button"
-              >
-                Try again
-              </button>
+              ><Text id="ui.tryAgain" /></button>
             ) : null}
           </div>
         ) : null}

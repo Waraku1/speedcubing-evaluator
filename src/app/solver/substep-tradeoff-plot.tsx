@@ -1,4 +1,5 @@
 "use client";
+import { Text } from "@/components/i18n/Locale";
 
 import { useId, useState } from "react";
 import type { ComparisonPoint } from "@/lib/cfop-solver/substep-pareto";
@@ -30,7 +31,7 @@ export function TradeoffPlot({ rows, axes, experimental, nondominated, selected,
   const label = axes[metric].label;
   const points = rows.flatMap(({ candidate, point }) =>
     point ? [{ candidate, value: point.objectives[metric + 1] }] : []);
-  if (!points.length) return <p>このモデルで比較に必要な参考値が揃った候補はありません。手順の再生と保存はできます。</p>;
+  if (!points.length) return <p><Text id="ui.noCompleteVector" /></p>;
 
   const minTurn = Math.min(...points.map(({ candidate }) => candidate.turnCount));
   const maxTurn = Math.max(...points.map(({ candidate }) => candidate.turnCount));
@@ -44,14 +45,14 @@ export function TradeoffPlot({ rows, axes, experimental, nondominated, selected,
 
   return <figure className="tradeoff-plot" aria-labelledby={id}>
     <div className="candidate-settings">
-      <figcaption id={id}>Trade-off plot</figcaption>
-      <label>{experimental ? "Execution observation" : "Reference estimate"} <select value={axes[metric].key} onChange={event => {
+      <figcaption id={id}><Text id="ui.tradeoffPlot" /></figcaption>
+      <label>{experimental ? <Text id="ui.executionObservation" /> : <Text id="ui.referenceEstimate" />} <select value={axes[metric].key} onChange={event => {
         const index = axes.findIndex(item => item.key === event.target.value);
         if (index >= 0) setMetric(index);
       }}>{axes.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}</select></label>
     </div>
     <svg viewBox="0 0 476 198" role="group" aria-label={`${turnLabel} and ${label}`}>
-      <text x="8" y="14">{label}{experimental ? "" : " estimate"}</text>
+      <text x="8" y="14">{label}{experimental ? "" : <Text id="ui.estimateSuffix" />}</text>
       {valueTicks.map(value => <g key={value}>
         <line x1="54" x2="460" y1={y(value)} y2={y(value)} />
         <text x="49" y={y(value) + 4} textAnchor="end">{value.toFixed(2)}</text>
@@ -78,6 +79,6 @@ export function TradeoffPlot({ rows, axes, experimental, nondominated, selected,
         </g>;
       })}
     </svg>
-    <p className="small-note">菱形は保持候補の中で、5 つの目的すべてを用いて判定した非支配候補です。この図は 2 軸への投影であり、点が重なることがあります。候補一覧からも選択できます。</p>
+    <p className="small-note"><Text id="ui.plotExplanation" /></p>
   </figure>;
 }

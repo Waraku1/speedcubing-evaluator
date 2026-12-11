@@ -1,3 +1,4 @@
+import { Text } from "@/components/i18n/Locale";
 import type { Metadata } from "next";
 
 import { ScannerController } from "../../components/scanner/ScannerController";
@@ -14,14 +15,14 @@ export const metadata: Metadata = {
 export default async function DetectPage() {
   const authUser = await getAuthUserV1();
   return <>
-    <a className="skip-link" href="#scanner-main">Scanner へ移動</a>
+    <a className="skip-link" href="#scanner-main"><Text id="ui.skipScanner" /></a>
     <WorkbenchHeader authUser={authUser} callbackUrl="/detect" />
     <main className="app-main" id="scanner-main" tabIndex={-1}>
       <header className={styles.pageIntro}>
-        <h1 lang="en">Scanner</h1>
-        <p>2 つの持ち方でキューブを撮影します。読み取りは端末内で行い、全ステッカーを確認したあと Evaluate に戻ります。</p>
+        <h1><Text id="ui.scanner" /></h1>
+        <p><Text id="ui.scanIntro" /></p>
       </header>
-      <div lang="en"><ScannerController /></div>
+      <div><ScannerController /></div>
     </main>
   </>;
 }

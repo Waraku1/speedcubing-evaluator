@@ -337,3 +337,20 @@
     grid-template-columns: 1fr;
   }
 }
+
+.languages { display: inline-flex; flex: none; }
+.languages button {
+  background: #273b48; color: white; border: 1px solid #8ea4b4;
+  min-height: 40px; min-width: 35px; font-size: 12px; font-weight: 700;
+}
+.languages button:first-child { border-radius: 6px 0 0 6px; }
+.languages button:last-child { border-radius: 0 6px 6px 0; }
+.languages button[aria-pressed="true"] { color: #172b36; background: #d6edf4; }
+@media (min-width: 1051px) {
+  .headerInner { gap: 12px; }
+  .primaryNav a { padding-inline: 8px; }
+}
+@media (max-width: 479px) {
+  .headerInner { column-gap: 5px; }
+  .accountRow { gap: 5px; }
+}

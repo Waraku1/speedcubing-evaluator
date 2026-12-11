@@ -1,3 +1,4 @@
+import { Text } from "@/components/i18n/Locale";
 import type { Metadata } from "next";
 
 import { ProcedureLogDetailView } from "../../../components/procedures/ProcedureLogDetailView";
@@ -17,15 +18,13 @@ export default async function ProcedureLogPage({
   const [authUser, { id }] = await Promise.all([getAuthUserV1(), params]);
   return (
     <>
-      <a className="skip-link" href="#procedure-detail-main">
-        Skip to saved procedure
-      </a>
+      <a className="skip-link" href="#procedure-detail-main"><Text id="ui.skipProcedureItem" /></a>
       <WorkbenchHeader authUser={authUser} callbackUrl={`/logs/${id}`} />
-      <main lang="en" className="app-main" id="procedure-detail-main" tabIndex={-1}>
+      <main className="app-main" id="procedure-detail-main" tabIndex={-1}>
         {authUser === null ? (
           <div className="app-error">
-            <h2>Sign in to open this saved procedure</h2>
-            <p>Saved procedures are private and owner-scoped.</p>
+            <h2><Text id="ui.signInProcedure" /></h2>
+            <p><Text id="ui.procedureOwner" /></p>
           </div>
         ) : (
           <ProcedureLogDetailView id={id} />

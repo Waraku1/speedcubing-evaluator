@@ -1,4 +1,5 @@
 "use client";
+import { Text, useLocale } from "@/components/i18n/Locale";
 
 import Link from "next/link";
 import { useState } from "react";
@@ -10,6 +11,7 @@ export function CandidateActions({ candidate, save, fixedFrame, select, selected
   candidate: SubstepCandidate; save: SaveCandidate; fixedFrame?: boolean;
   select?: () => void; selected?: boolean;
 }) {
+  const { t: localize } = useLocale();
   const [feedback, setFeedback] = useState<{ text: string; id?: string; error?: boolean } | null>(null);
   const [saving, setSaving] = useState(false);
   async function copy() {
@@ -34,14 +36,14 @@ export function CandidateActions({ candidate, save, fixedFrame, select, selected
   const key = feedback?.id ? (fixedFrame ? "method:" : "") + feedback.id : null;
   return <div>
     <div className="candidate-actions">
-      {select && <button type="button" onClick={select} aria-pressed={selected}>再生・分析</button>}
-      <button type="button" onClick={() => void copy()} aria-label={`${candidate.algorithm} をコピー`}>コピー</button>
-      <button type="button" aria-label="Save algorithm" onClick={() => void store()} disabled={saving}>保存</button>
+      {select && <button type="button" onClick={select} aria-pressed={selected}><Text id="ui.playAnalyse" /></button>}
+      <button type="button" onClick={() => void copy()} aria-label={`${candidate.algorithm} をコピー`}><Text id="ui.copy" /></button>
+      <button type="button" aria-label={localize("ui.saveAlgorithmAria")} onClick={() => void store()} disabled={saving}><Text id="ui.save" /></button>
     </div>
     {feedback && <p className="candidate-feedback" role={feedback.error ? "alert" : "status"}>
       {feedback.text} {key && <>
-        <Link href={`/library#${key}`} lang="en">Open in Library</Link>
-        <Link href={`/library#practice:${key}`}>練習を始める</Link>
+        <Link href={`/library#${key}`}><Text id="ui.openLibrary" /></Link>
+        <Link href={`/library#practice:${key}`}><Text id="ui.practice" /></Link>
       </>}
     </p>}
   </div>;

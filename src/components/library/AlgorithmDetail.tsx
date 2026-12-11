@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { VerifiedPlayback } from "@/components/playback/VerifiedPlayback";
+import { Text, useLocale } from "@/components/i18n/Locale";
 import { CubeNet } from "@/components/cube/CubeNet";
 import {
   attemptDurationMs, LEARNING_STATUSES, replaySavedAlgorithm, setupSequence,
@@ -20,16 +22,16 @@ function seconds(ms: number) {
 
 export function PracticeStats({ progress, full = false }: { progress: SavedAlgorithm["progress"]; full?: boolean }) {
   return <p className="library-muted">
-    {progress.successes} / {progress.attempts} successful · Timed successes {progress.timedSuccesses}
-    {" · "}Best {progress.bestTimeMs === null ? "—" : seconds(progress.bestTimeMs)}
-    {full && <> · Latest attempt {progress.latestAttemptAt
+    {progress.successes} / {progress.attempts}{" "}<Text id="ui.successes" />{" "}{progress.timedSuccesses}
+    {" · "}<Text id="ui.best" />{" "}{progress.bestTimeMs === null ? "—" : seconds(progress.bestTimeMs)}
+    {full && <>{" "}<Text id="ui.latestTrial" />{" "}{progress.latestAttemptAt
       ? new Date(progress.latestAttemptAt).toLocaleString()
       : "—"}</>}
   </p>;
 }
 
 function Frame({ entry }: { entry: LibraryAlgorithm }) {
-  return <p>Solving orientation · Down {CUBE_DRAFT_FACE_NAMES_V1[entry.down]} ({entry.down}) · Front {CUBE_DRAFT_FACE_NAMES_V1[entry.front]} ({entry.front})</p>;
+  return <p><Text id="ui.frameDown" />{" "}{CUBE_DRAFT_FACE_NAMES_V1[entry.down]} ({entry.down}<Text id="ui.frameFront" />{" "}{CUBE_DRAFT_FACE_NAMES_V1[entry.front]} ({entry.front})</p>;
 }
 
 function StateNet({ entry, state, label }: { entry: LibraryAlgorithm; state: string; label: string }) {
@@ -46,16 +48,9 @@ function AlgorithmPlayback({ entry, moves, states }: {
 }) {
   const [step, setStep] = useState(0);
   return <div className="library-section">
-    <h3>Playback</h3>
-    <StateNet entry={entry} state={states[step]} label={step === 0 ? "Starting cube state" : `Cube after action ${step}`} />
-    <p aria-live="polite">
-      {step === 0 ? "Starting state" : `${step} / ${moves.length} · ${moves[step - 1]}`}
-    </p>
-    <div className="library-actions">
-      <button type="button" disabled={step === 0} onClick={() => setStep(step - 1)}>Previous action</button>
-      <button type="button" disabled={step === moves.length} onClick={() => setStep(step + 1)}>Next action</button>
-      <button type="button" disabled={step === 0} onClick={() => setStep(0)}>Back to start</button>
-    </div>
+    <h3><Text id="playback.title" /></h3>
+    <VerifiedPlayback key={entry.algorithm} states={states} moves={moves} frame={entry.frameColors}
+      position={step} seek={setStep} fixedFrame={"goal" in entry} />
   </div>;
 }
 
@@ -65,19 +60,17 @@ export function ReferenceEstimates({ moves, sliceDemand }: { moves: readonly Exe
   const hasSlices = moves.some(isSliceMove);
   const result = useMemo(() => analyzeSubstep(moves, experimental ? EXPERIMENTAL_SLICE_PROFILE_V1 : undefined), [moves, experimental]);
   return <div className="library-section">
-    <h3>Model-based reference estimates</h3>
-    <p className="library-muted">For comparing algorithms. Canonical DomainDemandV1 is a separate artifact.</p>
+    <h3><Text id="ui.referenceEstimates" /></h3>
+    <p className="library-muted"><Text id="ui.referenceNote" /></p>
     {hasSlices && sliceDemand === undefined && <label className="library-checkbox">
-      <input type="checkbox" checked={experimental} onChange={event => setExperimental(event.target.checked)} />
-      Experimental Slice Demand · uncalibrated slice-demand-v1
-    </label>}
+      <input type="checkbox" checked={experimental} onChange={event => setExperimental(event.target.checked)} /><Text id="ui.experimentalSlices" /></label>}
     {result.status === "unsupported"
-      ? <p>Complete numerical comparison is unavailable. Actions without a reference model: <code>{result.moves.join(", ")}</code>.</p>
+      ? <p><Text id="ui.missingEstimate" />{" "}<code>{result.moves.join(", ")}</code>.</p>
       : <dl className="library-estimates">
-        <div><dt>Finger</dt><dd>{result.totals.fingerDemand.toFixed(3)}</dd></div>
-        <div><dt>Grip</dt><dd>{result.totals.gripDemand.toFixed(3)}</dd></div>
-        <div><dt>Orientation</dt><dd>{result.totals.orientationDemand.toFixed(3)}</dd></div>
-        <div><dt>Continuity</dt><dd>{result.totals.continuityDemand.toFixed(3)}</dd></div>
+        <div><dt><Text id="ui.finger" /></dt><dd>{result.totals.fingerDemand.toFixed(3)}</dd></div>
+        <div><dt><Text id="ui.grip" /></dt><dd>{result.totals.gripDemand.toFixed(3)}</dd></div>
+        <div><dt><Text id="ui.orientation" /></dt><dd>{result.totals.orientationDemand.toFixed(3)}</dd></div>
+        <div><dt><Text id="ui.continuity" /></dt><dd>{result.totals.continuityDemand.toFixed(3)}</dd></div>
       </dl>}
   </div>;
 }
@@ -101,15 +94,14 @@ export function AlgorithmDetail({ entry, onSave, onPractice, onBack }: {
     <div className="library-heading">
       <h2 id="algorithm-title">{entry.name}</h2>
       <div className="library-actions">
-        <button type="button" className="library-primary" onClick={onPractice}>Start practice</button>
-        <button type="button" onClick={onBack}>Close playback</button>
+        <button type="button" className="library-primary" onClick={onPractice}><Text id="ui.startPractice" /></button>
+        <button type="button" onClick={onBack}><Text id="ui.closePlayback" /></button>
       </div>
     </div>
     <p className="library-muted">
-      {stageLabel(entry)}{entry.slot && ` · ${entry.slot} slot`} · {counts.turnCount} turns · {counts.actionCount} actions
-      {entry.auf && ` · Final AUF ${entry.auf}`}
+      {stageLabel(entry)}{entry.slot && ` · ${entry.slot} slot`} · {counts.turnCount} turns · {counts.actionCount}{" "}<Text id="ui.totalActions" />{entry.auf && ` · Final AUF ${entry.auf}`}
     </p>
-    <p className="library-muted">{counts.outerCount} outer · {counts.sliceCount} slice · {counts.wideCount} wide · {counts.rotationCount} rotations</p>
+    <p className="library-muted">{counts.outerCount}{" "}<Text id="ui.totalOuter" />{" "}{counts.sliceCount}{" "}<Text id="ui.totalSlice" />{" "}{counts.wideCount}{" "}<Text id="ui.totalWide" />{" "}{counts.rotationCount}{" "}<Text id="ui.totalRotations" /></p>
     <code className="library-notation">{entry.algorithm}</code>
     <Frame entry={entry} />
     <PracticeStats progress={entry.progress} full />
@@ -119,13 +111,13 @@ export function AlgorithmDetail({ entry, onSave, onPractice, onBack }: {
       <ExecutionResearch entry={entry} moves={moves} playback={playback} />
     </>}
     <form className="library-section library-edit" onSubmit={save}>
-      <h3>Edit algorithm</h3>
-      <label>Name<input name="name" required defaultValue={entry.name} /></label>
-      <label>Notes<textarea name="notes" rows={3} defaultValue={entry.notes} /></label>
-      <label>Learning status<select name="status" defaultValue={entry.progress.status}>
+      <h3><Text id="ui.editAlgorithm" /></h3>
+      <label><Text id="ui.name" /><input name="name" required defaultValue={entry.name} /></label>
+      <label><Text id="ui.notes" /><textarea name="notes" rows={3} defaultValue={entry.notes} /></label>
+      <label><Text id="ui.learningStatus" /><select name="status" defaultValue={entry.progress.status}>
         {LEARNING_STATUSES.map(status => <option key={status}>{status}</option>)}
       </select></label>
-      <button type="submit">Save changes</button>
+      <button type="submit"><Text id="ui.saveChanges" /></button>
     </form>
   </section>;
 }
@@ -133,12 +125,13 @@ export function AlgorithmDetail({ entry, onSave, onPractice, onBack }: {
 function MethodReanalysis({ entry, moves, playback }: {
   entry: Extract<LibraryAlgorithm, { goal: unknown }>; moves: readonly ExecutionMove[]; playback: readonly string[];
 }) {
+  const { t: localize } = useLocale();
   const options = useMethodExecution();
   const frame = useMemo(() => ({ down: entry.down, front: entry.front, colors: entry.frameColors }), [entry]);
   const replay = useMemo(() => ({ moves, playback }), [moves, playback]);
   return <details className="library-section">
-    <summary>Execution reanalysis</summary>
-    <MethodExecutionControls options={options} label="Execution model" />
+    <summary><Text id="ui.reanalysis" /></summary>
+    <MethodExecutionControls options={options} label={localize("ui.executionModel")} />
     {options.model === "legacy" ? <ReferenceEstimates moves={moves} sliceDemand={options.sliceDemand} />
       : <MethodExecutionTrace replay={replay} frame={frame} profile={options.profile} />}
   </details>;
@@ -155,6 +148,7 @@ export function AlgorithmPractice({ entry, onRecord, onBack }: {
   onRecord: (success: boolean, elapsed: number | null) => Promise<boolean>;
   onBack: () => void;
 }) {
+  const { t: localize } = useLocale();
   const { moves, playback } = useMemo(() => "goal" in entry ? replayMethodAlgorithm(entry) : replaySavedAlgorithm(entry), [entry]);
   const [attempt, setAttempt] = useState<Attempt>({ phase: "ready" });
   const [displayMs, setDisplayMs] = useState(0);
@@ -189,45 +183,45 @@ export function AlgorithmPractice({ entry, onRecord, onBack }: {
 
   return <section className="library-panel library-practice" aria-labelledby="practice-title">
     <div className="library-heading">
-      <h2 id="practice-title">Practice algorithm</h2>
-      <button type="button" onClick={onBack}>Back to library</button>
+      <h2 id="practice-title"><Text id="ui.practiceTitle" /></h2>
+      <button type="button" onClick={onBack}><Text id="ui.backLibrary" /></button>
     </div>
     <Frame entry={entry} />
-    <p>Prepare your cube to match this starting state.</p>
-    <StateNet entry={entry} state={entry.playbackStart} label="Required practice starting state" />
+    <p><Text id="ui.practiceSetup" /></p>
+    <StateNet entry={entry} state={entry.playbackStart} label={localize("ui.practiceState")} />
     {attempt.phase === "ready" && <details className="library-section">
-      <summary>Optional setup sequence</summary>
-      <p>Match this exact final reference state and hold it as shown. Apply the inverse sequence below to reach the required practice starting state above.</p>
-      <StateNet entry={entry} state={playback[playback.length - 1]} label="Final reference state to use before applying the inverse" />
+      <summary><Text id="ui.optionalSetup" /></summary>
+      <p><Text id="ui.setupNote" /></p>
+      <StateNet entry={entry} state={playback[playback.length - 1]} label={localize("ui.practiceFinal")} />
       <code className="library-notation">{setupSequence(moves)}</code>
     </details>}
     <div className="library-section">
-      <p className="library-muted">Attempts are self-reported. The timer measures elapsed time.</p>
+      <p className="library-muted"><Text id="ui.practiceTiming" /></p>
       {attempt.phase === "ready" && <div className="library-actions">
-        <button type="button" className="library-primary" onClick={() => setAttempt({ phase: "timing", started: performance.now() })}>Start timer</button>
-        <button type="button" onClick={() => setAttempt({ phase: "report", elapsed: null })}>Practice untimed</button>
+        <button type="button" className="library-primary" onClick={() => setAttempt({ phase: "timing", started: performance.now() })}><Text id="ui.startTimer" /></button>
+        <button type="button" onClick={() => setAttempt({ phase: "report", elapsed: null })}><Text id="ui.untimedPractice" /></button>
       </div>}
       {attempt.phase === "timing" && <div className="library-actions">
         <span className="library-clock">{seconds(displayMs)}</span>
         <button type="button" className="library-primary" onClick={() => setAttempt({
           phase: "report", elapsed: attemptDurationMs(attempt.started, performance.now()),
-        })}>Stop timer</button>
-        <button type="button" onClick={reset}>Reset timer</button>
+        })}><Text id="ui.stopTimer" /></button>
+        <button type="button" onClick={reset}><Text id="ui.resetTimer" /></button>
       </div>}
       {attempt.phase === "report" && <>
-        <p>{attempt.elapsed === null ? "Untimed attempt" : `Time ${seconds(attempt.elapsed)}`}. How did the attempt go?</p>
+        <p>{attempt.elapsed === null ? <Text id="ui.untimedAttempt" /> : `Time ${seconds(attempt.elapsed)}`}<Text id="ui.trialOutcome" /></p>
         <div className="library-actions">
-          <button type="button" disabled={saving} onClick={() => void record(true)}>Record success</button>
-          <button type="button" disabled={saving} onClick={() => void record(false)}>Record failure</button>
-          <button type="button" disabled={saving} onClick={reset}>{attempt.elapsed === null ? "Abandon attempt" : "Reset timer"}</button>
+          <button type="button" disabled={saving} onClick={() => void record(true)}><Text id="ui.recordSuccess" /></button>
+          <button type="button" disabled={saving} onClick={() => void record(false)}><Text id="ui.recordFailure" /></button>
+          <button type="button" disabled={saving} onClick={reset}>{attempt.elapsed === null ? <Text id="ui.abandonTrial" /> : <Text id="ui.resetTimer" />}</button>
         </div>
       </>}
       {attempt.phase === "recorded" && <>
-        <p>{attempt.success ? "Success recorded" : "Failure recorded"}{attempt.elapsed === null ? " · untimed" : ` · ${seconds(attempt.elapsed)}`}</p>
+        <p>{attempt.success ? <Text id="ui.successRecorded" /> : <Text id="ui.failureRecorded" />}{attempt.elapsed === null ? <Text id="ui.untimed" /> : ` · ${seconds(attempt.elapsed)}`}</p>
         <PracticeStats progress={entry.progress} full />
         <div className="library-actions">
-          <button type="button" aria-expanded={revealed} onClick={() => setRevealed(!revealed)}>{revealed ? "Hide algorithm" : "Reveal algorithm"}</button>
-          <button type="button" className="library-primary" onClick={reset}>Practice again</button>
+          <button type="button" aria-expanded={revealed} onClick={() => setRevealed(!revealed)}>{revealed ? <Text id="ui.hideAlgorithm" /> : <Text id="ui.revealAlgorithm" />}</button>
+          <button type="button" className="library-primary" onClick={reset}><Text id="ui.practiceAgain" /></button>
         </div>
         {revealed && <>
           <code className="library-notation">{entry.algorithm}</code>

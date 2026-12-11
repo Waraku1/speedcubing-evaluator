@@ -1,3 +1,4 @@
+import { Text } from "@/components/i18n/Locale";
 import type { UiSolutionV1 } from "../../lib/ui/evaluateUiTypesV1";
 
 import { SaveProcedureControls } from "../procedures/SaveProcedureControls";
@@ -21,16 +22,15 @@ export function VerifiedSolutionPanel({
     <section aria-labelledby="verified-solution-heading" className={styles.section}>
       <div className={styles.headingRow}>
         <div>
-          <p className={styles.sectionLabel}>Solution provenance</p>
-          <h3 id="verified-solution-heading">Verified solution</h3>
+          <p className={styles.sectionLabel}><Text id="ui.solutionProvenance" /></p>
+          <h3 id="verified-solution-heading"><Text id="ui.verifiedSolution" /></h3>
         </div>
         <span aria-label="Solution verification: Verified" className={styles.verifiedBadge}>
-          <span aria-hidden="true">✓</span> Verified
-        </span>
+          <span aria-hidden="true">✓</span>{" "}<Text id="ui.verified" /></span>
       </div>
 
       {solution.moves.length === 0 ? (
-        <p className={styles.emptySequence}>No moves required</p>
+        <p className={styles.emptySequence}><Text id="ui.noMovesRequired" /></p>
       ) : (
         <ol aria-label="Ordered verified solution moves" className={styles.moveList}>
           {solution.moves.map((move, index) => (
@@ -40,7 +40,7 @@ export function VerifiedSolutionPanel({
               data-move-token={move}
               key={`${index}:${move}`}
             >
-              <span className="sr-only">Move {index + 1}: </span>
+              <span className="sr-only"><Text id="ui.move" />{" "}{index + 1}: </span>
               {move}
             </li>
           ))}
@@ -69,35 +69,35 @@ export function VerifiedSolutionPanel({
       <ResultDisclosure label="solution technical details">
         <dl className={styles.technicalList}>
           <div>
-            <dt>Solution ID</dt>
+            <dt><Text id="ui.solutionId" /></dt>
             <dd className="mono">{solution.solutionId}</dd>
           </div>
           <div>
-            <dt>Solver run ID</dt>
+            <dt><Text id="ui.solverRunId" /></dt>
             <dd className="mono">{solution.solver.solverRunId}</dd>
           </div>
           <div>
-            <dt>Engine</dt>
+            <dt><Text id="ui.engine" /></dt>
             <dd>{solution.solver.id}</dd>
           </div>
           <div>
-            <dt>Engine version</dt>
+            <dt><Text id="ui.engineVersion" /></dt>
             <dd>{solution.solver.version}</dd>
           </div>
           <div>
-            <dt>Adapter version</dt>
+            <dt><Text id="ui.adapterVersion" /></dt>
             <dd>{solution.solver.adapterVersion}</dd>
           </div>
           <div>
-            <dt>Cache hit</dt>
-            <dd>{solution.solver.cacheHit ? "Yes" : "No"}</dd>
+            <dt><Text id="ui.cacheHit" /></dt>
+            <dd>{solution.solver.cacheHit ? <Text id="ui.yes" /> : <Text id="ui.no" />}</dd>
           </div>
           <div>
-            <dt>Cache key version</dt>
+            <dt><Text id="ui.cacheKeyVersion" /></dt>
             <dd>{solution.solver.cacheKeyVersion}</dd>
           </div>
           <div>
-            <dt>Solver duration</dt>
+            <dt><Text id="ui.solveDuration" /></dt>
             <dd>{solverDurationMs} ms</dd>
           </div>
         </dl>

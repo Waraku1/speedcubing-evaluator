@@ -1,3 +1,4 @@
+import { Text, useLocale } from "@/components/i18n/Locale";
 import { forwardRef } from "react";
 
 import {
@@ -15,6 +16,7 @@ export const CubeValidationSummary = forwardRef<
   HTMLDivElement,
   CubeValidationSummaryProps
 >(function CubeValidationSummary({ validation, onFocusProblem }, ref) {
+  const { t } = useLocale();
   return (
     <div
       className={styles.validationSummary}
@@ -24,15 +26,14 @@ export const CubeValidationSummary = forwardRef<
     >
       <div className={styles.validationHeadingRow}>
         <div>
-          <p className={styles.validationLabel}>Local draft status</p>
-          <p className={styles.validationState}>{validation.state}</p>
+          <p className={styles.validationLabel}><Text id="ui.draftStatus" /></p>
+          <p className={styles.validationState}><Text id={`validation.${validation.state}`} /></p>
         </div>
         <span className={styles.unknownBadge}>
-          {validation.unknownCount} unknown
-        </span>
+          {validation.unknownCount}{" "}<Text id="ui.unknown" /></span>
       </div>
-      <p className={styles.validationMessage}>{validation.message}</p>
-      <ul className={styles.countList} aria-label="Known sticker counts">
+      <p className={styles.validationMessage}><DraftValidationMessage validation={validation} /></p>
+      <ul className={styles.countList} aria-label={t("validation.counts")}>
         {CUBE_DRAFT_FACES_V1.map((face) => (
           <li key={face}>
             <span>{face}</span>
@@ -45,13 +46,15 @@ export const CubeValidationSummary = forwardRef<
           className={styles.problemButton}
           onClick={onFocusProblem}
           type="button"
-        >
-          Go to next sticker
-        </button>
+        ><Text id="ui.nextSticker" /></button>
       ) : null}
-      <p className={styles.serverNote}>
-        Physical solvability is checked only after submission by the server.
-      </p>
+      <p className={styles.serverNote}><Text id="ui.serverCheck" /></p>
     </div>
   );
 });
+
+export function DraftValidationMessage({ validation }: { validation: LocalCubeValidationV1 }) {
+  if (validation.state === "EMPTY") return <Text id="validation.emptyMessage" />;
+  if (validation.state === "INCOMPLETE") return <Text id="validation.missing" values={{ n: validation.unknownCount }} />;
+  return <Text id={validation.state === "READY" ? "validation.ready" : "validation.invalid"} />;
+}

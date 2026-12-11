@@ -1,3 +1,4 @@
+import { Text } from "@/components/i18n/Locale";
 import type { Metadata } from "next";
 import { AlgorithmLibrary } from "@/components/library/AlgorithmLibrary";
 import { WorkbenchHeader } from "@/components/workbench/WorkbenchHeader";
@@ -13,7 +14,7 @@ export const metadata: Metadata = {
 export default async function LibraryPage() {
   const authUser = await getAuthUserV1();
   return <>
-    <a className="skip-link" href="#library-main">Skip to algorithm library</a>
+    <a className="skip-link" href="#library-main"><Text id="ui.skipLibrary" /></a>
     <WorkbenchHeader authUser={authUser} callbackUrl="/library" />
     <main className="app-main" id="library-main" tabIndex={-1}>
       <AlgorithmLibrary />

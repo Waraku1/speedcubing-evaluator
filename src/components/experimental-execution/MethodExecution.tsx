@@ -1,4 +1,5 @@
 "use client";
+import { Text } from "@/components/i18n/Locale";
 
 import { useMemo, useState } from "react";
 import type { SubstepRequest } from "@/lib/cfop-solver/substep-types";
@@ -43,12 +44,12 @@ export function MethodExecutionControls({ options, label = "Comparison model", o
       : options.model === "stateful" ? <ExecutionProfileControls profile={options.v1} onChange={profile => { options.setV1(profile); onChange?.(); }} />
       : <label className="slice-option"><input type="checkbox" checked={options.sliceDemand} onChange={event => {
         options.setSliceDemand(event.target.checked); onChange?.();
-      }} /> Experimental Slice Demand · uncalibrated slice-demand-v1</label>}
+      }} />{" "}<Text id="ui.experimentalSlices" /></label>}
   </>;
 }
 
-export function MethodExecutionTrace({ replay, frame, profile }: {
-  replay: { moves: readonly ExecutionMove[]; playback: readonly string[] }; frame: SolvingFrameV1; profile: Profile;
+export function MethodExecutionTrace({ replay, frame, profile, position }: {
+  replay: { moves: readonly ExecutionMove[]; playback: readonly string[] }; frame: SolvingFrameV1; profile: Profile; position?: number;
 }) {
   const trace = useMemo(() => {
     if (!profile) return null;
@@ -56,8 +57,8 @@ export function MethodExecutionTrace({ replay, frame, profile }: {
     if (profile.model === "evidence-grounded-execution-v2") return { v2: analyzeExecutionV2(replay, frame, profile, true) };
     return { v1: analyzeExecutionV1(replay, frame, profile, true) };
   }, [replay, frame, profile]);
-  return trace?.v21 ? <ExecutionTrace21Panel result={trace.v21} /> : trace?.v2 ? <ExecutionTraceV2Panel result={trace.v2} />
-    : trace?.v1 ? <ExecutionTracePanel result={trace.v1} /> : null;
+  return trace?.v21 ? <ExecutionTrace21Panel result={trace.v21} position={position} /> : trace?.v2 ? <ExecutionTraceV2Panel result={trace.v2} position={position} />
+    : trace?.v1 ? <ExecutionTracePanel result={trace.v1} position={position} /> : null;
 }
 
 export function executionSettingsLabel(profile: Profile, sliceDemand: boolean) {
