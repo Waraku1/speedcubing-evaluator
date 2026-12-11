@@ -1,8 +1,10 @@
 "use client";
+import { Text, useLocale } from "@/components/i18n/Locale";
 
 import Link from "next/link";
 import { useState } from "react";
 import { CubeNet } from "@/components/cube/CubeNet";
+import { DraftValidationMessage } from "@/components/cube/CubeValidationSummary";
 import { CubeNetEditor } from "@/components/cube/CubeNetEditor";
 import { assertPhysicallySolvableCubeFaceletsV1 } from "@/lib/cube/cubeFaceletValidationV1";
 import { centerKey } from "@/lib/goal-search/physical";
@@ -18,6 +20,7 @@ const modes = [
 export function SolverInputPanel({ method, draft, onChange, disabled }: {
   method: SolverMethod; draft: InputDraft; onChange: (change: Partial<InputDraft>, commit?: boolean) => void; disabled: boolean;
 }) {
+  const { t: localize } = useLocale();
   const [preview, setPreview] = useState<ReturnType<typeof generateScramble> | null>(null);
   const [error, setError] = useState("");
   const [token, setToken] = useState<CubeDraftTokenV1>("N");
@@ -29,8 +32,7 @@ export function SolverInputPanel({ method, draft, onChange, disabled }: {
   const frameKey = `${draft.down}/${draft.front}/${draft.basis}/${draft.scramble}`;
   const [previewFrame, setPreviewFrame] = useState("");
   const currentPreview = frameKey === previewFrame ? preview : null;
-  const basisLabel = method === "cfop" ? "標準の URFDLB 配置" : draft.basis === "spatial"
-    ? "指定した固定フレームで保持した配置" : "標準の URFDLB 配置";
+  const basisLabel = localize(`copy.basis.${method === "cfop" ? "canonical" : draft.basis}`);
   function generate() {
     try {
       setPreview(generateScramble(draft.scramble, draft, method));
@@ -43,62 +45,65 @@ export function SolverInputPanel({ method, draft, onChange, disabled }: {
   }
 
   return <section className="solver-panel input-panel" aria-labelledby="solver-input-title">
-    <div className="panel-heading"><h2 id="solver-input-title">キューブ入力</h2><p>入力基準 · {basisLabel}</p></div>
+    <div className="panel-heading"><h2 id="solver-input-title"><Text id="ui.cubeInput" /></h2><p><Text id="ui.basisPrefix" />{" "}{basisLabel}</p></div>
     <fieldset className="solver-inputs" disabled={disabled}>
-      <legend className="sr-only">入力方法</legend>
-      <div className="input-modes">{modes.map(([id, label]) => <label key={id}>
+      <legend className="sr-only"><Text id="ui.inputMode" /></legend>
+      <div className="input-modes">{modes.map(([id]) => <label key={id}>
         <input type="radio" name="solver-input-mode" value={id} checked={draft.entry === id} onChange={() => {
           setError(""); setPreview(null); onChange({ entry: id });
-        }} /><span>{label}</span>
+        }} /><span>{localize(`copy.input.${id}`)}</span>
       </label>)}</div>
+      <details className="input-context-help"><summary><Text id="guide.input" /></summary>
+        <p><Text id="guide.input.basis" /></p>
+        <p><Text id="guide.input.unknown" /></p>
+      </details>
       {draft.entry === "scramble" && <>
-        <label><span lang="en">Scramble notation</span><textarea rows={2} spellCheck={false} autoCapitalize="off"
+        <label><span><Text id="ui.scrambleNotation" /></span><textarea rows={2} spellCheck={false} autoCapitalize="off"
           placeholder="R U R' U2" value={draft.scramble} onChange={event => {
             setError(""); setPreview(null); onChange({ scramble: event.target.value, edited: true });
           }} aria-describedby="scramble-help" /></label>
-        <p id="scramble-help" className="small-note">完成状態に記号を順番に適用します。外層、M/E/S、ワイド、x/y/z と、既存の小文字ワイド表記を使用できます。</p>
+        <p id="scramble-help" className="small-note"><Text id="ui.scrambleHelp" /></p>
         <div className="search-controls">
-          <button type="button" onClick={generate}>プレビュー</button>
+          <button type="button" onClick={generate}><Text id="ui.preview" /></button>
           <button type="button" disabled={!currentPreview} onClick={() => {
             if (currentPreview) {
               onChange({ facelets: currentPreview.facelets, edited: true }, true);
               setPreview(null);
               setError("");
             }
-          }}>Apply Scramble</button>
+          }}><Text id="ui.applyScramble" /></button>
         </div>
         {currentPreview && <div className="scramble-preview" data-testid="scramble-preview">
           <p className="mono">{currentPreview.notation}</p>
-          <CubeNet state={currentPreview.physical} label="スクランブル適用前のプレビュー" />
-          <p>プレビューのセンター · <code>{currentPreview.centers}</code></p>
-          {currentPreview.physical !== currentPreview.facelets && <p className="small-note">CFOP への適用時は、同じキューブを標準センターの配置に戻します。</p>}
+          <CubeNet state={currentPreview.physical} label={localize("ui.scrambleCube")} />
+          <p><Text id="ui.previewCenters" />{" "}<code>{currentPreview.centers}</code></p>
+          {currentPreview.physical !== currentPreview.facelets && <p className="small-note"><Text id="ui.scrambleNormalize" /></p>}
         </div>}
       </>}
       {draft.entry === "editor" && (canEdit ? <>
         <CubeNetEditor draft={stickers} selectedToken={token} activeStickerIndex={activeSticker} disabled={disabled}
           onSelectToken={setToken} onActivateSticker={setActiveSticker} paletteName="solver-sticker-palette"
           onEditSticker={(index, color) => onChange({ facelets: updateCubeDraftTokenV1(stickers, index, color).join(""), edited: true }, true)} />
-        <p role="status" lang="en">{validation?.message}</p>
+        <p role="status">{validation && <DraftValidationMessage validation={validation} />}</p>
       </> : <div className="solver-note">
-        <p>この状態は固定センターのエディターでは編集できません。現在の入力を保持しています。</p>
-        <p>Facelets で編集するか、Scramble で別の状態をプレビューしてください。</p>
+        <p><Text id="ui.editorCannotEdit" /></p>
+        <p><Text id="ui.editorAlternatives" /></p>
       </div>)}
       {draft.entry === "scanner" && <div className="solver-note">
-        <p>2 つの持ち方で撮影し、全ステッカーを確認します。Evaluate に戻ったらキューブを Solver に転送できます。</p>
-        <Link href="/detect" prefetch={false}>Scanner を開く →</Link>
+        <p><Text id="ui.scannerHandoff" /></p>
+        <Link href="/detect" prefetch={false}><Text id="ui.openScanner" /></Link>
       </div>}
       {draft.entry === "facelets" && <>
-        <label><span lang="en">URFDLB facelets</span><textarea data-testid="state-string-input" rows={3} spellCheck={false}
+        <label><span><Text id="ui.facelets" /></span><textarea data-testid="state-string-input" rows={3} spellCheck={false}
           value={draft.facelets} onChange={event => onChange({ facelets: event.target.value, edited: true }, true)} /></label>
-        <p className="small-note">各面 9 文字、合計 54 文字。<code>N</code> は未確認のステッカーです。</p>
+        <p className="small-note"><Text id="ui.faceletCount" /><code>N</code>{" "}<Text id="ui.faceletUnknown" /></p>
       </>}
-      {method !== "cfop" && draft.entry !== "scanner" && <label className="basis-control">入力基準
-        <select aria-label="Input coordinates" value={draft.basis} onChange={event => {
+      {method !== "cfop" && draft.entry !== "scanner" && <label className="basis-control"><Text id="ui.basis" /><select aria-label={localize("ui.basisAria")} value={draft.basis} onChange={event => {
           const basis = event.target.value === "spatial" ? "spatial" : "canonical";
-          if (basis !== draft.basis && window.confirm("現在の文字列を、選択した入力基準で読み直します。続けますか？")) {
+          if (basis !== draft.basis && window.confirm(localize("copy.basisConfirm"))) {
             setPreview(null); onChange({ basis, edited: true }, true);
           }
-        }}><option value="canonical">標準の URFDLB 配置</option><option value="spatial">指定フレームで保持した配置</option></select>
+        }}><option value="canonical"><Text id="ui.canonicalBasis" /></option><option value="spatial"><Text id="ui.spatialBasis" /></option></select>
       </label>}
     </fieldset>
     {error && <p role="alert" className="error-message" data-testid="scramble-error">{error}</p>}
@@ -106,12 +111,12 @@ export function SolverInputPanel({ method, draft, onChange, disabled }: {
 }
 
 export function cfopInputStatus(facelets: string) {
-  if (!facelets.trim()) return "キューブを入力してください。";
-  if (facelets.includes("N")) return "未確認のステッカーをすべて確認してください。";
+  if (!facelets.trim()) return "readiness.input" as const;
+  if (facelets.includes("N")) return "readiness.unknown" as const;
   try {
     assertPhysicallySolvableCubeFaceletsV1(facelets);
     return "";
   } catch {
-    return "54 文字の色、固定センター、キューブの物理的な整合性を確認してください。";
+    return "readiness.invalid" as const;
   }
 }

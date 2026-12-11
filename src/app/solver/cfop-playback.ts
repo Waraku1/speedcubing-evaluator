@@ -1,72 +1,150 @@
 import { applyMoves, SOLVED_STATE } from "@/lib/cube/moves";
-import { isAlignedCrossSolved, isF2LSolved, isOLLSolved } from "@/lib/cfop-solver/detection";
+import { ALL_F2L_SLOTS, isAlignedCrossSolved, isF2LSolved, isF2LSlotSolved, isOLLSolved } from "@/lib/cfop-solver/detection";
+import { classifyCfopCase, type CaseClassification } from "@/lib/cfop-cases/recognition";
 import { parseCFOPResponseV1, serializeCFOPRequestV1 } from "@/lib/ui/cfopCube";
+import { parseCFOPAlternativesResponseV1, serializeCFOPAlternativesRequestV1 } from "@/lib/ui/cfopAlternativesCube";
+import type { CFOPAlternativeV1 } from "@/types/cfop-alternatives-v1";
+import type { CFOPF2LSlotV1, CFOPResultV1 } from "@/types/cfop-v1";
 import type { MoveV1 } from "@/types/solver-v1";
 
 const PHASES = ["cross", "f2l", "oll", "pll"] as const;
 export type WorkbenchGoal = (typeof PHASES)[number];
 export type WorkbenchMode = "complete" | "partial";
 
-type Step = {
-  phase: WorkbenchGoal;
-  label: string;
+export type Segment = {
+  phase: WorkbenchGoal | "auf";
+  slot?: CFOPF2LSlotV1;
+  start: number;
+  end: number;
   moves: readonly MoveV1[];
   htm: number;
+  qtm: number;
+  stateBefore: string;
   stateAfter: string;
+  classification?: CaseClassification;
+  technique?: string;
+  sourceIds: readonly string[];
+  intermediate?: { index: number; classification: CaseClassification };
 };
 
-export async function loadCFOPPlayback(
-  facelets: string,
-  mode: WorkbenchMode,
-  partialGoal: WorkbenchGoal,
-  signal: AbortSignal,
-) {
-  const goal = mode === "complete" ? "pll" : partialGoal;
-  const cross = isAlignedCrossSolved(facelets).solved;
-  const f2l = cross && isF2LSolved(facelets).solved;
-  const reached = { cross, f2l, oll: f2l && isOLLSolved(facelets), pll: facelets === SOLVED_STATE };
-  const steps: Step[] = [];
-  const phases: Step[] = [];
-  let state = facelets;
+const cost = (moves: readonly MoveV1[]) => moves.reduce((sum, move) => sum + (move.endsWith("2") ? 2 : 1), 0);
 
-  if (!reached[goal]) {
-    const response = await fetch("/api/cfop", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(serializeCFOPRequestV1(facelets)),
-      signal,
-    });
-    const { result } = parseCFOPResponseV1(await response.json(), response.ok);
+type PhaseInput = {
+  moves: readonly MoveV1[]; caseId?: string; algorithmIds?: readonly string[];
+};
+type CandidateInput = {
+  ordinal: number;
+  strategy: CFOPAlternativeV1["strategy"];
+  phases: Record<WorkbenchGoal, PhaseInput> & { f2l: {
+    solvedOrder: readonly CFOPF2LSlotV1[];
+    stages: readonly { slot: CFOPF2LSlotV1; moves: readonly MoveV1[]; macroIds?: readonly string[] }[];
+  }};
+  solution: { moves: readonly MoveV1[] };
+};
 
-    for (const phase of PHASES.slice(0, PHASES.indexOf(goal) + 1)) {
-      const { moves, htm } = result.phases[phase];
-      const stateAfter = applyMoves(state, [...moves]);
-      const row = { phase, label: phase.toUpperCase(), moves, htm, stateAfter };
-      phases.push(row);
-      if (phase === "f2l") {
-        const { slots, solvedOrder } = result.phases.f2l;
-        for (const slot of solvedOrder) {
-          const entry = slots.find(item => item.slot === slot);
-          if (!entry) throw new Error("Verified CFOP response is missing an F2L slot.");
-          state = applyMoves(state, [...entry.moves]);
-          steps.push({ phase, label: `F2L ${slot}`, moves: entry.moves, htm: entry.htm, stateAfter: state });
-        }
-        if (state !== stateAfter) throw new Error("F2L playback does not match the verified phase.");
-      } else if (moves.length) {
-        steps.push(row);
+export function canonicalCandidate(result: CFOPResultV1): CandidateInput {
+  return { ordinal: 1, strategy: "DEFAULT", solution: result.solution, phases: {
+    ...result.phases, f2l: { ...result.phases.f2l, stages: result.phases.f2l.slots },
+  }};
+}
+
+function isReached(state: string, goal: WorkbenchGoal) {
+  if (goal === "pll") return state === SOLVED_STATE;
+  if (!isAlignedCrossSolved(state).solved) return false;
+  if (goal === "cross") return true;
+  if (!isF2LSolved(state).solved) return false;
+  return goal === "f2l" || isOLLSolved(state);
+}
+
+export function buildCandidate(initialState: string, goal: WorkbenchGoal, input?: CandidateInput) {
+  const reached = isReached(initialState, goal);
+  const playback = [initialState];
+  const moves: MoveV1[] = [];
+  const segments: Segment[] = [];
+  const phaseLengths = { cross: 0, f2l: 0, oll: 0, pll: 0 };
+  const lastState = () => playback[playback.length - 1];
+  function append(phase: Segment["phase"], sequence: readonly MoveV1[], slot?: CFOPF2LSlotV1,
+    sourceIds: readonly string[] = [], technique?: string, classificationOverride?: CaseClassification) {
+    const start = moves.length;
+    const stateBefore = lastState();
+    const classification = classificationOverride ?? (phase === "cross" ? undefined
+      : phase === "auf" ? { kind: "auf", phase: "PLL" } as const : classifyCfopCase(stateBefore, phase, slot));
+    for (const move of sequence) {
+      playback.push(applyMoves(lastState(), [move]));
+      moves.push(move);
+    }
+    let intermediate;
+    if (classification?.kind === "extraction") {
+      for (let index = start + 1; index < moves.length; index++) {
+        const actual = classifyCfopCase(playback[index], "f2l", slot);
+        if (actual.kind === "f2l") { intermediate = { index, classification: actual }; break; }
       }
-      state = stateAfter;
+    }
+    segments.push({ phase, slot, moves: sequence, start, end: moves.length, htm: sequence.length,
+      qtm: cost(sequence), stateBefore, stateAfter: lastState(), classification, technique, sourceIds, intermediate });
+  }
+  const phases = PHASES.slice(0, PHASES.indexOf(goal) + 1);
+  for (const phase of phases) {
+    const details = input?.phases[phase];
+    const sequence = details?.moves ?? [];
+    phaseLengths[phase] = sequence.length;
+    if (phase === "f2l") {
+      const info = input?.phases.f2l;
+      const stages = info?.solvedOrder.map(slot => {
+        const item = info.stages.find(stage => stage.slot === slot);
+        if (!item) throw new Error("Missing verified F2L slot.");
+        return item;
+      }) ?? [];
+      if (stages.flatMap(stage => stage.moves).join(" ") !== sequence.join(" ")) throw new Error("F2L move boundaries disagree.");
+      const initiallySolved = ALL_F2L_SLOTS.filter(slot => isF2LSlotSolved(lastState(), slot) && !info?.solvedOrder.includes(slot));
+      for (const slot of initiallySolved) append(phase, [], slot);
+      for (const stage of stages) append(phase, stage.moves, stage.slot, stage.macroIds);
+    } else if (phase === "pll" && sequence.length && sequence.at(-1)?.startsWith("U") &&
+      classifyCfopCase(applyMoves(lastState(), sequence.slice(0, -1)), "pll").kind === "auf") {
+      if (sequence.length > 1) append(phase, sequence.slice(0, -1), undefined, details?.algorithmIds, details?.caseId);
+      append("auf", sequence.slice(-1), undefined, sequence.length === 1 ? details?.algorithmIds : [],
+        sequence.length === 1 ? details?.caseId : undefined);
+    } else {
+      append(phase, sequence, undefined, details?.algorithmIds, details?.caseId);
     }
   }
-
+  if (input && goal === "pll" && moves.join(" ") !== input.solution.moves.join(" ")) throw new Error("Playback moves disagree with the verified solution.");
+  if (!isReached(lastState(), goal)) throw new Error("Playback did not reach the requested goal.");
   return {
-    mode, goal, steps, phases,
-    initialState: facelets,
-    finalState: state,
-    solved: state === SOLVED_STATE,
-    alreadyReached: reached[goal],
-    moves: phases.flatMap(phase => phase.moves),
+    id: moves.join(" "), ordinal: input?.ordinal ?? 1, strategy: input?.strategy ?? "DEFAULT",
+    segments, playback, moves, phaseLengths, htm: moves.length, qtm: cost(moves),
+    solvedOrder: input?.phases.f2l.solvedOrder ?? [], initialState, finalState: lastState(), reached,
   };
+}
+
+export type CompleteCandidate = ReturnType<typeof buildCandidate>;
+export type CandidateOrder = "preferred" | "generation" | "qtm";
+export function sortCandidates(candidates: readonly CompleteCandidate[], order: CandidateOrder) {
+  return [...candidates].sort((a, b) => (order === "generation" ? a.ordinal - b.ordinal
+    : order === "qtm" ? a.qtm - b.qtm || a.htm - b.htm : a.htm - b.htm || a.qtm - b.qtm)
+    || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
+export async function loadCFOPPlayback(facelets: string, mode: WorkbenchMode, partialGoal: WorkbenchGoal, signal: AbortSignal) {
+  const goal = mode === "complete" ? "pll" : partialGoal;
+  if (isReached(facelets, goal)) return { mode, goal, candidates: [buildCandidate(facelets, goal)], fallback: false };
+  async function request(path: string, payload: unknown) {
+    signal.throwIfAborted();
+    const response = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), signal });
+    return { body: await response.json() as unknown, ok: response.ok };
+  }
+  if (mode === "complete") {
+    try {
+      const { body, ok } = await request("/api/cfop/alternatives", serializeCFOPAlternativesRequestV1(facelets, 4));
+      const { alternatives } = parseCFOPAlternativesResponseV1(body, ok);
+      return { mode, goal, candidates: sortCandidates(alternatives.map(item => buildCandidate(facelets, goal, item)), "preferred"), fallback: false };
+    } catch {
+      signal.throwIfAborted();
+    }
+  }
+  const { body, ok } = await request("/api/cfop", serializeCFOPRequestV1(facelets));
+  const { result } = parseCFOPResponseV1(body, ok);
+  return { mode, goal, candidates: [buildCandidate(facelets, goal, canonicalCandidate(result))], fallback: mode === "complete" };
 }
 
 export type WorkbenchResult = Awaited<ReturnType<typeof loadCFOPPlayback>>;

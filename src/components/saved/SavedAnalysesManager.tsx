@@ -1,4 +1,5 @@
 "use client";
+import { Text } from "@/components/i18n/Locale";
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -90,25 +91,25 @@ export function SavedAnalysesManager() {
     <section aria-labelledby="saved-list-heading" className={styles.listPanel}>
       <div className={styles.listHeading}>
         <div>
-          <p className={styles.eyebrow}>Private account storage</p>
-          <h2 id="saved-list-heading">Your saved snapshots</h2>
+          <p className={styles.eyebrow}><Text id="ui.privateStorage" /></p>
+          <h2 id="saved-list-heading"><Text id="ui.snapshotList" /></h2>
         </div>
-        <Link className={styles.primaryLink} href="/">Run a new evaluation</Link>
+        <Link className={styles.primaryLink} href="/"><Text id="ui.newEvaluation" /></Link>
       </div>
 
       {status === "LOADING" && items.length === 0 ? (
-        <p aria-live="polite">Loading saved analyses…</p>
+        <p aria-live="polite"><Text id="ui.loadingAnalyses" /></p>
       ) : null}
       {status === "ERROR" && items.length === 0 ? (
         <div className={styles.errorMessage} role="alert">
           <p>{error}</p>
-          <button onClick={() => void load()} type="button">Try again</button>
+          <button onClick={() => void load()} type="button"><Text id="ui.tryAgain" /></button>
         </div>
       ) : null}
       {status === "READY" && items.length === 0 ? (
         <div className={styles.emptyState}>
-          <h3>No saved analyses yet</h3>
-          <p>Run an evaluation, then save its server-produced snapshot.</p>
+          <h3><Text id="ui.noSavedAnalyses" /></h3>
+          <p><Text id="ui.savedAnalysesEmpty" /></p>
         </div>
       ) : null}
 
@@ -117,20 +118,19 @@ export function SavedAnalysesManager() {
           {items.map((item) => (
             <li key={item.id}>
               <div>
-                <h3>{item.label ?? "Untitled analysis"}</h3>
-                <p>
-                  Saved {new Date(item.createdAt).toLocaleString()} · {item.hasCfop ? "CFOP included" : "CFOP not included"}
+                <h3>{item.label ?? <Text id="ui.untitledAnalysis" />}</h3>
+                <p><Text id="ui.savedStatus" />{" "}{new Date(item.createdAt).toLocaleString()} · {item.hasCfop ? <Text id="ui.cfopIncluded" /> : <Text id="ui.cfopExcluded" />}
                 </p>
                 <p className="mono">{item.cubeState.stateId}</p>
               </div>
               <div className={styles.itemActions}>
-                <Link href={`/saved/${item.id}`}>Open</Link>
+                <Link href={`/saved/${item.id}`}><Text id="ui.open" /></Link>
                 <button
                   disabled={deletingId !== null}
                   onClick={() => void remove(item)}
                   type="button"
                 >
-                  {deletingId === item.id ? "Deleting…" : "Delete"}
+                  {deletingId === item.id ? <Text id="ui.deleting" /> : <Text id="ui.delete" />}
                 </button>
               </div>
             </li>
@@ -148,7 +148,7 @@ export function SavedAnalysesManager() {
           onClick={() => void load(nextCursor)}
           type="button"
         >
-          {status === "LOADING" ? "Loading…" : "Load more"}
+          {status === "LOADING" ? <Text id="ui.loading" /> : <Text id="ui.loadMore" />}
         </button>
       )}
     </section>

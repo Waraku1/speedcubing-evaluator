@@ -1,3 +1,4 @@
+import { Text } from "@/components/i18n/Locale";
 import type { RefObject } from "react";
 
 import type { ScanPoseNumberV1 } from "../../lib/detect/scanPoseV1";
@@ -27,15 +28,12 @@ export function CameraViewport({
     <section aria-labelledby="camera-heading" className={styles.cameraPanel}>
       <div className={styles.cameraHeading}>
         <div>
-          <p className={styles.stepLabel}>Pose {pose} of 2</p>
-          <h2 id="camera-heading">Match the three center guides</h2>
+          <p className={styles.stepLabel}><Text id="ui.pose" />{" "}{pose}{" "}<Text id="ui.ofTwo" /></p>
+          <h2 id="camera-heading"><Text id="ui.matchCenters" /></h2>
         </div>
-        <span className={styles.localBadge}>Local processing</span>
+        <span className={styles.localBadge}><Text id="ui.localProcessing" /></span>
       </div>
-      <p className={styles.cameraInstruction}>
-        Keep the cube upright in the outside view shown. The preview is not
-        mirrored: move the cube in the same direction you see on screen.
-      </p>
+      <p className={styles.cameraInstruction}><Text id="ui.cameraHold" /></p>
       <div className={styles.viewport} data-active={active}>
         <video
           aria-hidden="true"

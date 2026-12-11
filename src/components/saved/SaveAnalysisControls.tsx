@@ -1,4 +1,5 @@
 "use client";
+import { Text } from "@/components/i18n/Locale";
 
 import Link from "next/link";
 import { signIn } from "next-auth/react";
@@ -35,15 +36,13 @@ export function SaveAnalysisControls({ facelets }: Readonly<{ facelets: string }
   if (!authenticated) {
     return (
       <section aria-labelledby="save-analysis-heading" className={styles.savePanel}>
-        <h3 id="save-analysis-heading">Save this analysis</h3>
-        <p>Sign in with GitHub to keep this verified result as an immutable snapshot.</p>
+        <h3 id="save-analysis-heading"><Text id="ui.saveThisAnalysis" /></h3>
+        <p><Text id="ui.analysisSignIn" /></p>
         <button
           className={styles.primaryButton}
           onClick={() => void signIn("github", { callbackUrl: "/" })}
           type="button"
-        >
-          Sign in to save
-        </button>
+        ><Text id="ui.signInToSave" /></button>
       </section>
     );
   }
@@ -98,10 +97,10 @@ export function SaveAnalysisControls({ facelets }: Readonly<{ facelets: string }
 
   return (
     <section aria-labelledby="save-analysis-heading" className={styles.savePanel}>
-      <h3 id="save-analysis-heading">Save this analysis</h3>
-      <p>Store a server-produced snapshot under your signed-in account.</p>
+      <h3 id="save-analysis-heading"><Text id="ui.saveThisAnalysis" /></h3>
+      <p><Text id="ui.snapshotStorage" /></p>
       <label className={styles.field}>
-        <span>Optional label</span>
+        <span><Text id="ui.optionalLabel" /></span>
         <input
           aria-describedby="saved-label-count"
           disabled={status === "SAVING"}
@@ -110,17 +109,14 @@ export function SaveAnalysisControls({ facelets }: Readonly<{ facelets: string }
         />
       </label>
       <p className={characterCount > 120 ? styles.fieldError : styles.fieldHint} id="saved-label-count">
-        {characterCount} of 120 Unicode characters
-      </p>
+        {characterCount}{" "}<Text id="ui.labelLength" /></p>
       <label className={styles.checkField}>
         <input
           checked={includeCfop}
           disabled={status === "SAVING"}
           onChange={(event) => setIncludeCfop(event.target.checked)}
           type="checkbox"
-        />
-        Include a server-generated CFOP snapshot
-      </label>
+        /><Text id="ui.includeCfop" /></label>
       <div className={styles.actions}>
         <button
           className={styles.primaryButton}
@@ -128,14 +124,13 @@ export function SaveAnalysisControls({ facelets }: Readonly<{ facelets: string }
           onClick={() => void save()}
           type="button"
         >
-          {status === "SAVING" ? "Saving…" : "Save analysis"}
+          {status === "SAVING" ? <Text id="ui.saving" /> : <Text id="ui.saveAnalysis" />}
         </button>
-        <Link href="/saved">View saved analyses</Link>
+        <Link href="/saved"><Text id="ui.viewAnalyses" /></Link>
       </div>
       <div aria-live="polite">
         {status === "SAVED" && savedId !== null ? (
-          <p className={styles.successMessage}>
-            Saved as an immutable snapshot. <Link href={`/saved/${savedId}`}>Open saved analysis</Link>
+          <p className={styles.successMessage}><Text id="ui.snapshotSaved" />{" "}<Link href={`/saved/${savedId}`}><Text id="ui.openAnalysis" /></Link>
           </p>
         ) : null}
         {status === "ERROR" && error !== null ? (

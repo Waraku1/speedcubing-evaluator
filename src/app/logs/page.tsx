@@ -1,3 +1,4 @@
+import { Text } from "@/components/i18n/Locale";
 import type { Metadata } from "next";
 
 import { ProcedureLogsManager } from "../../components/procedures/ProcedureLogsManager";
@@ -15,17 +16,13 @@ export default async function ProcedureLogsPage() {
   const authUser = await getAuthUserV1();
   return (
     <>
-      <a className="skip-link" href="#procedure-logs-main">
-        Skip to saved procedures
-      </a>
+      <a className="skip-link" href="#procedure-logs-main"><Text id="ui.skipProcedures" /></a>
       <WorkbenchHeader authUser={authUser} callbackUrl="/logs" />
-      <main lang="en" className="app-main" id="procedure-logs-main" tabIndex={-1}>
+      <main className="app-main" id="procedure-logs-main" tabIndex={-1}>
         {authUser === null ? (
           <div className="app-error">
-            <h2>Sign in to view saved procedures</h2>
-            <p>
-              Your private verified procedures are available only to your GitHub-authenticated AES account.
-            </p>
+            <h2><Text id="ui.signInProcedures" /></h2>
+            <p><Text id="ui.privateProcedureAccount" /></p>
           </div>
         ) : (
           <ProcedureLogsManager />

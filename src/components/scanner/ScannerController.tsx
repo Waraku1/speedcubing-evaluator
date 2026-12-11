@@ -1,4 +1,6 @@
 "use client";
+import { isMessageKey } from "@/lib/i18n/messages";
+import { Text, useLocale } from "@/components/i18n/Locale";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -7,7 +9,6 @@ import { useEffect, useRef, useState } from "react";
 import {
   SCANNER_RUNTIME_LIMITS_V1,
   ScannerRuntimeV1,
-  type ScannerRuntimeFailureV1,
 } from "../../lib/detect/scannerRuntimeV1";
 import {
   combineCanonicalPoseCapturesV1,
@@ -37,26 +38,8 @@ export type ScannerStateV1 =
   | "ERROR"
   | "CANCELLED";
 
-const FAILURE_MESSAGES: Readonly<Record<ScannerRuntimeFailureV1, string>> = {
-  UNSUPPORTED_BROWSER:
-    "This browser cannot run the local camera scanner. Manual entry remains available.",
-  CAMERA_DENIED:
-    "Camera permission was not granted. No model was loaded. You can retry or use manual entry.",
-  CAMERA_FAILED:
-    "The camera could not start. Check whether another app is using it, then retry.",
-  MODEL_LOAD_FAILED:
-    "The local scanner model could not load. Stop and retry, or use manual entry.",
-  MODEL_LOAD_TIMEOUT:
-    "The local scanner model did not become ready within 45 seconds.",
-  INFERENCE_FAILED:
-    "Local cube detection stopped after an inference error. No draft was submitted.",
-  INFERENCE_TIMEOUT:
-    "A local inference exceeded the two-second safety limit, so scanning stopped.",
-  VISIBILITY_LOST:
-    "Scanning stopped when this page lost visibility. Retry when you are ready.",
-};
-
 export function ScannerController() {
+  const { t: localize } = useLocale();
   const router = useRouter();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -68,8 +51,8 @@ export function ScannerController() {
   const handoffInFlightRef = useRef(false);
   const retryRef = useRef<HTMLButtonElement | null>(null);
   const [state, setState] = useState<ScannerStateV1>("IDLE");
-  const [message, setMessage] = useState(
-    "The camera and local model are off until you choose Start camera."
+  const [message, setMessage] = useState<string>(
+    "copy.scanInitial"
   );
   const [nextPose, setNextPose] = useState<ScanPoseNumberV1>(1);
   const [acceptedSamples, setAcceptedSamples] = useState(0);
@@ -103,19 +86,19 @@ export function ScannerController() {
     setAcceptedSamples(0);
     setStorageError(null);
     setState("PERMISSION");
-    setMessage("Waiting for camera permission. The model is still unloaded.");
+    setMessage("copy.permission");
 
     void runtime().start(videoRef.current, canvasRef.current, {
       onStatus: (status) => {
         if (status === "PERMISSION") {
           setState("PERMISSION");
-          setMessage("Waiting for camera permission. The model is still unloaded.");
+          setMessage("copy.permission");
         } else if (status === "MODEL_LOADING") {
           setState("MODEL_LOADING");
-          setMessage("Camera ready. Loading the local scanner model in a worker.");
+          setMessage("copy.loadingModel");
         } else {
           setState("READY");
-          setMessage("Ready for pose 1. Match White on top, Red left, and Blue right.");
+          setMessage("copy.pose1");
         }
       },
       onFrame: () => undefined,
@@ -129,7 +112,7 @@ export function ScannerController() {
           setAcceptedSamples(0);
           setState("READY");
           setMessage(
-            "Pose 1 accepted. Turn the cube to show Yellow on top, Green left, and Orange right."
+            "copy.pose2"
           );
           return;
         }
@@ -137,18 +120,18 @@ export function ScannerController() {
         const first = firstCaptureRef.current;
         if (first === null) {
           setState("ERROR");
-          setMessage("Pose 1 was unavailable. Stop and retry the two-pose scan.");
+          setMessage("copy.pose1Error");
           void runtimeRef.current?.cleanup();
           return;
         }
         try {
           setReviewDraft(combineCanonicalPoseCapturesV1(first, faces));
           setState("REVIEW");
-          setMessage("Camera stopped. Review every face before using this draft.");
+          setMessage("copy.reviewReady");
           void runtimeRef.current?.cleanup();
         } catch {
           setState("ERROR");
-          setMessage("The two poses could not form a complete canonical draft.");
+          setMessage("copy.combineError");
           void runtimeRef.current?.cleanup();
         }
       },
@@ -156,8 +139,8 @@ export function ScannerController() {
         setState("ERROR");
         setMessage(
           failure === "UNSUPPORTED_BROWSER" && !window.isSecureContext
-            ? "Camera scanning requires HTTPS or localhost. This page is not in a secure context, so camera access is unavailable. Manual entry remains available."
-            : FAILURE_MESSAGES[failure]
+            ? "copy.scannerSecure"
+            : `copy.scanner.${failure}`
         );
       },
       onInitializationDiagnostic: (diagnostic) => {
@@ -176,15 +159,15 @@ export function ScannerController() {
     setState(pose === 1 ? "SCANNING_POSE_1" : "SCANNING_POSE_2");
     setMessage(
       pose === 1
-        ? "Hold White on top, Red left, and Blue right until five stable samples are collected."
-        : "Hold Yellow on top, Green left, and Orange right until five stable samples are collected."
+        ? "copy.pose1Wait"
+        : "copy.pose2Wait"
     );
   }
 
   function cancelScanner(): void {
     void runtimeRef.current?.cleanup();
     setState("CANCELLED");
-    setMessage("Scanner resources were released. No draft was transferred.");
+    setMessage("copy.scanCancelled");
   }
 
   function useReviewedDraft(draft: CubeDraftV1): void {
@@ -197,7 +180,7 @@ export function ScannerController() {
       );
     } catch {
       setStorageError(
-        "The reviewed draft is not valid for transfer. Your review is still here."
+        "copy.storageReview"
       );
       return;
     }
@@ -224,12 +207,15 @@ export function ScannerController() {
         handoffInFlightRef.current = false;
         setHandoffBusy(false);
         setStorageError(
-          "This browser could not safely transfer the reviewed draft. Your review is still here."
+          "copy.storageHandoff"
         );
       }
     })();
   }
 
+  function display(value: string) {
+    return isMessageKey(value) ? localize(value) : value;
+  }
   const cameraActive = !["IDLE", "REVIEW", "ERROR", "CANCELLED"].includes(state);
   const canCapture = state === "READY";
 
@@ -241,11 +227,9 @@ export function ScannerController() {
       data-review-ready={reviewDraft !== null}
       data-scanner-state={state}
     >
-      <nav aria-label="Scanner navigation" className={styles.navigation}>
-        <Link href="/" prefetch={false}>
-          Use manual cube entry
-        </Link>
-        <span>Camera scanning is optional</span>
+      <nav aria-label={localize("ui.scannerNav")} className={styles.navigation}>
+        <Link href="/" prefetch={false}><Text id="ui.manualEntryLink" /></Link>
+        <span><Text id="ui.optionalScanner" /></span>
       </nav>
 
       {state === "IDLE" ? (
@@ -258,7 +242,7 @@ export function ScannerController() {
           initialDraft={reviewDraft}
           onCancel={cancelScanner}
           onUseDraft={useReviewedDraft}
-          storageError={storageError}
+          storageError={storageError === null ? null : display(storageError)}
         />
       ) : (
         <>
@@ -270,7 +254,7 @@ export function ScannerController() {
           />
           <ScannerStatus
             acceptedSamples={acceptedSamples}
-            message={message}
+            message={display(message)}
             requiredSamples={SCANNER_RUNTIME_LIMITS_V1.samplesPerPose}
             state={state}
           />
@@ -280,8 +264,7 @@ export function ScannerController() {
                 className={styles.primaryButton}
                 onClick={beginPose}
                 type="button"
-              >
-                Capture pose {nextPose}
+              ><Text id="ui.capturePose" />{" "}{nextPose}
               </button>
             ) : null}
             {state === "ERROR" || state === "CANCELLED" ? (
@@ -290,18 +273,14 @@ export function ScannerController() {
                 onClick={startScanner}
                 ref={retryRef}
                 type="button"
-              >
-                Try camera again
-              </button>
+              ><Text id="ui.retryCamera" /></button>
             ) : null}
             {state !== "IDLE" && state !== "CANCELLED" ? (
               <button
                 className={styles.secondaryButton}
                 onClick={cancelScanner}
                 type="button"
-              >
-                Cancel scan
-              </button>
+              ><Text id="ui.cancelScan" /></button>
             ) : null}
           </div>
         </>

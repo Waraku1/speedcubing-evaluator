@@ -1,4 +1,5 @@
 "use client";
+import { Text, useLocale } from "@/components/i18n/Locale";
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -13,6 +14,7 @@ import { EvaluationResultPanel } from "../results/EvaluationResultPanel";
 import styles from "./saved.module.css";
 
 export function SavedAnalysisDetailView({ id }: Readonly<{ id: string }>) {
+  const { t: localize } = useLocale();
   const [detail, setDetail] = useState<SavedAnalysisDetailClientV1 | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [traceExpanded, setTraceExpanded] = useState(false);
@@ -49,26 +51,23 @@ export function SavedAnalysisDetailView({ id }: Readonly<{ id: string }>) {
   if (error !== null) {
     return (
       <div className={styles.errorMessage} role="alert">
-        <h2>Saved analysis unavailable</h2>
+        <h2><Text id="ui.analysisUnavailable" /></h2>
         <p>{error}</p>
-        <Link href="/saved">Return to saved analyses</Link>
+        <Link href="/saved"><Text id="ui.backAnalyses" /></Link>
       </div>
     );
   }
-  if (detail === null) return <p aria-live="polite">Loading saved snapshot…</p>;
+  if (detail === null) return <p aria-live="polite"><Text id="ui.loadingSnapshot" /></p>;
 
   return (
     <div className={styles.detailLayout}>
-      <nav aria-label="Saved analysis navigation">
-        <Link href="/saved">← All saved analyses</Link>
+      <nav aria-label={localize("ui.savedAnalysisNav")}>
+        <Link href="/saved"><Text id="ui.allSavedAnalyses" /></Link>
       </nav>
       <div className={styles.snapshotIdentity}>
-        <p className={styles.eyebrow}>Saved snapshot</p>
-        <h2>{detail.savedAnalysis.label ?? "Untitled analysis"}</h2>
-        <p>
-          Stored {new Date(detail.savedAnalysis.createdAt).toLocaleString()}.
-          This page does not run a new evaluation.
-        </p>
+        <p className={styles.eyebrow}><Text id="ui.savedSnapshot" /></p>
+        <h2>{detail.savedAnalysis.label ?? <Text id="ui.untitledAnalysis" />}</h2>
+        <p><Text id="ui.stored" />{" "}{new Date(detail.savedAnalysis.createdAt).toLocaleString()}<Text id="ui.snapshotNotice" /></p>
       </div>
       <EvaluationResultPanel
         facelets={detail.savedAnalysis.cubeState.facelets}

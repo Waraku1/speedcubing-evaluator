@@ -1,4 +1,5 @@
 "use client";
+import { Text, useLocale } from "@/components/i18n/Locale";
 
 import { useEffect, useRef, useState } from "react";
 
@@ -49,7 +50,7 @@ const STRATEGY_LABELS = Object.freeze({
 });
 
 function MoveSequence({ moves }: Readonly<{ moves: readonly string[] }>) {
-  return <span className="mono">{moves.join(" ") || "No moves required"}</span>;
+  return <span className="mono">{moves.join(" ") || <Text id="ui.noMovesRequired" />}</span>;
 }
 
 function AlternativePhaseView({
@@ -63,14 +64,14 @@ function AlternativePhaseView({
     return (
       <>
         <dl className={styles.comparisonMetrics}>
-          <div><dt>Total HTM</dt><dd>{alternative.solution.htm}</dd></div>
-          <div><dt>Total QTM</dt><dd>{alternative.solution.qtm}</dd></div>
+          <div><dt><Text id="ui.totalHtm" /></dt><dd>{alternative.solution.htm}</dd></div>
+          <div><dt><Text id="ui.totalQtm" /></dt><dd>{alternative.solution.qtm}</dd></div>
         </dl>
         <p className={styles.phaseMetrics}>
           Cross {alternative.phases.cross.htm} HTM · F2L {alternative.phases.f2l.htm} HTM ·
           OLL {alternative.phases.oll.htm} HTM · PLL {alternative.phases.pll.htm} HTM
         </p>
-        <p><strong>Complete move sequence</strong></p>
+        <p><strong><Text id="ui.completeMoves" /></strong></p>
         <p><MoveSequence moves={alternative.solution.moves} /></p>
       </>
     );
@@ -80,19 +81,19 @@ function AlternativePhaseView({
     const phase = alternative.phases.f2l;
     return (
       <>
-        <p><strong>F2L moves</strong></p>
+        <p><strong><Text id="ui.f2lMoves" /></strong></p>
         <p><MoveSequence moves={phase.moves} /></p>
         <p className={styles.phaseMetrics}>HTM {phase.htm} · QTM {phase.qtm}</p>
-        <p><strong>Solved order:</strong> {phase.solvedOrder.join(" → ") || "Already solved"}</p>
+        <p><strong><Text id="ui.solvedOrderField" /></strong> {phase.solvedOrder.join(" → ") || <Text id="ui.alreadySolved" />}</p>
         {phase.stages.length === 0 ? (
-          <p>No F2L stages required.</p>
+          <p><Text id="ui.noF2lStages" /></p>
         ) : (
           <ol className={styles.comparisonStages}>
             {phase.stages.map((stage, index) => (
               <li key={`${alternative.ordinal}:${stage.slot}:${index}`}>
-                <strong>{stage.slot} slot</strong>
+                <strong>{stage.slot}{" "}<Text id="ui.slotLabel" /></strong>
                 <p><MoveSequence moves={stage.moves} /></p>
-                <p>Macro IDs: {stage.macroIds.join(" → ") || "None"}</p>
+                <p><Text id="ui.macroIds" />{" "}{stage.macroIds.join(" → ") || <Text id="ui.none" />}</p>
                 <p className={styles.phaseMetrics}>HTM {stage.htm} · QTM {stage.qtm}</p>
               </li>
             ))}
@@ -106,7 +107,7 @@ function AlternativePhaseView({
     const phase = alternative.phases.cross;
     return (
       <>
-        <p><strong>Cross moves</strong></p>
+        <p><strong><Text id="ui.crossMoves" /></strong></p>
         <p><MoveSequence moves={phase.moves} /></p>
         <p className={styles.phaseMetrics}>HTM {phase.htm} · QTM {phase.qtm}</p>
       </>
@@ -119,14 +120,14 @@ function AlternativePhaseView({
 
   return (
     <>
-      <p><strong>{view} moves</strong></p>
+      <p><strong>{view}{" "}<Text id="ui.moves" /></strong></p>
       <p><MoveSequence moves={phase.moves} /></p>
       <p className={styles.phaseMetrics}>HTM {phase.htm} · QTM {phase.qtm}</p>
       <dl className={styles.technicalList}>
-        <div><dt>Case ID</dt><dd>{phase.caseId}</dd></div>
+        <div><dt><Text id="ui.caseId" /></dt><dd>{phase.caseId}</dd></div>
         <div>
-          <dt>Algorithm IDs</dt>
-          <dd>{phase.algorithmIds.join(" → ") || "None"}</dd>
+          <dt><Text id="ui.algorithmIds" /></dt>
+          <dd>{phase.algorithmIds.join(" → ") || <Text id="ui.none" />}</dd>
         </div>
       </dl>
     </>
@@ -137,17 +138,15 @@ function AlternativesComparison({
   facelets,
   result,
 }: Readonly<{ facelets: string; result: CFOPAlternativesResultV1 }>) {
+  const { t: localize } = useLocale();
   const [view, setView] = useState<ComparisonView>("FULL");
 
   return (
     <section aria-labelledby="cfop-alternatives-heading" className={styles.comparisonPanel}>
-      <h4 id="cfop-alternatives-heading">Verified solution alternatives</h4>
-      <p className={styles.supportingCopy}>
-        These alternatives compare verified cube-solution paths only. They are
-        not Human-State or Domain-Demand evaluations.
-      </p>
+      <h4 id="cfop-alternatives-heading"><Text id="ui.verifiedAlternatives" /></h4>
+      <p className={styles.supportingCopy}><Text id="ui.alternativesScope" /></p>
       <div
-        aria-label="Comparison phase"
+        aria-label={localize("ui.comparisonPhase")}
         className={styles.comparisonSelector}
         role="group"
       >
@@ -159,26 +158,23 @@ function AlternativesComparison({
             type="button"
           >
             {candidateView === "FULL"
-              ? "Full"
+              ? <Text id="ui.fullCompare" />
               : candidateView === "CROSS"
                 ? "Cross"
                 : candidateView}
           </button>
         ))}
       </div>
-      <p aria-live="polite" className="sr-only">
-        Showing {view === "FULL" ? "Full" : view} comparison
-      </p>
+      <p aria-live="polite" className="sr-only"><Text id="ui.showing" />{" "}{view === "FULL" ? <Text id="ui.fullCompare" /> : view}{" "}<Text id="ui.comparison" /></p>
       <div className={styles.comparisonGrid} data-testid="cfop-alternatives-result">
         {result.alternatives.map((alternative) => (
           <article className={styles.comparisonCard} key={alternative.ordinal}>
             <h5>
               {alternative.ordinal === 1
-                ? "Current solver result"
+                ? <Text id="ui.solverResult" />
                 : `Alternative ${alternative.ordinal}`}
             </h5>
-            <p className={styles.strategyLabel}>
-              Candidate {alternative.ordinal} · Generation strategy: {STRATEGY_LABELS[alternative.strategy]}
+            <p className={styles.strategyLabel}><Text id="ui.candidate" />{" "}{alternative.ordinal}{" "}<Text id="ui.generationStrategy" />{" "}{STRATEGY_LABELS[alternative.strategy]}
             </p>
             <AlternativePhaseView alternative={alternative} view={view} />
             {view === "FULL" ? (
@@ -191,9 +187,7 @@ function AlternativesComparison({
           </article>
         ))}
       </div>
-      <p className={styles.comparisonSummary}>
-        Generated {result.generatedCount} of up to {result.requestedLimit} requested paths.
-      </p>
+      <p className={styles.comparisonSummary}><Text id="ui.generated" />{" "}{result.generatedCount}{" "}<Text id="ui.ofUpTo" />{" "}{result.requestedLimit}{" "}<Text id="ui.requestPaths" /></p>
     </section>
   );
 }
@@ -204,16 +198,15 @@ function PhaseMoves({ phase }: Readonly<{ phase: CFOPPhaseResultV1 }>) {
       <div className={styles.headingRow}>
         <h4>{phase.phase}</h4>
         <span aria-label={`${phase.phase} verification: Verified`} className={styles.verifiedBadge}>
-          <span aria-hidden="true">✓</span> Verified
-        </span>
+          <span aria-hidden="true">✓</span>{" "}<Text id="ui.verified" /></span>
       </div>
       {phase.moves.length === 0 ? (
-        <p className={styles.emptyPhase}>No moves required</p>
+        <p className={styles.emptyPhase}><Text id="ui.noMovesRequired" /></p>
       ) : (
         <ol aria-label={`${phase.phase} moves`} className={styles.moveList}>
           {phase.moves.map((move, index) => (
             <li className={styles.moveToken} key={`${phase.phase}:${index}:${move}`}>
-              <span className="sr-only">Move {index + 1}: </span>
+              <span className="sr-only"><Text id="ui.move" />{" "}{index + 1}: </span>
               {move}
             </li>
           ))}
@@ -234,11 +227,11 @@ function CFOPResultContent({
     <div className={styles.cfopResult}>
       <dl className={styles.compactMetrics}>
         <div>
-          <dt>Total HTM</dt>
+          <dt><Text id="ui.totalHtm" /></dt>
           <dd>{result.solution.htm}</dd>
         </div>
         <div>
-          <dt>Total QTM</dt>
+          <dt><Text id="ui.totalQtm" /></dt>
           <dd>{result.solution.qtm}</dd>
         </div>
       </dl>
@@ -251,16 +244,16 @@ function CFOPResultContent({
       </div>
 
       <details className={styles.cfopDetails}>
-        <summary>F2L slot details and provenance</summary>
+        <summary><Text id="ui.f2lProvenance" /></summary>
         <dl className={styles.technicalList}>
           <div>
-            <dt>Solved order</dt>
-            <dd>{result.phases.f2l.solvedOrder.join(" → ") || "Already solved"}</dd>
+            <dt><Text id="ui.solvedOrder" /></dt>
+            <dd>{result.phases.f2l.solvedOrder.join(" → ") || <Text id="ui.alreadySolved" />}</dd>
           </div>
           {result.phases.f2l.slots.map((slot) => (
             <div key={slot.slot}>
-              <dt>{slot.slot} slot</dt>
-              <dd className="mono">{slot.moves.join(" ") || "No moves required"}</dd>
+              <dt>{slot.slot}{" "}<Text id="ui.slotLabel" /></dt>
+              <dd className="mono">{slot.moves.join(" ") || <Text id="ui.noMovesRequired" />}</dd>
             </div>
           ))}
           <div>
@@ -268,12 +261,12 @@ function CFOPResultContent({
             <dd>{result.input.inputMode}</dd>
           </div>
           <div>
-            <dt>History usage</dt>
+            <dt><Text id="ui.historyUsage" /></dt>
             <dd>{result.method.historyUsage}</dd>
           </div>
           {requestId === undefined ? null : (
             <div>
-              <dt>Request ID</dt>
+              <dt><Text id="ui.requestId" /></dt>
               <dd className="mono">{requestId}</dd>
             </div>
           )}
@@ -288,17 +281,11 @@ export function SavedHumanStyleSolutionPanel({
 }: Readonly<{ result?: CFOPResultV1 }>) {
   return (
     <section aria-labelledby="saved-cfop-heading" className={styles.section}>
-      <p className={styles.sectionLabel}>Stored separate cube solution information</p>
-      <h3 id="saved-cfop-heading">Human-style CFOP snapshot</h3>
-      <p className={styles.supportingCopy}>
-        This is stored method output from the save operation. Opening this record
-        does not re-run CFOP, and the output remains separate from Human State,
-        Domain Demand, Entropy, Interpretation, and Evaluation.
-      </p>
+      <p className={styles.sectionLabel}><Text id="ui.separateStoredCfop" /></p>
+      <h3 id="saved-cfop-heading"><Text id="ui.humanCfopSnapshot" /></h3>
+      <p className={styles.supportingCopy}><Text id="ui.cfopSnapshotSemantics" /></p>
       {result === undefined ? (
-        <div className={styles.infoNote}>
-          CFOP was not included in this saved snapshot.
-        </div>
+        <div className={styles.infoNote}><Text id="ui.cfopSnapshotMissing" /></div>
       ) : (
         <CFOPResultContent result={result} />
       )}
@@ -437,22 +424,17 @@ export function HumanStyleSolutionPanel({ facelets }: HumanStyleSolutionPanelPro
   return (
     <>
       <section aria-labelledby="cfop-heading" className={styles.section}>
-      <p className={styles.sectionLabel}>Separate cube solution information</p>
-      <h3 id="cfop-heading">Human-style CFOP</h3>
-      <p className={styles.supportingCopy}>
-        Generate Cross, F2L, OLL, and PLL moves directly from this facelet state.
-        No scramble or observed cube history is reconstructed. Verified cube-solution
-        information only. No Human-State observation is attached, so this path does
-        not create a separate Domain-Demand evaluation.
-      </p>
+      <p className={styles.sectionLabel}><Text id="ui.separateCfop" /></p>
+      <h3 id="cfop-heading"><Text id="ui.humanCfop" /></h3>
+      <p className={styles.supportingCopy}><Text id="ui.liveCfopNote" /></p>
 
       <div aria-atomic="true" aria-live="polite" className="sr-only" role="status">
         {status === "LOADING"
-          ? "Generating human-style CFOP solution"
+          ? <Text id="ui.cfopWorking" />
           : status === "SUCCESS"
-            ? "Human-style CFOP solution ready"
+            ? <Text id="ui.cfopReady" />
             : status === "CANCELLED"
-              ? "Human-style CFOP request cancelled"
+              ? <Text id="ui.cfopCanceled" />
               : ""}
       </div>
 
@@ -464,26 +446,24 @@ export function HumanStyleSolutionPanel({ facelets }: HumanStyleSolutionPanelPro
           ref={runRef}
           type="button"
         >
-          {status === "SUCCESS" ? "Regenerate CFOP solution" : "Generate CFOP solution"}
+          {status === "SUCCESS" ? <Text id="ui.regenerateCfop" /> : <Text id="ui.generateCfop" />}
         </button>
         {status === "LOADING" ? (
-          <button className={styles.inlineButton} onClick={cancel} type="button">
-            Cancel CFOP request
-          </button>
+          <button className={styles.inlineButton} onClick={cancel} type="button"><Text id="ui.cancelCfop" /></button>
         ) : null}
       </div>
 
       {status === "LOADING" ? (
         <div className={styles.infoNote} data-testid="cfop-request-status">
-          <strong>Generating human-style phases</strong>
-          <p>The current facelet state is being processed on the server.</p>
+          <strong><Text id="ui.generatingHumanPhases" /></strong>
+          <p><Text id="ui.serverStateProcessing" /></p>
         </div>
       ) : null}
 
       {status === "CANCELLED" ? (
         <div className={styles.infoNote} data-testid="cfop-cancelled-status">
           <strong>CFOP request cancelled</strong>
-          <p>The verified evaluation result remains available.</p>
+          <p><Text id="ui.verifiedKeeps" /></p>
         </div>
       ) : null}
 
@@ -499,23 +479,18 @@ export function HumanStyleSolutionPanel({ facelets }: HumanStyleSolutionPanelPro
           <h4>{error.title}</h4>
           <p>{error.explanation}</p>
           {error.requestId === undefined ? null : (
-            <p>
-              Support request ID: <span className="mono">{error.requestId}</span>
+            <p><Text id="ui.supportId" />{" "}<span className="mono">{error.requestId}</span>
             </p>
           )}
           {error.retryable ? (
-            <button className={styles.inlineButton} onClick={run} type="button">
-              Try CFOP again
-            </button>
+            <button className={styles.inlineButton} onClick={run} type="button"><Text id="ui.retryCfop" /></button>
           ) : null}
         </div>
       ) : null}
 
       {status === "SUCCESS" && result !== null ? (
         <div className={styles.cfopResult} data-testid="cfop-result">
-          <h4 ref={resultRef} tabIndex={-1}>
-            Verified CFOP phase solution
-          </h4>
+          <h4 ref={resultRef} tabIndex={-1}><Text id="ui.verifiedCfopPhases" /></h4>
           <CFOPResultContent requestId={committed?.requestId} result={result} />
           <SaveProcedureControls
             facelets={facelets}
@@ -530,28 +505,22 @@ export function HumanStyleSolutionPanel({ facelets }: HumanStyleSolutionPanelPro
               type="button"
             >
               {alternativesStatus === "SUCCESS"
-                ? "Refresh verified alternatives"
-                : "Compare verified alternatives"}
+                ? <Text id="ui.refreshAlternatives" />
+                : <Text id="ui.compareAlternatives" />}
             </button>
             {alternativesStatus === "LOADING" ? (
               <button
                 className={styles.inlineButton}
                 onClick={cancelAlternatives}
                 type="button"
-              >
-                Cancel alternatives request
-              </button>
+              ><Text id="ui.cancelAlternatives" /></button>
             ) : null}
           </div>
           {alternativesStatus === "LOADING" ? (
-            <div className={styles.infoNote} role="status">
-              Generating bounded verified alternatives…
-            </div>
+            <div className={styles.infoNote} role="status"><Text id="ui.generatingAlternatives" /></div>
           ) : null}
           {alternativesStatus === "CANCELLED" ? (
-            <div className={styles.infoNote} role="status">
-              Alternatives request cancelled. The current solver result remains available.
-            </div>
+            <div className={styles.infoNote} role="status"><Text id="ui.cancelledAlternatives" /></div>
           ) : null}
           {alternativesStatus === "ERROR" && alternativesError !== null ? (
             <div
@@ -567,9 +536,7 @@ export function HumanStyleSolutionPanel({ facelets }: HumanStyleSolutionPanelPro
                   className={styles.inlineButton}
                   onClick={compareAlternatives}
                   type="button"
-                >
-                  Try alternatives again
-                </button>
+                ><Text id="ui.retryAlternatives" /></button>
               ) : null}
             </div>
           ) : null}

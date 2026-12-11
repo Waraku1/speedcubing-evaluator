@@ -1,3 +1,4 @@
+import { Text } from "@/components/i18n/Locale";
 import { type RefObject } from "react";
 
 import { CubeNetEditor } from "../cube/CubeNetEditor";
@@ -38,15 +39,12 @@ export function CubeInputPanel({
     <section aria-labelledby="cube-input-heading" className={styles.inputPanel}>
       <div className={styles.sectionHeading}>
         <div>
-          <p className={styles.stepLabel}>Step 1</p>
-          <h2 id="cube-input-heading">Enter the cube state</h2>
+          <p className={styles.stepLabel}><Text id="ui.stepOne" /></p>
+          <h2 id="cube-input-heading"><Text id="ui.enterState" /></h2>
         </div>
-        <span className={styles.manualBadge}>Manual entry</span>
+        <span className={styles.manualBadge}><Text id="ui.manual" /></span>
       </div>
-      <p className={styles.sectionIntro}>
-        Assign every sticker using canonical U, R, F, D, L, and B tokens.
-        Centers are fixed; unknown stickers remain explicitly marked with ?.
-      </p>
+      <p className={styles.sectionIntro}><Text id="ui.manualHelp" /></p>
       <CubeNetEditor
         activeStickerIndex={activeStickerIndex}
         disabled={disabled}

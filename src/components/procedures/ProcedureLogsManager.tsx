@@ -1,4 +1,5 @@
 "use client";
+import { Text } from "@/components/i18n/Locale";
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -29,8 +30,8 @@ export function ProcedureLogListContent({
   if (items.length === 0) {
     return (
       <div className={styles.emptyState} data-testid="procedure-logs-empty">
-        <h3>No saved procedures yet</h3>
-        <p>Save a complete verified solution from an evaluation result.</p>
+        <h3><Text id="ui.noProcedures" /></h3>
+        <p><Text id="ui.saveProcedureExplainer" /></p>
       </div>
     );
   }
@@ -40,19 +41,17 @@ export function ProcedureLogListContent({
       {items.map((item) => (
         <li key={item.id}>
           <div>
-            <h3>{item.label ?? "Untitled procedure"}</h3>
-            <p className={styles.itemMeta}>
-              Saved {new Date(item.createdAt).toLocaleString()} · {item.htm} HTM · {item.qtm} QTM · {item.moveCount} moves
-            </p>
+            <h3>{item.label ?? <Text id="ui.untitledProcedure" />}</h3>
+            <p className={styles.itemMeta}><Text id="ui.savedStatus" />{" "}{new Date(item.createdAt).toLocaleString()} · {item.htm} HTM · {item.qtm} QTM · {item.moveCount}{" "}<Text id="ui.moves" /></p>
           </div>
           <div className={styles.itemActions}>
-            <Link href={`/logs/${item.id}`}>Open</Link>
+            <Link href={`/logs/${item.id}`}><Text id="ui.open" /></Link>
             <button
               disabled={deletingId !== null}
               onClick={() => onDelete(item)}
               type="button"
             >
-              {deletingId === item.id ? "Deleting…" : "Delete"}
+              {deletingId === item.id ? <Text id="ui.deleting" /> : <Text id="ui.delete" />}
             </button>
           </div>
         </li>
@@ -118,21 +117,19 @@ export function ProcedureLogsManager() {
     <section aria-labelledby="procedure-list-heading" className={styles.listPanel}>
       <div className={styles.listHeading}>
         <div>
-          <p className={styles.eyebrow}>Private verified move procedures</p>
-          <h2 id="procedure-list-heading">Saved procedures</h2>
+          <p className={styles.eyebrow}><Text id="ui.privateProcedures" /></p>
+          <h2 id="procedure-list-heading"><Text id="ui.savedProcedures" /></h2>
         </div>
-        <Link className={styles.primaryLink} href="/">
-          Evaluate a cube
-        </Link>
+        <Link className={styles.primaryLink} href="/"><Text id="ui.evaluateCube" /></Link>
       </div>
 
       {status === "LOADING" && items.length === 0 ? (
-        <p aria-live="polite">Loading saved procedures…</p>
+        <p aria-live="polite"><Text id="ui.loadingProcedures" /></p>
       ) : null}
       {status === "ERROR" && items.length === 0 ? (
         <div className={styles.errorMessage} role="alert">
           <p>{error}</p>
-          <button onClick={() => void load()} type="button">Try again</button>
+          <button onClick={() => void load()} type="button"><Text id="ui.tryAgain" /></button>
         </div>
       ) : null}
       {status === "READY" || items.length > 0 ? (
@@ -153,7 +150,7 @@ export function ProcedureLogsManager() {
           onClick={() => void load(nextCursor)}
           type="button"
         >
-          {status === "LOADING" ? "Loading…" : "Load more"}
+          {status === "LOADING" ? <Text id="ui.loading" /> : <Text id="ui.loadMore" />}
         </button>
       )}
     </section>

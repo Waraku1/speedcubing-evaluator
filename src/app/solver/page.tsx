@@ -16,7 +16,10 @@ import { exampleId, findExample, loadExample } from "@/lib/ui/solverExamples";
 import { transferSolverInput, type SolverMethod } from "@/lib/ui/solverInput";
 import { loadCFOPPlayback, type WorkbenchGoal, type WorkbenchMode, type WorkbenchResult } from "./cfop-playback";
 import { MethodSolver, type FixedDraft } from "./MethodSolver";
-import { PlaybackControls } from "./playback-controls";
+import { CompletePlayback } from "./CompletePlayback";
+import { CaseDetail } from "./CaseDetail";
+import { classifyCfopCase } from "@/lib/cfop-cases/recognition";
+import { Text, useLocale } from "@/components/i18n/Locale";
 import { focusCandidatePanel, SelectedCandidate } from "./SelectedCandidate";
 import { SolverInputPanel, cfopInputStatus, type InputDraft } from "./SolverInputPanel";
 import { AdvancedSearch, FrameControls, SolverExamples, StrategyControl, TransferInput } from "./SolverControls";
@@ -34,6 +37,7 @@ const INITIAL_FIXED = {
 } as const satisfies Record<"roux" | "zz", FixedDraft>;
 
 export default function SolverPage() {
+  const { t: localize } = useLocale();
   const [method, setMethod] = useState<SolverMethod>("cfop");
   const [draft, setDraft] = useState<InputDraft>(INITIAL_INPUT);
   const [fixed, setFixed] = useState<Record<"roux" | "zz", FixedDraft>>(INITIAL_FIXED);
@@ -91,7 +95,7 @@ export default function SolverPage() {
 
   function applyExample(example: NonNullable<ReturnType<typeof findExample>>, confirmReplacement: boolean) {
     const target = example.method === "cfop" ? draft : fixed[example.method];
-    if (confirmReplacement && target.edited && !window.confirm("編集した入力を検証例で置き換えますか？")) return;
+    if (confirmReplacement && target.edited && !window.confirm(localize("copy.confirmExample"))) return;
     const loaded = loadExample(example);
     reset();
     setTransferError("");
@@ -135,7 +139,7 @@ export default function SolverPage() {
     const existing = method === "cfop" ? draft : fixed[method];
     try {
       const input = transferSolverInput(source === "cfop" ? draft : fixed[source], method);
-      if (existing.edited && !window.confirm("このメソッドで編集した入力をコピー元の状態で置き換えますか？")) return;
+      if (existing.edited && !window.confirm(localize("copy.confirmTransfer"))) return;
       const updated = { ...input, entry: "facelets", scramble: "", edited: true } as const;
       reset(); setTransferError(""); setExamples(current => ({ ...current, [method]: undefined }));
       if (method === "cfop") setDraft(updated);
@@ -150,7 +154,13 @@ export default function SolverPage() {
   const goalIssue = useMemo(() => {
     if (inputIssue || mode === "complete" || mode === "partial") return "";
     try { prepareCfopGoal({ facelets: trimmed, down, front, stage: mode, slot, slices }); return ""; }
-    catch (cause) { return cause instanceof Error ? cause.message : "開始条件を確認してください。"; }
+    catch (cause) {
+      const message = cause instanceof Error ? cause.message : "";
+      if (message.includes("クロス")) return "readiness.cross" as const;
+      if (message.includes("F2L")) return "readiness.firstTwoLayers" as const;
+      if (message.includes("PLL")) return "readiness.lastLayer" as const;
+      return "readiness.goal" as const;
+    }
   }, [inputIssue, mode, trimmed, down, front, slot, slices]);
 
   async function submit(event: FormEvent) {
@@ -235,10 +245,15 @@ export default function SolverPage() {
   };
   const chosenRow = analyzed.rows.find(row => row.candidate.algorithm === chosen?.algorithm);
   const shownCandidate = chosen && chosenRow ? { ...chosen, analysis: chosenRow.analysis } : chosen;
-  const currentState = result ? (position === 0 ? result.initialState : result.steps[position - 1]?.stateAfter ?? result.finalState) : trimmed;
-  const currentStep = result && position > 0 ? result.steps[position - 1] : null;
+  const inputCase = useMemo(() => {
+    if (inputIssue || mode === "complete" || mode === "partial") return null;
+    try {
+      const { state, frameColors } = selectFrame(trimmed, down, front);
+      return { state, frameColors, classification: classifyCfopCase(state, mode, slot) };
+    } catch { return null; }
+  }, [inputIssue, mode, trimmed, down, front, slot]);
   const toolbar = <SolverExamples current={examples[method] ?? ""} onLoad={example => applyExample(example, true)}
-    methodSelector={<div className="solver-method"><label>メソッド<select aria-label="Method" value={method} onChange={event => {
+    methodSelector={<div className="solver-method"><label><Text id="ui.method" /><select aria-label={localize("ui.methodAria")} value={method} onChange={event => {
       const value = event.target.value;
       if (value === "cfop" || value === "roux" || value === "zz") {
         reset(); setTransferError(""); setMethod(value);
@@ -253,25 +268,25 @@ export default function SolverPage() {
     }} toolbar={toolbar} transfer={transfer} />;
 
   return <main className="app-main solver-shell" id="solver-main" tabIndex={-1}>
-    <header className="solver-header"><div><h1 lang="en">CFOP Solver</h1><p>完全解、部分解、F2L・OLL・PLL の候補を探索します。</p></div></header>
+    <header className="solver-header"><div><h1 lang="en">CFOP Solver</h1><p><Text id="ui.solverIntro" /></p></div></header>
     {toolbar}
     <div className="solver-layout">
-      <section className="solver-left" aria-label="入力と探索条件">
+      <section className="solver-left" aria-label={localize("ui.inputAndSearch")}>
         <SolverInputPanel key={revision} method="cfop" draft={draft} disabled={loading} onChange={(change, commit) => {
           if (commit) { reset(); setExamples(current => ({ ...current, cfop: undefined })); }
           setDraft(current => ({ ...current, ...change }));
         }} />
         {transfer}
         <form className="solver-panel input-panel" onSubmit={submit}>
-          <div className="panel-heading"><h2>ゴールと探索</h2></div>
+          <div className="panel-heading"><h2><Text id="ui.goalAndSearch" /></h2></div>
           <fieldset className="solver-inputs" disabled={loading}>
-            <legend className="sr-only">ゴールと検索の設定</legend>
-            <div className="choice-row stage-choices" role="group" aria-label="解法モード">
-              {([["complete", "Full Solve · 完全解"], ["partial", "部分解"], ["f2l", "F2L"], ["oll", "OLL"], ["pll", "PLL"]] as const).map(([value, label]) =>
+            <legend className="sr-only"><Text id="ui.goalSettings" /></legend>
+            <div className="choice-row stage-choices" role="group" aria-label={localize("ui.solveMode")}>
+              {([["complete", "Full Solve · 完全解"], ["partial", "部分解"], ["f2l", "F2L"], ["oll", "OLL"], ["pll", "PLL"]] as const).map(([value]) =>
                 <label key={value}><input type="radio" name="mode" value={value} checked={mode === value}
-                  onChange={() => { reset(); setMode(value); setExamples(current => ({ ...current, cfop: undefined })); }} /> {label}</label>)}
+                  onChange={() => { reset(); setMode(value); setExamples(current => ({ ...current, cfop: undefined })); }} /> {localize(`copy.mode.${value}`)}</label>)}
             </div>
-            {mode === "partial" && <label>到達目標<select value={goal} onChange={event => { reset(); setGoal(event.target.value as WorkbenchGoal); }}>
+            {mode === "partial" && <label><Text id="ui.partialGoal" /><select value={goal} onChange={event => { reset(); setGoal(event.target.value as WorkbenchGoal); }}>
               <option value="cross">Cross</option><option value="f2l">F2L</option><option value="oll">OLL</option>
             </select></label>}
             {isSubstep && <>
@@ -281,65 +296,55 @@ export default function SolverPage() {
                 <FrameControls input={draft} onChange={value => {
                   reset(); setDraft(current => ({ ...current, ...value, edited: true })); setExamples(current => ({ ...current, cfop: undefined }));
                 }} />
-                {mode === "f2l" && <label>対象スロット<select value={slot} onChange={event => { reset(); setSlot(event.target.value as F2LSlot); }}>
+                {mode === "f2l" && <label><Text id="ui.targetSlot" /><select value={slot} onChange={event => { reset(); setSlot(event.target.value as F2LSlot); }}>
                   {ALL_F2L_SLOTS.map(value => <option key={value}>{value}</option>)}
                 </select></label>}
                 <MethodExecutionControls options={cfopExecution} />
-                <label className="slice-option"><input type="checkbox" checked={slices} onChange={event => { reset(); setSlices(event.target.checked); }} /> Include Slice Moves · M/E/S</label>
-                <label className="slice-option"><input type="checkbox" checked={wide} onChange={event => { reset(); setWide(event.target.checked); }} /> Include Wide Moves</label>
-                <label className="slice-option"><input type="checkbox" checked={rotations} onChange={event => { reset(); setRotations(event.target.checked); }} /> Include Cube Rotations</label>
+                <label className="slice-option"><input type="checkbox" checked={slices} onChange={event => { reset(); setSlices(event.target.checked); }} />{" "}<Text id="ui.sliceMoves" /></label>
+                <label className="slice-option"><input type="checkbox" checked={wide} onChange={event => { reset(); setWide(event.target.checked); }} />{" "}<Text id="ui.wideMoves" /></label>
+                <label className="slice-option"><input type="checkbox" checked={rotations} onChange={event => { reset(); setRotations(event.target.checked); }} />{" "}<Text id="ui.rotations" /></label>
               </AdvancedSearch>
             </>}
           </fieldset>
           {isSubstep && <div className="solver-settings-summary">
-            <p>正規化フレーム · D={down} / F={front}{mode === "f2l" && ` · ${slot}`}</p>
+            <p><Text id="ui.normalizedFrame" />{down} / F={front}{mode === "f2l" && ` · ${slot}`}</p>
             <p><code>{alphabet}</code></p>
-            {(wide || rotations) && <p>再生候補の追加表記 · {wide && "ワイド "}{rotations && "回転"} · 証明は上記の探索手に適用されます。</p>}
-            <p>{summary} · {budget / 1000} 秒{strategy === "multi-objective" && ` · 追加 +${extraTurns ?? DEFAULT_EXTRA_TURNS[depth]}`}</p>
+            {(wide || rotations) && <p><Text id="ui.replayVariants" />{" "}{wide && <Text id="ui.wide" />}{rotations && <Text id="ui.rotation" />}{" "}<Text id="ui.scopeAlphabet" /></p>}
+            <p>{summary} · {budget / 1000}{" "}<Text id="ui.seconds" />{strategy === "multi-objective" && ` · ${localize("copy.status.extra", {n: extraTurns ?? DEFAULT_EXTRA_TURNS[depth]})}`}</p>
           </div>}
-          <p role="status" className="input-readiness" data-testid="goal-readiness">{inputIssue || goalIssue || "入力を確認済み"}</p>
+          <p role="status" className="input-readiness" data-testid="goal-readiness">{inputIssue ? localize(inputIssue) : goalIssue ? localize(goalIssue, {stage: mode.toUpperCase()}) : <Text id="ui.inputValidated" />}</p>
           <div className="search-controls">
             <button className="primary-button" type="submit" disabled={loading || Boolean(inputIssue || goalIssue)}>{isSubstep
-              ? (analyzed.reclassified ? "Re-search · 現在のモデルで探索" : "Search · 候補を探索") : "Solve · 解法を計算"}</button>
+              ? (analyzed.reclassified ? <Text id="ui.rerun" /> : <Text id="ui.startSearch" />) : <Text id="ui.startSolve" />}</button>
             {loading && isSubstep && <button type="button" disabled={cancelling} onClick={() => {
               operation.current?.cancel?.(); setCancelling(true);
-            }}>{cancelling ? "Cancelling…" : "Cancel · 中止"}</button>}
+            }}>{cancelling ? <Text id="ui.cancelling" /> : <Text id="ui.cancel" />}</button>}
           </div>
-          {loading && !substep && <p role="status" data-testid="solver-loading">{isSubstep ? "探索中…" : "計算中…"}</p>}
+          {loading && !substep && <p role="status" data-testid="solver-loading">{isSubstep ? <Text id="ui.searching" /> : <Text id="ui.solving" />}</p>}
           {error && <p role="alert" className="error-message">{error}</p>}
         </form>
-        <section className="solver-panel state-panel">
-          <div className="panel-heading"><h2>{result ? "解法の再生状態" : "入力状態"}</h2><p>{result ? `手順 ${position} / ${result.steps.length}` : "探索に使用するキューブ"}</p></div>
-          <CubeNet state={currentState.padEnd(54, "?").slice(0, 54)} /><p className="state-code">{currentState}</p>
-        </section>
+        {inputCase && <section className="solver-panel">
+          <h2><Text id="case.input" /></h2>
+          <CaseDetail state={inputCase.state} frame={inputCase.frameColors} classification={inputCase.classification} />
+        </section>}
+        {!result && <section className="solver-panel state-panel">
+          <div className="panel-heading"><h2><Text id="ui.inputState" /></h2><p><Text id="ui.inputCube" /></p></div>
+          <CubeNet state={trimmed.padEnd(54, "?").slice(0, 54)} /><p className="state-code">{trimmed}</p>
+        </section>}
       </section>
-      <section className="solver-right" aria-label="解法結果">
-        {!result && !substep && <div className="solver-panel empty-panel"><h2>解法結果</h2><p>{loading ? "探索中…" : "状態と到達目標を指定して計算してください。"}</p></div>}
+      <section className="solver-right" aria-label={localize("ui.solveResults")}>
+        {!result && !substep && <div className="solver-panel empty-panel"><h2><Text id="ui.solveResults" /></h2><p>{loading ? <Text id="ui.searching" /> : <Text id="ui.selectAndSolve" />}</p></div>}
         {substep && <SubstepResults result={substep} selected={chosen?.algorithm ?? null}
           rows={analyzed.rows} model={cfopExecution.model} reclassified={analyzed.reclassified} pending={analyzed.pending}
           activeProfile={summary} scope={proofScope} budget={budget}
           onSelect={candidate => { setSelected(candidate); setPosition(0); focusCandidatePanel(); }} onSave={save} />}
-        {selectionLost && <p role="status">選択していた手順は今回の最終保持候補に含まれていません。</p>}
-        {canContinue && !chosen && <button type="button" onClick={continueCfop}>Continue CFOP · 次へ</button>}
+        {selectionLost && <p role="status"><Text id="ui.selectionLost" /></p>}
+        {canContinue && !chosen && <button type="button" onClick={continueCfop}><Text id="ui.continueCfop" /></button>}
         {shownCandidate && frame && <SelectedCandidate candidate={shownCandidate} frame={frame}
           goal={`CFOP ${mode.toUpperCase()}${mode === "f2l" ? ` · ${slot}` : ""}`}
           profile={settings.profile} position={position} seek={setPosition} save={save}
           next={canContinue ? { label: "Continue CFOP · 次へ", action: continueCfop } : undefined} />}
-        {result && <div data-testid="solve-result">
-          <section className="solver-panel"><div className="panel-heading"><h2>段階</h2><p>{result.alreadyReached ? "目標達成済み · 手順なし"
-            : result.mode === "complete" && result.solved ? "完成を検証済み" : `${result.goal.toUpperCase()} に到達 · 部分解はここで終了`}</p></div>
-            <div className="phase-list">{result.phases.map(phase => <div className="phase-row" key={phase.phase}><strong>{phase.phase.toUpperCase()}</strong>
-              <span>{phase.htm} HTM</span><code>{phase.moves.join(" ") || "手順なし"}</code></div>)}</div>
-          </section>
-          <section className="solver-panel"><div className="panel-heading"><h2>現在手順</h2><p data-testid="current-step" role="status">
-            {position === 0 ? "開始状態" : `${position} / ${result.steps.length} · ${currentStep?.label}`}</p></div>
-            <div className="current-moves">{currentStep?.moves.join(" ") || "手順を進めてください"}</div>
-            <PlaybackControls position={position} length={result.steps.length} seek={setPosition} />
-          </section>
-          <section className="solver-panel"><div className="panel-heading"><h2>全体手順</h2><p>{result.moves.length} HTM · {result.goal.toUpperCase()} まで</p></div>
-            <code className="all-moves" data-testid="moves-display">{result.moves.join(" ") || "目標達成済み · 手順なし"}</code>
-          </section>
-        </div>}
+        {result && <CompletePlayback result={result} />}
       </section>
     </div>
   </main>;

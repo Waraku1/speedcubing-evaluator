@@ -1,10 +1,9 @@
 "use client";
 
-import { useRef, type KeyboardEvent } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 
 import {
   CUBE_DRAFT_FACES_V1,
-  CUBE_DRAFT_FACE_NAMES_V1,
   CUBE_DRAFT_TOKENS_V1,
   faceForStickerIndexV1,
   isEditableStickerIndexV1,
@@ -12,6 +11,8 @@ import {
   type CubeDraftTokenV1,
   type CubeDraftV1,
 } from "../../lib/ui/cubeDraftV1";
+import { useLocale } from "@/components/i18n/Locale";
+import type { Translate } from "@/lib/i18n/messages";
 import styles from "./cube.module.css";
 
 type CubeNetEditorProps = Readonly<{
@@ -28,6 +29,7 @@ type CubeNetEditorProps = Readonly<{
 }>;
 
 function stickerLabel(
+  t: Translate,
   face: CubeDraftFaceV1,
   indexWithinFace: number,
   token: CubeDraftTokenV1,
@@ -36,13 +38,10 @@ function stickerLabel(
 ): string {
   const row = Math.floor(indexWithinFace / 3) + 1;
   const column = (indexWithinFace % 3) + 1;
-  const colorName =
-    token === "N" ? "Unknown color" : CUBE_DRAFT_FACE_NAMES_V1[token];
-  const status = token === "N" ? "Unknown" : "known";
-  const tokenDescription = includeColorName
-    ? `token ${token}, ${colorName}`
-    : `token ${token}`;
-  return `${face} face, row ${row}, column ${column}, ${tokenDescription}, ${status}, ${editable ? "editable" : "fixed center"}`;
+  const colorName = token === "N" ? t("common.unknown") : t(`color.${token}`);
+  const status = t(token === "N" ? "common.unknown" : "editor.known");
+  return t("editor.sticker", {face, row, column, token: includeColorName ? `${token} (${colorName})` : token,
+    status, editable: t(editable ? "editor.editable" : "editor.fixed")});
 }
 
 export function CubeNetEditor({
@@ -57,6 +56,8 @@ export function CubeNetEditor({
   reviewMode = false,
   paletteName = "sticker-palette",
 }: CubeNetEditorProps) {
+  const { t } = useLocale();
+  const [net, setNet] = useState(canonicalNet);
   const stickerRefs = useRef<Record<number, HTMLButtonElement | null>>({});
   const activeFace = faceForStickerIndexV1(activeStickerIndex);
 
@@ -157,12 +158,12 @@ export function CubeNetEditor({
   }
 
   return (
-    <div className={styles.editor}>
+    <div className={styles.editor} data-edit-layout={net ? "net" : "face"}>
       <fieldset className={styles.palette} disabled={disabled}>
-        <legend>Sticker palette</legend>
+        <legend>{t("editor.palette")}</legend>
         <div className={styles.paletteOptions}>
           {CUBE_DRAFT_TOKENS_V1.map((token) => {
-            const name = token === "N" ? "Unknown" : CUBE_DRAFT_FACE_NAMES_V1[token];
+            const name = token === "N" ? t("common.unknown") : t(`color.${token}`);
             return (
               <label className={styles.paletteOption} key={token}>
                 <input
@@ -186,7 +187,7 @@ export function CubeNetEditor({
       </fieldset>
 
       <div
-        aria-label="Cube face selector"
+        aria-label={t("editor.faces")}
         className={styles.faceTabs}
         role="group"
       >
@@ -199,25 +200,31 @@ export function CubeNetEditor({
             onClick={() => focusSticker(faceIndex * 9)}
             type="button"
           >
-            {face} <span>{CUBE_DRAFT_FACE_NAMES_V1[face]}</span>
+            {face} <span>{t(`color.${face}`)}</span>
+            <span className={styles.facePreview} aria-hidden="true">
+              {draft.slice(faceIndex * 9, faceIndex * 9 + 9).map((token, i) => <i key={i} data-token={token} />)}
+            </span>
           </button>
         ))}
       </div>
 
+      <button type="button" className={styles.viewToggle} aria-pressed={net} onClick={() => setNet(!net)}>
+        {t(net ? "editor.single" : "editor.net")}
+      </button>
       <div
-        className={`${styles.cubeNet} ${canonicalNet ? styles.canonicalNet : ""}`}
+        className={`${styles.cubeNet} ${net ? styles.canonicalNet : ""}`}
         data-testid="cube-net-editor"
       >
         {CUBE_DRAFT_FACES_V1.map((face, faceIndex) => (
           <section
-            aria-label={`${face} ${CUBE_DRAFT_FACE_NAMES_V1[face]} face`}
+            aria-label={t("editor.face", {face, color: t(`color.${face}`)})}
             className={styles.face}
             data-active={activeFace === face}
             data-face={face}
             key={face}
           >
             <h3>
-              <span>{face}</span> {CUBE_DRAFT_FACE_NAMES_V1[face]}
+              <span>{face}</span> {t(`color.${face}`)}
             </h3>
             <div className={styles.faceGrid}>
               {Array.from({ length: 9 }, (_, withinFace) => {
@@ -225,7 +232,7 @@ export function CubeNetEditor({
                 const token = draft[index];
                 const editable = isEditableStickerIndexV1(index);
                 const label = stickerLabel(
-                  face,
+                  t, face,
                   withinFace,
                   token,
                   editable,
@@ -289,9 +296,7 @@ export function CubeNetEditor({
         ))}
       </div>
       <p className={styles.keyboardHelp}>
-        Keyboard: arrows move within a face; Page Up/Down changes face;
-        Enter or Space applies the palette; U, R, F, D, L, B, or ? applies
-        directly.
+        {t("editor.keyboard")}
       </p>
     </div>
   );

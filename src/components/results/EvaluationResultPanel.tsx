@@ -1,3 +1,4 @@
+import { Text } from "@/components/i18n/Locale";
 import { forwardRef } from "react";
 
 import type { UiEvaluateResultV1 } from "../../lib/ui/evaluateUiTypesV1";
@@ -53,23 +54,23 @@ export const EvaluationResultPanel = forwardRef<
       data-testid="result-shell"
     >
       <p className={styles.eyebrow}>
-        {snapshot === undefined ? "Current live evaluation" : "Saved snapshot"}
+        {snapshot === undefined ? <Text id="ui.liveEvaluation" /> : <Text id="ui.savedSnapshot" />}
       </p>
       <h2 id="result-heading" ref={ref} tabIndex={-1}>
-        {snapshot === undefined ? "Evaluation result" : "Saved analysis snapshot"}
+        {snapshot === undefined ? <Text id="ui.evaluationResult" /> : <Text id="ui.analysisSnapshot" />}
       </h2>
       <p className={styles.resultIntro}>
         {snapshot === undefined
-          ? "Verified solution provenance, typed Domain Demand, semantic availability, and bounded trace records for this request."
-          : "This immutable stored result is rendered without re-running evaluation or CFOP."}
+          ? <Text id="ui.evaluationProvenance" />
+          : <Text id="ui.snapshotNoRerun" />}
       </p>
       <dl className={styles.requestMetadata}>
         <div>
-          <dt>{snapshot === undefined ? "Request ID" : "Saved record ID"}</dt>
+          <dt>{snapshot === undefined ? <Text id="ui.requestId" /> : <Text id="ui.savedRecordId" />}</dt>
           <dd className="mono">{snapshot?.id ?? result.requestId}</dd>
         </div>
         <div>
-          <dt>{snapshot === undefined ? "Build" : "Saved at"}</dt>
+          <dt>{snapshot === undefined ? <Text id="ui.build" /> : <Text id="ui.savedAt" />}</dt>
           <dd className={snapshot === undefined ? "mono" : undefined}>
             {snapshot === undefined
               ? result.build.commit
@@ -92,11 +93,9 @@ export const EvaluationResultPanel = forwardRef<
         )}
       </div>
       <section aria-labelledby="analysis-heading" className={styles.analysisRegion}>
-        <p className={styles.eyebrow}>Analysis</p>
-        <h3 id="analysis-heading">Evaluation analysis and provenance</h3>
-        <p className={styles.supportingCopy}>
-          This governed analysis remains attached to the current server-produced evaluation artifact.
-        </p>
+        <p className={styles.eyebrow}><Text id="ui.analysis" /></p>
+        <h3 id="analysis-heading"><Text id="ui.evalAnalysis" /></h3>
+        <p className={styles.supportingCopy}><Text id="ui.evaluationArtifact" /></p>
         <DemandResults demand={result.demand} warnings={result.warnings} />
         <UnavailableStagesPanel availability={result.availability} />
         <TraceExplorer
