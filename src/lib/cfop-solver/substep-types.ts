@@ -23,6 +23,7 @@ export type SubstepRequest = {
   experimentalSliceDemand?: boolean;
   executionProfile?: ExecutionProfileV1 | ProfileV2 | Profile21;
   depth: "standard" | "deep";
+  timeBudgetMs?: number;
   down: CubeFace;
   front: CubeFace;
 };
@@ -49,6 +50,7 @@ export type SubstepResult = {
   timedOut: boolean;
   provenLength: number | null;
   elapsedMs: number;
+  exploredDepth?: number;
   frameColors: Record<CubeFace, CubeFace>;
   goalScope?: string;
   comparison?: {

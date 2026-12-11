@@ -23,6 +23,7 @@ type EvaluationResultPanelProps = Readonly<{
   onTraceExpandedChange(expanded: boolean): void;
   onTracePageChange(page: number): void;
   onSelectTraceRecord(recordId: string | null): void;
+  localRecord?: boolean;
   snapshot?: Readonly<{
     id: string;
     createdAt: string;
@@ -44,6 +45,7 @@ export const EvaluationResultPanel = forwardRef<
     onTracePageChange,
     onSelectTraceRecord,
     snapshot,
+    localRecord,
   },
   ref
 ) {
@@ -54,7 +56,8 @@ export const EvaluationResultPanel = forwardRef<
       data-testid="result-shell"
     >
       <p className={styles.eyebrow}>
-        {snapshot === undefined ? <Text id="ui.liveEvaluation" /> : <Text id="ui.savedSnapshot" />}
+        {localRecord ? <Text id="local.archive" /> : snapshot !== undefined ? <Text id="ui.savedSnapshot" />
+          : result.requestId.startsWith("browser-evaluate-") ? <Text id="local.browserResult" /> : <Text id="ui.liveEvaluation" />}
       </p>
       <h2 id="result-heading" ref={ref} tabIndex={-1}>
         {snapshot === undefined ? <Text id="ui.evaluationResult" /> : <Text id="ui.analysisSnapshot" />}
@@ -62,7 +65,7 @@ export const EvaluationResultPanel = forwardRef<
       <p className={styles.resultIntro}>
         {snapshot === undefined
           ? <Text id="ui.evaluationProvenance" />
-          : <Text id="ui.snapshotNoRerun" />}
+          : <Text id={localRecord ? "local.analysisProvenance" : "ui.snapshotNoRerun"} />}
       </p>
       <dl className={styles.requestMetadata}>
         <div>
@@ -82,20 +85,20 @@ export const EvaluationResultPanel = forwardRef<
       <div className={styles.solutionGrid}>
         <VerifiedSolutionPanel
           facelets={facelets}
-          showSaveProcedure={snapshot === undefined}
+          showSaveProcedure={snapshot === undefined && !localRecord}
           solution={result.solution}
           solverDurationMs={result.timings.solverDurationMs}
         />
-        {snapshot === undefined ? (
+        {snapshot === undefined && !localRecord ? (
           <HumanStyleSolutionPanel facelets={facelets} />
         ) : (
-          <SavedHumanStyleSolutionPanel result={snapshot.cfop} />
+          <SavedHumanStyleSolutionPanel result={snapshot?.cfop} />
         )}
       </div>
       <section aria-labelledby="analysis-heading" className={styles.analysisRegion}>
         <p className={styles.eyebrow}><Text id="ui.analysis" /></p>
         <h3 id="analysis-heading"><Text id="ui.evalAnalysis" /></h3>
-        <p className={styles.supportingCopy}><Text id="ui.evaluationArtifact" /></p>
+        <p className={styles.supportingCopy}><Text id={localRecord || result.requestId.startsWith("browser-evaluate-") ? "local.analysisProvenance" : "ui.evaluationArtifact"} /></p>
         <DemandResults demand={result.demand} warnings={result.warnings} />
         <UnavailableStagesPanel availability={result.availability} />
         <TraceExplorer

@@ -62,7 +62,7 @@ function elapsed(startedAt: number, endedAt: number): number {
   return Number.isFinite(value) ? Math.max(0, value) : 0;
 }
 
-function publicAlternative(
+export function publicAlternative(
   candidate: CFOPStateAlternativeResult,
   ordinal: number,
 ): CFOPAlternativeV1 {

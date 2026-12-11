@@ -3,12 +3,13 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { CubeNet } from "@/components/cube/CubeNet";
 import { MethodExecutionControls, executionSettingsLabel, useMethodExecution } from "@/components/experimental-execution/MethodExecution";
-import { saveSolverCandidate, withLibraryStorage } from "@/lib/algorithm-library/algorithmLibrary";
+import { saveIndexedAlgorithm } from "@/lib/local-library/storage";
+import { saveSolverCandidate } from "@/lib/algorithm-library/algorithmLibrary";
 import { ALL_F2L_SLOTS, isF2LSlotSolved, type F2LSlot } from "@/lib/cfop-solver/detection";
 import { canonicalPlaybackInput, SEARCH_MOVES, selectFrame } from "@/lib/cfop-solver/substep-frame";
 import { prepareCfopGoal } from "@/lib/cfop-solver/substep-goal";
-import { DEFAULT_EXTRA_TURNS, type SearchStage, type SearchStrategy, type SubstepCandidate, type SubstepMessage,
-  type SubstepRequest, type SubstepResult, type SubstepWorkerRequest } from "@/lib/cfop-solver/substep-types";
+import { DEFAULT_EXTRA_TURNS, type SearchStage, type SearchStrategy, type SubstepCandidate,
+  type SubstepRequest, type SubstepResult } from "@/lib/cfop-solver/substep-types";
 import { assertPhysicallySolvableCubeFaceletsV1 } from "@/lib/cube/cubeFaceletValidationV1";
 import { SOLVED_STATE } from "@/lib/cube/moves";
 import { profile21 } from "@/lib/experimental-execution/v2_1/contracts";
@@ -22,9 +23,13 @@ import { classifyCfopCase } from "@/lib/cfop-cases/recognition";
 import { Text, useLocale } from "@/components/i18n/Locale";
 import { focusCandidatePanel, SelectedCandidate } from "./SelectedCandidate";
 import { SolverInputPanel, cfopInputStatus, type InputDraft } from "./SolverInputPanel";
-import { AdvancedSearch, FrameControls, SolverExamples, StrategyControl, TransferInput } from "./SolverControls";
+import { AdvancedSearch, FrameControls, SearchBudgetControl, SolverExamples, StrategyControl, TransferInput } from "./SolverControls";
 import { useRetainedAnalysis, type AnalysisSettings } from "./retained-analysis";
 import { SubstepResults } from "./substep-results";
+import { goalWorkerClient } from "./goalWorkerClient";
+import { useSearchBudget } from "./useSearchBudget";
+import { productBudgetMilliseconds } from "@/lib/cfop-solver/timeBudget";
+import { recordSearch } from "@/lib/local-library/storage";
 import "./solver.css";
 
 // Compatible with the original Evaluator and scanner transfers.
@@ -74,7 +79,10 @@ export default function SolverPage() {
   const summary = executionSettingsLabel(settings.profile, settings.sliceDemand);
   const alphabet = (slices ? SEARCH_MOVES : SEARCH_MOVES.slice(0, 18)).join(" ");
   const proofScope = `CFOP ${mode.toUpperCase()}${mode === "f2l" ? ` · ${slot}` : ""} · D=${down} / F=${front} · ${alphabet}`;
-  const budget = depth === "deep" ? 15000 : 2400;
+  const [searchBudget, setSearchBudget] = useSearchBudget();
+  const budget = productBudgetMilliseconds(searchBudget);
+
+  const localSearch = useMemo(() => goalWorkerClient(), []);
 
   function stop() {
     const current = operation.current;
@@ -91,7 +99,8 @@ export default function SolverPage() {
     const current = operation.current;
     operation.current = null;
     current?.stop();
-  }, []);
+    localSearch.dispose();
+  }, [localSearch]);
 
   function applyExample(example: NonNullable<ReturnType<typeof findExample>>, confirmReplacement: boolean) {
     const target = example.method === "cfop" ? draft : fixed[example.method];
@@ -171,43 +180,43 @@ export default function SolverPage() {
 
     if (mode !== "complete" && mode !== "partial") {
       try {
-        const worker = new Worker(new URL("./substep.worker.ts", import.meta.url), { type: "module" });
-        const current = {
-          stop: () => worker.terminate(),
-          cancel: () => worker.postMessage({ type: "cancel" } satisfies SubstepWorkerRequest),
-        };
-        operation.current = current;
-        setSearched(settings);
-        const finish = () => { stop(); setLoading(false); setCancelling(false); };
-        worker.onmessage = ({ data }: MessageEvent<SubstepMessage>) => {
-          if (operation.current !== current) return;
-          if (data.type === "error") setError(data.message);
-          else setSubstep(data.result);
-          if (data.type !== "progress") finish();
-        };
-        worker.onerror = () => {
-          if (operation.current !== current) return;
-          setError("探索を開始できませんでした。ページを再読み込みしてください。");
-          finish();
-        };
-        worker.postMessage({
+        const finish = () => { operation.current = null; setLoading(false); setCancelling(false); };
+        const current = localSearch.start({
           facelets: trimmed, stage: mode, slot, slices, wide, rotations, depth, down, front,
           strategy, extraTurns: extraTurns ?? DEFAULT_EXTRA_TURNS[depth], experimentalSliceDemand: settings.sliceDemand,
-          executionProfile: settings.profile,
-        } satisfies SubstepRequest);
+          executionProfile: settings.profile, timeBudgetMs: budget,
+        }, data => {
+          if (operation.current !== current) return;
+          if (data.type === "error") setError(data.message);
+          else {
+            setSubstep(data.result);
+            if (data.type === "complete") void recordSearch({method:"cfop", stage:mode, status:data.result.status,
+              elapsedMs:data.result.elapsedMs, verifiedCount:data.result.candidates.length, provenLength:data.result.provenLength ?? undefined}).catch(() => {});
+          }
+          if (data.type !== "progress") finish();
+        }, finish);
+        operation.current = current;
+        setSearched(settings);
       } catch (cause) {
         stop(); setLoading(false); setError(cause instanceof Error ? cause.message : "探索に失敗しました。");
       }
       return;
     }
 
+    const started = performance.now();
     const controller = new AbortController();
     const current = { stop: () => controller.abort() };
     operation.current = current;
     try {
       assertPhysicallySolvableCubeFaceletsV1(trimmed);
-      const solved = await loadCFOPPlayback(trimmed, mode, goal, controller.signal);
-      if (operation.current === current) setResult(solved);
+      const solved = await loadCFOPPlayback(trimmed, mode, goal, controller.signal, progress => {
+        if (operation.current === current) setResult(progress);
+      });
+      if (operation.current === current) {
+        setResult(solved);
+        void recordSearch({method:"cfop", stage: solved.goal, status:"verified", elapsedMs: performance.now() - started,
+          verifiedCount:solved.candidates.length}).catch(() => {});
+      }
     } catch (cause) {
       if (operation.current === current) setError(cause instanceof Error ? cause.message : "通信に失敗しました。");
     } finally {
@@ -219,7 +228,7 @@ export default function SolverPage() {
   const frame = useMemo(() => frameColors ? { down, front, colors: frameColors } : null, [frameColors, down, front]);
   const analyzed = useRetainedAnalysis(substep, frame, settings, searched);
   const selectionLost = selected && substep && substep.status !== "searching" && !substep.candidates.some(item => item.algorithm === selected.algorithm);
-  const chosen = selectionLost ? null : selected;
+  const chosen = selected;
   const canContinue = !loading && (mode === "f2l" || mode === "oll") && (chosen || substep?.status === "already-complete");
 
   function continueCfop() {
@@ -239,7 +248,7 @@ export default function SolverPage() {
 
   const save = (candidate: SubstepCandidate) => {
     if (!isSubstep || !substep) throw new Error("CFOP の候補を選んでください。");
-    return withLibraryStorage(storage => saveSolverCandidate(storage, {
+    return saveIndexedAlgorithm(false, JSON.stringify(settings.profile ?? { model: "legacy", sliceDemand: settings.sliceDemand }), storage => saveSolverCandidate(storage, {
       facelets: trimmed, stage: mode, slot, down, front,
     }, substep.frameColors, candidate));
   };
@@ -290,6 +299,7 @@ export default function SolverPage() {
               <option value="cross">Cross</option><option value="f2l">F2L</option><option value="oll">OLL</option>
             </select></label>}
             {isSubstep && <>
+              <SearchBudgetControl budget={searchBudget} update={setSearchBudget} />
               <StrategyControl strategy={strategy} onChange={value => { reset(); setStrategy(value); }} />
               <AdvancedSearch depth={depth} extra={extraTurns} strategy={strategy} onDepth={value => { reset(); setDepth(value); }}
                 onExtra={value => { reset(); setExtraTurns(value); }}>
@@ -316,9 +326,10 @@ export default function SolverPage() {
           <div className="search-controls">
             <button className="primary-button" type="submit" disabled={loading || Boolean(inputIssue || goalIssue)}>{isSubstep
               ? (analyzed.reclassified ? <Text id="ui.rerun" /> : <Text id="ui.startSearch" />) : <Text id="ui.startSolve" />}</button>
-            {loading && isSubstep && <button type="button" disabled={cancelling} onClick={() => {
-              operation.current?.cancel?.(); setCancelling(true);
-            }}>{cancelling ? <Text id="ui.cancelling" /> : <Text id="ui.cancel" />}</button>}
+            {loading && <button type="button" disabled={cancelling} onClick={() => {
+              if (isSubstep) { operation.current?.cancel?.(); setCancelling(true); }
+              else { stop(); setLoading(false); setResult(current => current && {...current, pending: false, cancelled: true}); }
+            }}>{cancelling ? <Text id="ui.cancelling" /> : <Text id="ui.cancelSearch" />}</button>}
           </div>
           {loading && !substep && <p role="status" data-testid="solver-loading">{isSubstep ? <Text id="ui.searching" /> : <Text id="ui.solving" />}</p>}
           {error && <p role="alert" className="error-message">{error}</p>}

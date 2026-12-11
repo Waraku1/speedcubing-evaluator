@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 import { CUBE_FACES, OPPOSITE, type CubeFace } from "@/lib/cube/executionNotation";
 import { SOLVER_EXAMPLES, exampleId, findExample } from "@/lib/ui/solverExamples";
 import type { SolverInput, SolverMethod } from "@/lib/ui/solverInput";
+import { PRODUCT_BUDGETS, type ProductBudget } from "@/lib/cfop-solver/timeBudget";
 import { DEFAULT_EXTRA_TURNS, type SearchStrategy } from "@/lib/cfop-solver/substep-types";
 
 export function SolverExamples({ current, onLoad, methodSelector }: {
@@ -70,6 +71,25 @@ export function StrategyControl({ strategy, onChange }: { strategy: SearchStrate
   </select></label>;
 }
 
+export function SearchBudgetControl({ budget, update }: {budget: ProductBudget; update: (next: ProductBudget) => void}) {
+  const { t } = useLocale();
+  return <div className="budget-settings">
+    <label>{t("local.budget")} <select value={budget.preset} onChange={event => {
+      const preset = event.target.value as ProductBudget["preset"];
+      if (preset === "custom" || Object.hasOwn(PRODUCT_BUDGETS, preset)) update({...budget, preset});
+    }}>
+      {Object.entries(PRODUCT_BUDGETS).map(([name, ms]) =>
+        <option key={name} value={name}>{t(`local.preset.${name as keyof typeof PRODUCT_BUDGETS}`, { seconds: ms / 1_000 })}</option>)}
+      <option value="custom">{t("local.preset.custom")}</option>
+    </select></label>
+    {budget.preset === "custom" && <label>{t("local.budgetSeconds")} <input type="number" min={1} max={120}
+      key={budget.seconds} defaultValue={budget.seconds} onBlur={event => {
+        const seconds = Number(event.target.value);
+        update({...budget, seconds: Number.isFinite(seconds) ? Math.round(Math.min(120, Math.max(1, seconds))) : 6});
+      }} /></label>}
+  </div>;
+}
+
 export function AdvancedSearch({ depth, extra, strategy, onDepth, onExtra, children }: {
   depth: "standard" | "deep"; extra: number | undefined; strategy: SearchStrategy;
   onDepth: (depth: "standard" | "deep") => void; onExtra: (extra: number) => void; children: ReactNode;
@@ -78,8 +98,8 @@ export function AdvancedSearch({ depth, extra, strategy, onDepth, onExtra, child
   return <details className="search-advanced">
     <summary><Text id="ui.advanced" /></summary>
     {children}
-    <label><Text id="ui.depth" /><select aria-label={localize("ui.depthAria")} value={depth} onChange={event => onDepth(event.target.value === "deep" ? "deep" : "standard")}>
-      <option value="standard"><Text id="ui.standard" /></option><option value="deep"><Text id="ui.deep" /></option>
+    <label><Text id="local.depth" /><select aria-label={localize("local.depth")} value={depth} onChange={event => onDepth(event.target.value === "deep" ? "deep" : "standard")}>
+      <option value="standard"><Text id="local.shallow" /></option><option value="deep"><Text id="local.deepDepth" /></option>
     </select></label>
     {strategy === "multi-objective" && <label><Text id="ui.extra" /><select aria-label={localize("ui.extraAria")}
       value={extra ?? DEFAULT_EXTRA_TURNS[depth]} onChange={event => onExtra(Number(event.target.value))}>

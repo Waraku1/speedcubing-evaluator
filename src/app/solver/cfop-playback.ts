@@ -1,8 +1,7 @@
 import { applyMoves, SOLVED_STATE } from "@/lib/cube/moves";
 import { ALL_F2L_SLOTS, isAlignedCrossSolved, isF2LSolved, isF2LSlotSolved, isOLLSolved } from "@/lib/cfop-solver/detection";
 import { classifyCfopCase, type CaseClassification } from "@/lib/cfop-cases/recognition";
-import { parseCFOPResponseV1, serializeCFOPRequestV1 } from "@/lib/ui/cfopCube";
-import { parseCFOPAlternativesResponseV1, serializeCFOPAlternativesRequestV1 } from "@/lib/ui/cfopAlternativesCube";
+import { requestLocalAlternatives, requestLocalCFOP } from "@/lib/local-compute/cfopClient";
 import type { CFOPAlternativeV1 } from "@/types/cfop-alternatives-v1";
 import type { CFOPF2LSlotV1, CFOPResultV1 } from "@/types/cfop-v1";
 import type { MoveV1 } from "@/types/solver-v1";
@@ -32,7 +31,7 @@ const cost = (moves: readonly MoveV1[]) => moves.reduce((sum, move) => sum + (mo
 type PhaseInput = {
   moves: readonly MoveV1[]; caseId?: string; algorithmIds?: readonly string[];
 };
-type CandidateInput = {
+export type CandidateInput = {
   ordinal: number;
   strategy: CFOPAlternativeV1["strategy"];
   phases: Record<WorkbenchGoal, PhaseInput> & { f2l: {
@@ -107,12 +106,13 @@ export function buildCandidate(initialState: string, goal: WorkbenchGoal, input?
     } else {
       append(phase, sequence, undefined, details?.algorithmIds, details?.caseId);
     }
+    if (!isReached(lastState(), phase)) throw new Error("Playback does not reach its declared phase boundary.");
   }
   if (input && goal === "pll" && moves.join(" ") !== input.solution.moves.join(" ")) throw new Error("Playback moves disagree with the verified solution.");
   if (!isReached(lastState(), goal)) throw new Error("Playback did not reach the requested goal.");
   return {
     id: moves.join(" "), ordinal: input?.ordinal ?? 1, strategy: input?.strategy ?? "DEFAULT",
-    segments, playback, moves, phaseLengths, htm: moves.length, qtm: cost(moves),
+    source: input, segments, playback, moves, phaseLengths, htm: moves.length, qtm: cost(moves),
     solvedOrder: input?.phases.f2l.solvedOrder ?? [], initialState, finalState: lastState(), reached,
   };
 }
@@ -125,26 +125,41 @@ export function sortCandidates(candidates: readonly CompleteCandidate[], order: 
     || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
-export async function loadCFOPPlayback(facelets: string, mode: WorkbenchMode, partialGoal: WorkbenchGoal, signal: AbortSignal) {
+export type WorkbenchResult = {
+  mode: WorkbenchMode; goal: WorkbenchGoal; candidates: CompleteCandidate[];
+  fallback: boolean; pending?: boolean; cancelled?: boolean;
+};
+
+export async function loadCFOPPlayback(facelets: string, mode: WorkbenchMode, partialGoal: WorkbenchGoal, signal: AbortSignal,
+  observe?: (result: WorkbenchResult) => void): Promise<WorkbenchResult> {
   const goal = mode === "complete" ? "pll" : partialGoal;
   if (isReached(facelets, goal)) return { mode, goal, candidates: [buildCandidate(facelets, goal)], fallback: false };
-  async function request(path: string, payload: unknown) {
+  async function complete<T>(start: () => { result: Promise<T>; cancel(): void }) {
     signal.throwIfAborted();
-    const response = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), signal });
-    return { body: await response.json() as unknown, ok: response.ok };
+    const operation = start();
+    signal.addEventListener("abort", operation.cancel, { once: true });
+    try {
+      const result = await operation.result;
+      signal.throwIfAborted();
+      return result;
+    } finally {
+      signal.removeEventListener("abort", operation.cancel);
+    }
   }
   if (mode === "complete") {
     try {
-      const { body, ok } = await request("/api/cfop/alternatives", serializeCFOPAlternativesRequestV1(facelets, 4));
-      const { alternatives } = parseCFOPAlternativesResponseV1(body, ok);
+      const seen: CompleteCandidate[] = [];
+      const { alternatives } = await complete(() => requestLocalAlternatives(facelets, 4, item => {
+        if (signal.aborted || !observe) return;
+        try { seen.push(buildCandidate(facelets, goal, item)); }
+        catch { return; } // The final strict contract will reject an incompatible candidate.
+        observe({ mode, goal, candidates: [...seen], fallback: false, pending: true });
+      }));
       return { mode, goal, candidates: sortCandidates(alternatives.map(item => buildCandidate(facelets, goal, item)), "preferred"), fallback: false };
     } catch {
       signal.throwIfAborted();
     }
   }
-  const { body, ok } = await request("/api/cfop", serializeCFOPRequestV1(facelets));
-  const { result } = parseCFOPResponseV1(body, ok);
+  const { result } = await complete(() => requestLocalCFOP(facelets));
   return { mode, goal, candidates: [buildCandidate(facelets, goal, canonicalCandidate(result))], fallback: mode === "complete" };
 }
-
-export type WorkbenchResult = Awaited<ReturnType<typeof loadCFOPPlayback>>;

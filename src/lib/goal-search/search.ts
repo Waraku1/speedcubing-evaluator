@@ -1,3 +1,4 @@
+import { LEGACY_SEARCH_BUDGET, resolveEngineBudget } from "../cfop-solver/timeBudget";
 import { analyzeSubstep } from "../cfop-solver/substep-analysis";
 import { executionComparisonPoint, executionComparisonPoint21, executionComparisonPointV2, legacyComparisonIdentity, legacyComparisonPoint, scopeComparison } from "../cfop-solver/substep-comparison";
 import { ParetoArchive } from "../cfop-solver/substep-pareto";
@@ -15,8 +16,8 @@ import { visitDepth } from "./ida";
 import { applyPhysical, physicalMove } from "./physical";
 import { prepareGoal, verifyGoalReplay, type FixedInput } from "./registry";
 
-export const SEARCH_BUDGET = { standard: 2400, deep: 15000 };
-export type GoalRequest = FixedInput & Pick<SubstepRequest, "depth" | "strategy" | "executionProfile" | "extraTurns" | "experimentalSliceDemand">;
+export const SEARCH_BUDGET = LEGACY_SEARCH_BUDGET;
+export type GoalRequest = FixedInput & Pick<SubstepRequest, "depth" | "timeBudgetMs" | "strategy" | "executionProfile" | "extraTurns" | "experimentalSliceDemand">;
 export type GoalResult = SubstepResult & { goalScope: string; playbackStart: string; budgetMs: number; depthLimit: number };
 
 export function comparisonForGoal(candidate: SubstepCandidate, frame: SolvingFrameV1, scope: string, sliceDemand: boolean) {
@@ -28,14 +29,14 @@ export function comparisonForGoal(candidate: SubstepCandidate, frame: SolvingFra
 }
 
 export function* searchGoalSteps(request: GoalRequest, onProgress: (result: GoalResult) => void, cancelled: () => boolean,
-  budgetMs = SEARCH_BUDGET[request.depth]): Generator<void, GoalResult> {
+  budgetMs: number = SEARCH_BUDGET[request.depth]): Generator<void, GoalResult> {
   if (!Object.hasOwn(SEARCH_BUDGET, request.depth)) throw new Error("Unknown search budget.");
   const started = performance.now();
   const goal = prepareGoal(request);
   const { descriptor, state, frame, scope } = goal;
   if (goal.blocked) throw new Error(goal.blocked);
   const depthLimit = descriptor.depth[request.depth === "standard" ? 0 : 1];
-  const bounded = Math.max(0, Math.min(SEARCH_BUDGET[request.depth], budgetMs));
+  const bounded = resolveEngineBudget(request.depth, request.timeBudgetMs, budgetMs);
   const deadline = started + bounded;
   const elapsed = () => performance.now() - started;
   const expired = () => performance.now() >= deadline;
@@ -43,6 +44,8 @@ export function* searchGoalSteps(request: GoalRequest, onProgress: (result: Goal
   const archive = multi ? new ParetoArchive<SubstepCandidate>() : null;
   let incomplete: SubstepCandidate[] = [];
   let shortest: SubstepCandidate | null = null;
+  let exploredDepth: number | undefined;
+  let lastProgress = -Infinity;
   let best: number | null = null;
   let proven: number | null = null;
   let phase: "discovery" | "exploration" = "discovery";
@@ -58,13 +61,16 @@ export function* searchGoalSteps(request: GoalRequest, onProgress: (result: Goal
       : shortest ? [shortest] : [];
     return {
       status, timedOut: status === "time-limit", provenLength: proven, elapsedMs: elapsed(),
-      frameColors: frame.colors, goalScope: scope, playbackStart: state, budgetMs: bounded, depthLimit, candidates,
+      exploredDepth, frameColors: frame.colors, goalScope: scope, playbackStart: state, budgetMs: bounded, depthLimit, candidates,
       ...(multi ? { comparison: { phase, experimentalSliceDemand: sliceDemand, executionProfile: profile,
         extraTurns, bestKnownLength: best, turnLimit: ceiling(), depthLimit, budgetMs: bounded,
         comparableCount: archive!.size, unsupportedCount: incomplete.length } } : {}),
     };
   };
-  const progress = () => onProgress(snapshot("searching"));
+  const progress = () => {
+    lastProgress = performance.now();
+    onProgress(snapshot("searching"));
+  };
   if (cancelled()) return snapshot("cancelled");
   if (goal.meets(state)) { proven = 0; return snapshot("already-complete"); }
   const patterns = yield* fixedPatterns(goal, { progress, pause: () => cancelled() || expired() });
@@ -116,6 +122,7 @@ export function* searchGoalSteps(request: GoalRequest, onProgress: (result: Goal
         if (incomplete.length > 12) incomplete.pop();
       }
     }
+    if (request.timeBudgetMs !== undefined && performance.now() - lastProgress >= 125) progress();
     return phase === "discovery" ? "found" : "terminal";
   }
 
@@ -124,6 +131,7 @@ export function* searchGoalSteps(request: GoalRequest, onProgress: (result: Goal
       limit, exploration, ceiling, goal: offer, control: { progress, pause: () => cancelled() || expired() } });
   }
   for (let limit = bound; limit <= depthLimit && !cancelled() && !expired(); limit++) {
+    exploredDepth = limit;
     const result = yield* visit(limit, false);
     if (result === "found") { proven = best; break; }
     if (result === "paused") break;
@@ -132,7 +140,8 @@ export function* searchGoalSteps(request: GoalRequest, onProgress: (result: Goal
     phase = "exploration";
     progress();
     yield;
-    yield* visit(ceiling(), true);
+    exploredDepth = ceiling();
+    yield* visit(exploredDepth, true);
   }
   if (cancelled()) return snapshot("cancelled");
   if (expired()) return snapshot("time-limit");
