@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "git": {
+    "deploymentEnabled": {
+      "fix/aes-scanner-navigation-recovery": false,
+      "feat/aes-09c-release-integration": false
+    }
+  }
+}
