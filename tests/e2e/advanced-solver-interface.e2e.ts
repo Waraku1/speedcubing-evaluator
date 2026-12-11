@@ -128,11 +128,11 @@ test("retains search and playback state across language, help and candidate chan
 
   await page.goto("/solver");
   const initial = await loadInput(page, "R U2 F2 U' F L2 F' R U2");
-  const response = page.waitForResponse(res => new URL(res.url()).pathname === "/api/cfop/alternatives");
-  await page.getByRole("button",{name:/^Solve ·/}).click();
-  expect((await response).ok()).toBe(true);
+  const solve = page.getByRole("button",{name:/^Solve ·/});
+  await solve.click();
   const candidates = page.getByTestId("complete-candidate");
   await expect(candidates.nth(1)).toBeVisible({timeout:40_000});
+  await expect(solve).toBeEnabled({timeout:40_000});
   const total = await candidates.count();
   expect(total).toBeLessThanOrEqual(4);
   await expect(candidates.first()).toHaveAttribute("aria-pressed","true");
@@ -274,9 +274,27 @@ test("retains search and playback state across language, help and candidate chan
   expect(partialGoal).not.toBe(SOLVED_STATE);
   await page.getByRole("button",{name:"Last",exact:true}).click();
   await expect(page.getByTestId("playback-facelets")).toHaveText(partialGoal);
-  await page.route("**/api/cfop/alternatives", route => route.fulfill({status:503,json:{}}));
-  await page.getByRole("radio",{name:"Full solve",exact:true}).check();
-  await page.getByRole("button",{name:/^Solve ·/}).click();
-  await expect(page.getByText("Alternatives were unavailable. The standard single solution is shown.")).toBeVisible();
+
+  await page.addInitScript(() => {
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function(message, ...options: unknown[]) {
+      if (message?.request?.kind !== "alternatives") {
+        return Reflect.apply(post, this, [message, ...options]);
+      }
+      queueMicrotask(() => this.dispatchEvent(new MessageEvent("message", {
+        data: {id: message.id, error: {code: "CFOP_UNAVAILABLE", message: "Test worker failure"}},
+      })));
+    };
+  });
+  let computationRequests = 0;
+  await page.route(url => /^\/api\/cfop(?:\/alternatives)?$/.test(url.pathname), route => {
+    computationRequests++;
+    return route.abort();
+  });
+  await page.goto("/solver");
+  await loadInput(page, "R U2 F2 U' F L2 F' R U2");
+  await solve.click();
+  await expect(page.getByText("Local alternative generation was unavailable. The single local solution is shown.")).toBeVisible({timeout:40_000});
   await expect(page.getByTestId("complete-candidate")).toHaveCount(1);
+  expect(computationRequests).toBe(0);
 });

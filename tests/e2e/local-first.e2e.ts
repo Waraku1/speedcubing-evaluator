@@ -82,10 +82,17 @@ test("guest computation, migration, trainer, metadata, and portable backups are 
   await page.getByRole("button",{name:"Save selected solution to Library"}).click();
   await page.getByRole("link",{name:"Open in Library"}).click();
   const detail = page.locator(".local-library-detail");
+  const peer = await page.context().newPage();
+  const peerBlocked = await intercept(peer);
+  await peer.goto(new URL("/library",page.url()).href);
+  await expect(peer.locator(".library-list").getByRole("heading",{name:/CFOP · PLL · \d+ HTM/})).toBeVisible();
   await detail.getByRole("textbox",{name:"Name"}).fill("Local CFOP fixture");
   await detail.getByRole("textbox",{name:"Tags"}).fill("study, proof");
   await detail.getByRole("checkbox",{name:"Favorite"}).check();
   await detail.getByRole("button",{name:"Save changes"}).click();
+  await expect(peer.locator(".library-list").getByRole("heading",{name:"Local CFOP fixture"})).toBeVisible();
+  expect(peerBlocked).toEqual([]);
+  await peer.close();
   await page.reload();
   await expect(detail.getByRole("heading",{name:"Local CFOP fixture"})).toBeVisible();
   await page.locator(".library-filters").getByLabel("Tags").selectOption("study");
@@ -159,6 +166,8 @@ test("uses one local search worker per active workflow and cancels extended expl
   await page.getByText("Advanced settings",{exact:true}).click();
   await page.getByLabel("Search depth limit").selectOption("deep");
   const search = page.getByRole("button",{name:/^Search ·/});
+  let workers = 0;
+  page.on("worker", () => { workers++; });
   await search.click();
   await expect(page.getByTestId("substep-results").getByRole("table",{name:"Retained candidates"})).toBeVisible({timeout:40_000});
   await page.getByTestId("substep-results").getByRole("button",{name:"Replay and analyse",exact:true}).first().click();
@@ -174,6 +183,7 @@ test("uses one local search worker per active workflow and cancels extended expl
   await page.getByRole("button",{name:"探索を中止",exact:true}).click({timeout:5_000});
   await expect(page.getByTestId("substep-results").getByRole("status").first()).toContainText("探索を中止", {timeout:3_000});
   await expect(page.getByTestId("current-step")).toContainText("1 /");
+  expect(workers).toBe(1);
   await page.screenshot({path:info.outputPath("cancelled-local-search.png")});
   await english(page);
   for (const [id,name] of [["roux-lse","LSE"],["zz-eocross","EOCross"]] as const) {
@@ -183,4 +193,41 @@ test("uses one local search worker per active workflow and cancels extended expl
     await expect(page.getByTestId("substep-results").getByRole("table",{name:"Retained candidates"})).toBeVisible();
   }
   expect(blocked).toEqual([]);
+});
+
+test("cloud record routes still require account access", async ({page, request}) => {
+  for (const [route, heading] of [
+    ["/saved", "Sign in to view saved analyses"],
+    ["/logs", "Sign in to view saved procedures"],
+  ]) {
+    await page.goto(route);
+    await english(page);
+    await expect(page.getByRole("heading",{name:heading})).toBeVisible();
+  }
+  for (const path of ["/api/saved-analyses", "/api/procedure-logs"]) {
+    const result = await request.get(path);
+    expect(result.status()).toBe(401);
+    expect(await result.json()).toMatchObject({error:{code:"UNAUTHORIZED"}});
+  }
+});
+
+test("Evaluate reaches the compatibility API only after opt-in", async ({page}) => {
+  const requests: string[] = [];
+  page.on("request", request => {
+    if (new URL(request.url()).pathname === "/api/evaluate") requests.push(request.method());
+  });
+  await page.goto("/");
+  await english(page);
+  await page.getByRole("button",{name:"Load solved example"}).click();
+  const compatibility = page.getByRole("checkbox",{name:"Send this cube to the server in compatibility mode"});
+  await expect(compatibility).not.toBeChecked();
+  await compatibility.check();
+  const response = page.waitForResponse(response => new URL(response.url()).pathname === "/api/evaluate");
+  await page.getByRole("button",{name:"Run evaluation",exact:true}).click();
+  const evaluated = await response;
+  expect(evaluated.ok()).toBe(true);
+  const {result} = await evaluated.json();
+  expect(result.domainDemand).toMatchObject({schemaId:"SPEC-DM-001",architecture:"P-C"});
+  await expect(page.getByTestId("result-shell").getByRole("heading",{name:"Domain Demand",exact:true})).toBeVisible();
+  expect(requests).toEqual(["POST"]);
 });

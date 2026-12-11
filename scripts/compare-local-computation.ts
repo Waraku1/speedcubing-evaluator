@@ -26,7 +26,7 @@ type WorkerMetric = {
   moves: Move[][]; stateId: string; cacheHit?: boolean; build?: string;
 };
 type FixtureInstrumentation = {
-  events: WorkerMetric[]; gaps: number[]; beforeHeap?: number;
+  events: WorkerMetric[]; gaps: number[]; errors: string[]; beforeHeap?: number;
 };
 
 declare global { interface Window { localComparison: FixtureInstrumentation } }
@@ -37,19 +37,20 @@ function serverRss() {
 }
 
 function installInstrumentation() {
-  const instruments: FixtureInstrumentation = window.localComparison = {events:[], gaps:[]};
-  const Base = window.Worker;
-  window.Worker = class MeasuredWorker extends Base {
-    constructor(url: string | URL, options?: WorkerOptions) {
-      super(url,options);
+  const instruments: FixtureInstrumentation = window.localComparison = {events:[], gaps:[], errors:[]};
+  window.Worker = new Proxy(window.Worker, {
+    construct(Worker, args: [string | URL, WorkerOptions?]) {
+      const worker = new Worker(...args);
       let started = 0, first: number | null = null;
-      const dispatch = this.postMessage.bind(this);
-      this.postMessage = (payload, ...rest: unknown[]) => {
+      const dispatch = worker.postMessage.bind(worker);
+      worker.postMessage = (payload, ...rest: unknown[]) => {
         started = performance.now();
         first = null;
-        Reflect.apply(dispatch, this, [payload,...rest]);
+        Reflect.apply(dispatch, worker, [payload,...rest]);
       };
-      this.addEventListener("message", ({data}) => {
+      worker.addEventListener("error", event => instruments.errors.push(event.message));
+      worker.addEventListener("message", ({data}) => {
+        if ("error" in data) instruments.errors.push(JSON.stringify(data.error));
         if ("progress" in data && first === null) first = performance.now() - started;
         if (!("result" in data)) return;
         const result = data.result;
@@ -62,18 +63,23 @@ function installInstrumentation() {
           cacheHit: artifact?.solution.solver.cacheHit, build: artifact?.build.commit,
         });
       });
-    }
-  };
+      return worker;
+    },
+  });
   let last = 0;
-  function frame(now: number) {
-    if (last) instruments.gaps.push(now-last);
-    last = now;
-    requestAnimationFrame(frame);
-  }
-  requestAnimationFrame(frame);
+  const sampler = {
+    frame(now: number) {
+      if (last) instruments.gaps.push(now-last);
+      last = now;
+      requestAnimationFrame(sampler.frame);
+    },
+  };
+  requestAnimationFrame(sampler.frame);
 }
 
 async function browserRuns(job: Job, facelets: string, page: Page) {
+  page.setDefaultTimeout(30_000);
+  page.on("pageerror", cause => console.error("Browser instrumentation or app error:", cause.message));
   await page.addInitScript(installInstrumentation);
   if (job === "Evaluate") {
     const handoff = serializeScannerDraftHandoffV1(createScannerDraftHandoffV1([...facelets] as CubeDraftTokenV1[]));
@@ -88,7 +94,8 @@ async function browserRuns(job: Job, facelets: string, page: Page) {
   page.on("request", request => { if (new URL(request.url()).pathname.startsWith("/api/")) requests.push(request.url()); });
   await page.route(url => /^\/api\/(evaluate|cfop|saved-analyses|procedure-logs)(?:\/|$)/.test(url.pathname), route => route.abort());
   await page.goto(job === "CFOP" ? `${apiOrigin}/solver?facelets=${facelets}` : apiOrigin);
-  const button = page.getByRole("button",{name:job === "CFOP" ? /^Solve ·/ : "評価を実行"});
+  await page.getByRole("button", {name:"English", exact:true}).click();
+  const button = page.getByRole("button",{name:job === "CFOP" ? /^Solve ·/ : "Run evaluation"});
   if (job === "CFOP") await page.getByTestId("state-string-input").waitFor();
   await button.waitFor();
   const observations = [];
@@ -100,7 +107,14 @@ async function browserRuns(job: Job, facelets: string, page: Page) {
     });
     const started = performance.now();
     await button.click();
-    await page.waitForFunction(n => window.localComparison.events.length > n, ordinal);
+    try {
+      await page.waitForFunction(n => window.localComparison.events.length > n || window.localComparison.errors.length > 0, ordinal);
+      const errors = await page.evaluate(() => window.localComparison.errors);
+      assert.deepEqual(errors, []);
+    } catch (cause) {
+      const visibleStatus = await page.getByRole("status").allTextContents();
+      throw new Error(`${job}, run ${ordinal + 1}: ${visibleStatus.join(" | ")}`, {cause});
+    }
     const evidence = await page.evaluate(n => {
       const row = window.localComparison;
       const memory = (performance as Performance & {memory?: {usedJSHeapSize:number}}).memory;
@@ -139,6 +153,7 @@ async function main() {
     for (const [index,scramble] of fixtures.entries()) {
       const facelets = new Cube().move(scramble).asString();
       for (const job of ["CFOP","Evaluate"] as const) {
+        console.error(`Fixture ${index + 1}, ${job}`);
         const server = [await serverRun(job,facelets),await serverRun(job,facelets)];
         const context = await browser.newContext();
         let local;
