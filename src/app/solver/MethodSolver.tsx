@@ -4,17 +4,21 @@ import { Text, useLocale } from "@/components/i18n/Locale";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { CubeNet } from "@/components/cube/CubeNet";
 import { MethodExecutionControls, executionSettingsLabel, type useMethodExecution } from "@/components/experimental-execution/MethodExecution";
-import { METHOD_LIBRARY_KEY, saveMethodCandidate } from "@/lib/algorithm-library/methodLibrary";
-import { withLibraryStorage } from "@/lib/algorithm-library/algorithmLibrary";
+import { saveMethodCandidate } from "@/lib/algorithm-library/methodLibrary";
+import { saveIndexedAlgorithm } from "@/lib/local-library/storage";
 import { ALL_F2L_SLOTS, isF2LSlotSolved, type F2LSlot } from "@/lib/cfop-solver/detection";
-import { DEFAULT_EXTRA_TURNS, type SearchStrategy, type SubstepCandidate, type SubstepMessage } from "@/lib/cfop-solver/substep-types";
+import { DEFAULT_EXTRA_TURNS, type SearchStrategy, type SubstepCandidate } from "@/lib/cfop-solver/substep-types";
 import { CUBE_FACES } from "@/lib/cube/executionNotation";
 import { absoluteColors, centerKey } from "@/lib/goal-search/physical";
 import { GOALS, GOAL_VERSION, prepareGoal, type FixedInput, type GoalId, type Method } from "@/lib/goal-search/registry";
-import { SEARCH_BUDGET, type GoalRequest, type GoalResult } from "@/lib/goal-search/search";
+import { goalWorkerClient } from "./goalWorkerClient";
+import { useSearchBudget } from "./useSearchBudget";
+import { productBudgetMilliseconds } from "@/lib/cfop-solver/timeBudget";
+import { recordSearch } from "@/lib/local-library/storage";
+import { type GoalRequest, type GoalResult } from "@/lib/goal-search/search";
 import { SubstepResults } from "./substep-results";
 import { SolverInputPanel, type InputDraft } from "./SolverInputPanel";
-import { AdvancedSearch, FrameControls, StrategyControl } from "./SolverControls";
+import { AdvancedSearch, FrameControls, SearchBudgetControl, StrategyControl } from "./SolverControls";
 import { focusCandidatePanel, SelectedCandidate } from "./SelectedCandidate";
 import { useRetainedAnalysis, type AnalysisSettings } from "./retained-analysis";
 
@@ -39,6 +43,8 @@ export function MethodSolver({ method, draft, setDraft, execution, toolbar, tran
   execution: ReturnType<typeof useMethodExecution>; toolbar: ReactNode; transfer: ReactNode;
 }) {
   const { t: localize } = useLocale();
+  const [searchBudget, setSearchBudget] = useSearchBudget();
+  const budget = productBudgetMilliseconds(searchBudget);
   const { stage, facelets, basis, down, front, slot, depth, strategy, extra } = draft;
   const stages = GOALS.filter(descriptor => descriptor.method === method);
   const [result, setResult] = useState<GoalResult | null>(null);
@@ -49,8 +55,8 @@ export function MethodSolver({ method, draft, setDraft, execution, toolbar, tran
   const [position, setPosition] = useState(0);
   const [handoff, setHandoff] = useState("");
   const [searched, setSearched] = useState<AnalysisSettings | null>(null);
-  const worker = useRef<Worker | null>(null);
-  const operation = useRef<symbol | null>(null);
+  const localSearch = useMemo(() => goalWorkerClient(), []);
+  const operation = useRef<ReturnType<typeof localSearch.start> | null>(null);
   const descriptor = stages.find(item => item.id === stage)!;
   const copy = stageCopy[stage];
   const input = useMemo<FixedInput>(() => ({
@@ -69,7 +75,7 @@ export function MethodSolver({ method, draft, setDraft, execution, toolbar, tran
     : copy.entry;
   const complete = !!current?.ready && current.meets(current.state);
   const selectionLost = selected && result && result.status !== "searching" && !result.candidates.some(item => item.algorithm === selected.algorithm);
-  const chosen = selectionLost ? null : selected;
+  const chosen = selected;
   const terminal = chosen?.playback.at(-1) ?? (complete ? current?.state : undefined);
   const remaining = stage === "zz-f2l" && terminal ? ALL_F2L_SLOTS.find(next => !isF2LSlotSolved(terminal, next)) : undefined;
   const nextStage = remaining ? stage : descriptor.next;
@@ -80,10 +86,10 @@ export function MethodSolver({ method, draft, setDraft, execution, toolbar, tran
   const scope = `${title} ${descriptor.label}${stage === "zz-f2l" ? ` · ${slot}` : ""} · D=${down} / F=${front} · ${descriptor.allowed.join(" ")}`;
 
   useEffect(() => () => {
+    operation.current?.stop();
     operation.current = null;
-    worker.current?.terminate();
-    worker.current = null;
-  }, []);
+    localSearch.dispose();
+  }, [localSearch]);
 
   function clear() {
     setResult(null); setSelected(null); setPosition(0); setError(""); setHandoff(""); setSearched(null);
@@ -98,32 +104,23 @@ export function MethodSolver({ method, draft, setDraft, execution, toolbar, tran
     if (!current?.ready || complete || operation.current) return;
     clear();
     try {
-      const instance = worker.current ?? new Worker(new URL("./substep.worker.ts", import.meta.url), { type: "module" });
-      const run = Symbol();
-      operation.current = run;
-      setSearched(settings);
-      setLoading(true);
-      const listeners = new AbortController();
-      const finish = () => { listeners.abort(); operation.current = null; setLoading(false); setCancelling(false); };
-      instance.addEventListener("message", ({ data }: MessageEvent<SubstepMessage>) => {
-        if (operation.current !== run) return;
+      const finish = () => { operation.current = null; setLoading(false); setCancelling(false); };
+      const request: GoalRequest = { ...input, depth, strategy, extraTurns: extra,
+        timeBudgetMs: budget, executionProfile: execution.profile, experimentalSliceDemand: settings.sliceDemand };
+      const active = localSearch.start({ type: "goal", request }, data => {
+        if (operation.current !== active) return;
         if (data.type === "error") setError(data.message);
         else {
-          if (!("goalScope" in data.result) || data.result.goalScope !== current.scope) return;
+          if (data.result.goalScope !== current.scope || !("budgetMs" in data.result)) return;
           setResult(data.result as GoalResult);
+          if (data.type === "complete") void recordSearch({method, stage, status:data.result.status,
+            elapsedMs:data.result.elapsedMs, verifiedCount:data.result.candidates.length, provenLength:data.result.provenLength ?? undefined}).catch(() => {});
         }
         if (data.type !== "progress") finish();
-      }, { signal: listeners.signal });
-      instance.addEventListener("error", () => {
-        if (operation.current !== run) return;
-        instance.terminate();
-        worker.current = null;
-        finish();
-        setError("探索ワーカーを実行できませんでした。");
-      }, { signal: listeners.signal });
-      worker.current = instance;
-      instance.postMessage({ type: "goal", request: { ...input, depth, strategy, extraTurns: extra,
-        executionProfile: execution.profile, experimentalSliceDemand: settings.sliceDemand } satisfies GoalRequest });
+      }, finish);
+      operation.current = active;
+      setSearched(settings);
+      setLoading(true);
     } catch (cause) {
       operation.current = null; setLoading(false); setError(cause instanceof Error ? cause.message : "探索を開始できませんでした。");
     }
@@ -140,7 +137,7 @@ export function MethodSolver({ method, draft, setDraft, execution, toolbar, tran
   } : undefined;
   const save = (candidate: SubstepCandidate) => {
     if (!result) throw new Error("探索結果を選択してください。");
-    return withLibraryStorage(storage => saveMethodCandidate(storage, input, result, candidate), METHOD_LIBRARY_KEY);
+    return saveIndexedAlgorithm(true, JSON.stringify(searched?.profile ?? { model: "legacy", sliceDemand: searched?.sliceDemand }), storage => saveMethodCandidate(storage, input, result, candidate));
   };
   const chosenRow = analyzed.rows.find(row => row.candidate.algorithm === chosen?.algorithm);
   const shownCandidate = chosen && chosenRow ? { ...chosen, analysis: chosenRow.analysis } : chosen;
@@ -161,6 +158,7 @@ export function MethodSolver({ method, draft, setDraft, execution, toolbar, tran
               if (choice) update({ stage: choice.id });
             }}>{stages.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
             <p className="small-note">{copy.goal}</p>
+            <SearchBudgetControl budget={searchBudget} update={setSearchBudget} />
             <StrategyControl strategy={strategy} onChange={value => update({ strategy: value })} />
             <AdvancedSearch depth={depth} extra={extra} strategy={strategy} onDepth={value => update({ depth: value })} onExtra={value => update({ extra: value })}>
               <FrameControls input={draft} onChange={value => update({ ...value, edited: true })} />
@@ -173,7 +171,7 @@ export function MethodSolver({ method, draft, setDraft, execution, toolbar, tran
           <div className="solver-settings-summary">
             <p><Text id="ui.fixedFrame" />{down} / F={front}{stage === "zz-f2l" && ` · ${slot}`}</p>
             <p><code>{descriptor.allowed.join(" ")}</code></p>
-            <p>{summary} · {SEARCH_BUDGET[depth] / 1000}{" "}<Text id="ui.secondsUpTo" />{" "}{descriptor.depth[depth === "standard" ? 0 : 1]}{" "}<Text id="ui.turns" />{strategy === "multi-objective" && ` · 追加 +${extra ?? DEFAULT_EXTRA_TURNS[depth]}`}</p>
+            <p>{summary} · {budget / 1000}{" "}<Text id="ui.secondsUpTo" />{" "}{descriptor.depth[depth === "standard" ? 0 : 1]}{" "}<Text id="ui.turns" />{strategy === "multi-objective" && ` · 追加 +${extra ?? DEFAULT_EXTRA_TURNS[depth]}`}</p>
           </div>
           <p role="status" data-testid="goal-readiness" className="input-readiness">
             {prepared.failure || (current?.blocked ? <><span><Text id="ui.notReady" /></span>{" "}<span>{prerequisite}</span></>
@@ -184,7 +182,7 @@ export function MethodSolver({ method, draft, setDraft, execution, toolbar, tran
               {analyzed.reclassified ? <Text id="ui.rerun" /> : `Search · ${descriptor.label}`}
             </button>
             {loading && <button type="button" disabled={cancelling} onClick={() => {
-              worker.current?.postMessage({ type: "cancel" }); setCancelling(true);
+              operation.current?.cancel(); setCancelling(true);
             }}>{cancelling ? <Text id="ui.cancellingJa" /> : <Text id="ui.cancelSearch" />}</button>}
             {next && !chosen && <button type="button" onClick={next.action}>{next.label}</button>}
           </div>

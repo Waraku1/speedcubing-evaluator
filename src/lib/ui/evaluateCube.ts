@@ -1,3 +1,4 @@
+import { LocalWorkerError } from "../local-compute/workerClient";
 import {
   UI_DEMAND_VALIDITY_STATUSES_V1,
   UI_EVALUATE_ERROR_CODES_V1,
@@ -945,6 +946,10 @@ function deepFreeze<T>(value: T): T {
   return Object.freeze(value);
 }
 
+const canonicalResponses = new WeakMap<UiEvaluateResultV1, unknown>();
+
+export function evaluationDocument(result: UiEvaluateResultV1) { return canonicalResponses.get(result); }
+
 function parseSuccess(payload: Record<string, unknown>): UiEvaluateResultV1 {
   if (
     !hasExactKeys(payload, ["schemaVersion", "requestId", "result"]) ||
@@ -1043,7 +1048,7 @@ function parseSuccess(payload: Record<string, unknown>): UiEvaluateResultV1 {
     incompatibleResponse();
   }
 
-  return deepFreeze({
+  const view: UiEvaluateResultV1 = deepFreeze({
     requestId: payload.requestId,
     cube: {
       stateId: result.cubeState.stateId,
@@ -1074,6 +1079,8 @@ function parseSuccess(payload: Record<string, unknown>): UiEvaluateResultV1 {
       commit: result.build.commit,
     },
   });
+  canonicalResponses.set(view, deepFreeze(payload));
+  return view;
 }
 
 function parseServerError(payload: Record<string, unknown>): never {
@@ -1155,6 +1162,9 @@ export function normalizeUiEvaluateErrorV1(
     return publicError("REQUEST_CANCELLED");
   }
 
+  if (error instanceof LocalWorkerError) {
+    return publicError(ERROR_CODES.has(error.code) ? error.code as UiEvaluateErrorCodeV1 : "SOLVER_UNAVAILABLE");
+  }
   return publicError("NETWORK_UNAVAILABLE");
 }
 

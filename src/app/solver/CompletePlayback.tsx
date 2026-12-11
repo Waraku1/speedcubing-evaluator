@@ -2,11 +2,13 @@
 
 import { useState } from "react";
 import { useLocale } from "@/components/i18n/Locale";
+import { LocalSave } from "@/components/library/LocalSave";
+import { newSolutionRecord } from "@/lib/local-library/records";
 import { VerifiedPlayback } from "@/components/playback/VerifiedPlayback";
 import { CaseDetail, caseName } from "./CaseDetail";
-import { sortCandidates, type CandidateOrder, type CompleteCandidate, type WorkbenchResult } from "./cfop-playback";
+import { sortCandidates, type CandidateOrder, type CompleteCandidate, type WorkbenchGoal, type WorkbenchResult } from "./cfop-playback";
 
-function CandidatePlayback({ candidate, goal }: { candidate: CompleteCandidate; goal: string }) {
+export function CandidatePlayback({ candidate, goal, saved }: { candidate: CompleteCandidate; goal: WorkbenchGoal; saved?: boolean }) {
   const [position, seek] = useState(0);
   const [jumpedTo, setJumpedTo] = useState<number>();
   const [segment, setSegment] = useState<{ start: number; end: number; playing: boolean }>();
@@ -19,8 +21,10 @@ function CandidatePlayback({ candidate, goal }: { candidate: CompleteCandidate; 
   const atSelectedStart = jumpedTo === position && candidate.segments.some(item => item.start === position && item.end > position);
   return <>
     <section className="solver-panel" aria-label={t("playback.title")}>
-      <div className="panel-heading"><h2>{t("playback.title")}</h2><p>{t("solve.goal", { goal })}</p></div>
+      <div className="panel-heading"><h2>{t("playback.title")}</h2><p>{t("solve.goal", { goal: goal.toUpperCase() })}</p></div>
       <VerifiedPlayback states={candidate.playback} moves={candidate.moves} position={position} seek={seek} segment={segment} />
+      {!saved && <LocalSave label="local.saveCandidate" create={() => newSolutionRecord(candidate.initialState, goal,
+        candidate.moves, `CFOP · ${goal.toUpperCase()} · ${candidate.htm} HTM`, "browser", candidate.source)} />}
     </section>
     <section className="solver-panel">
       <div className="panel-heading"><h2>{t("solve.timeline")}</h2></div>
@@ -58,14 +62,16 @@ function CandidatePlayback({ candidate, goal }: { candidate: CompleteCandidate; 
 
 export function CompletePlayback({ result }: { result: WorkbenchResult }) {
   const [order, setOrder] = useState<CandidateOrder>("preferred");
-  const [selected, setSelected] = useState(result.candidates[0].id);
+  const [selected, setSelected] = useState<string>();
   const { t } = useLocale();
   const candidate = result.candidates.find(row => row.id === selected) ?? result.candidates[0];
   return <div data-testid="solve-result">
     <section className="solver-panel">
       <div className="panel-heading"><h2>{t("solve.candidates")} · {result.candidates.length}</h2>
         {result.mode === "complete" && <p>{t("solve.preferredNote")}</p>}</div>
-      {result.fallback && <p role="status">{t("solve.fallback")}</p>}
+      {result.pending && <p role="status">{t("local.findingAlternatives")}</p>}
+      {result.cancelled && <p role="status">{t("copy.status.cancelled")}</p>}
+      {result.fallback && <p role="status">{t("local.saveFailure")}</p>}
       {result.candidates.length > 1 && <label>{t("solve.rank")} <select value={order} onChange={event => {
         const next = event.target.value;
         if (next === "preferred" || next === "generation" || next === "qtm") setOrder(next);
@@ -77,7 +83,7 @@ export function CompletePlayback({ result }: { result: WorkbenchResult }) {
         {sortCandidates(result.candidates, order).map(row => <li key={row.id}>
           <button type="button" aria-pressed={candidate === row} onClick={() => setSelected(row.id)} data-testid="complete-candidate">
             <strong>{t("solve.candidate", {n: row.ordinal})} · {row.htm} HTM · {row.qtm} QTM</strong>
-            {result.mode === "complete" && row === result.candidates[0] && <span>{t("solve.preferred")}</span>}
+            {result.mode === "complete" && !result.pending && !result.cancelled && row === result.candidates[0] && <span>{t("solve.preferred")}</span>}
             <span>{t(`solve.strategy.${row.strategy}`)} · {t("solve.verified")}</span>
             <span>Cross {row.phaseLengths.cross} · F2L {row.phaseLengths.f2l} · OLL {row.phaseLengths.oll} · PLL {row.phaseLengths.pll}</span>
             {row.solvedOrder.length > 0 && <span>F2L · {row.solvedOrder.join(" → ")}</span>}
@@ -88,6 +94,8 @@ export function CompletePlayback({ result }: { result: WorkbenchResult }) {
         </li>)}
       </ul>
     </section>
-    <CandidatePlayback key={candidate.id} candidate={candidate} goal={result.goal.toUpperCase()} />
+    <div onFocusCapture={() => setSelected(candidate.id)} onPointerDownCapture={() => setSelected(candidate.id)}>
+      <CandidatePlayback key={candidate.id} candidate={candidate} goal={result.goal} />
+    </div>
   </div>;
 }

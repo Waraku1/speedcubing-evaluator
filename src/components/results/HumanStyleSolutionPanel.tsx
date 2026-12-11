@@ -13,14 +13,13 @@ import type {
 } from "../../types/cfop-alternatives-v1";
 import {
   normalizeUiCFOPErrorV1,
-  requestCFOPSolution,
   type CFOPCubeOperationV1,
   type UiCFOPPublicErrorV1,
 } from "../../lib/ui/cfopCube";
 import {
-  requestCFOPAlternatives,
   type CFOPAlternativesOperationV1,
 } from "../../lib/ui/cfopAlternativesCube";
+import { requestLocalCFOP, requestLocalAlternatives } from "@/lib/local-compute/cfopClient";
 import { SaveProcedureControls } from "../procedures/SaveProcedureControls";
 import styles from "./results.module.css";
 
@@ -341,7 +340,7 @@ export function HumanStyleSolutionPanel({ facelets }: HumanStyleSolutionPanelPro
 
     const epoch = epochRef.current + 1;
     epochRef.current = epoch;
-    const operation = requestCFOPSolution({ facelets });
+    const operation = requestLocalCFOP(facelets);
     operationRef.current = operation;
     alternativesOperationRef.current?.cancel();
     alternativesOperationRef.current = null;
@@ -384,7 +383,7 @@ export function HumanStyleSolutionPanel({ facelets }: HumanStyleSolutionPanelPro
 
   function compareAlternatives(): void {
     if (alternativesOperationRef.current !== null) return;
-    const operation = requestCFOPAlternatives({ facelets, maxAlternatives: 3 });
+    const operation = requestLocalAlternatives(facelets, 3);
     alternativesOperationRef.current = operation;
     setAlternatives(null);
     setAlternativesError(null);

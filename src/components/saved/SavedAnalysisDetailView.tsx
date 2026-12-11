@@ -10,6 +10,9 @@ import {
   SavedAnalysisClientErrorV1,
   type SavedAnalysisDetailClientV1,
 } from "../../lib/ui/savedAnalysisClientV1";
+import { LocalSave } from "@/components/library/LocalSave";
+import { newAnalysisRecord } from "@/lib/local-library/records";
+import { evaluationDocument } from "@/lib/ui/evaluateCube";
 import { EvaluationResultPanel } from "../results/EvaluationResultPanel";
 import styles from "./saved.module.css";
 
@@ -69,6 +72,8 @@ export function SavedAnalysisDetailView({ id }: Readonly<{ id: string }>) {
         <h2>{detail.savedAnalysis.label ?? <Text id="ui.untitledAnalysis" />}</h2>
         <p><Text id="ui.stored" />{" "}{new Date(detail.savedAnalysis.createdAt).toLocaleString()}<Text id="ui.snapshotNotice" /></p>
       </div>
+      <LocalSave key={detail.savedAnalysis.id} label="local.localCopy" create={() =>
+        newAnalysisRecord(detail.savedAnalysis.cubeState.facelets, evaluationDocument(detail.analysis), detail.savedAnalysis.label ?? "DomainDemandV1", "account-copy", detail.cfop)} />
       <EvaluationResultPanel
         facelets={detail.savedAnalysis.cubeState.facelets}
         onSelectTraceRecord={setSelectedRecordId}

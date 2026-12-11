@@ -2,10 +2,11 @@
 import { Text, useLocale } from "@/components/i18n/Locale";
 
 import Link from "next/link";
-import { useEffect, useReducer, useRef } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 
 import {
   evaluateCube,
+  evaluationDocument,
   normalizeUiEvaluateErrorV1,
   type EvaluateCubeOperationV1,
 } from "../../lib/ui/evaluateCube";
@@ -17,8 +18,12 @@ import {
   createInitialWorkbenchStateV1,
   workbenchReducerV1,
 } from "../../lib/ui/workbenchStateV1";
+import { recordSearch } from "@/lib/local-library/storage";
+import { evaluateLocally } from "@/lib/local-compute/evaluateClient";
 import { consumeScannerDraftHandoffV1 } from "../../lib/ui/scannerDraftHandoffV1";
 import { EvaluationResultPanel } from "../results/EvaluationResultPanel";
+import { LocalSave } from "@/components/library/LocalSave";
+import { newAnalysisRecord } from "@/lib/local-library/records";
 import { SaveAnalysisControls } from "../saved/SaveAnalysisControls";
 import { CubeInputPanel } from "./CubeInputPanel";
 import styles from "./workbench.module.css";
@@ -35,6 +40,7 @@ export function EvaluatorWorkbench() {
     undefined,
     createInitialWorkbenchStateV1
   );
+  const [serverMode, setServerMode] = useState(false);
   const operationRef = useRef<ActiveOperation | null>(null);
   const epochRef = useRef(0);
   const validationRef = useRef<HTMLDivElement | null>(null);
@@ -125,9 +131,9 @@ export function EvaluatorWorkbench() {
 
     const epoch = Math.max(epochRef.current, state.requestEpoch) + 1;
     epochRef.current = epoch;
-    const operation = evaluateCube({
-      facelets: serializeCubeDraftV1(state.draft),
-    });
+    const started = performance.now();
+    const facelets = serializeCubeDraftV1(state.draft);
+    const operation = serverMode ? evaluateCube({facelets}) : evaluateLocally(facelets);
     operationRef.current = { epoch, operation };
     dispatch({ type: "BEGIN_SUBMIT", epoch });
 
@@ -138,6 +144,8 @@ export function EvaluatorWorkbench() {
         }
         operationRef.current = null;
         dispatch({ type: "RECEIVE_SUCCESS", epoch, result });
+        void recordSearch({method:"evaluate", stage:"complete", status:"verified",
+          verifiedCount:1, elapsedMs:performance.now() - started}).catch(() => {});
       },
       (error: unknown) => {
         if (operationRef.current?.epoch !== epoch) {
@@ -223,10 +231,12 @@ export function EvaluatorWorkbench() {
         <div className={styles.sectionHeading}>
           <div>
             <p className={styles.stepLabel}><Text id="ui.stepTwo" /></p>
-            <h2 id="submit-heading"><Text id="ui.serverAnalysis" /></h2>
+            <h2 id="submit-heading"><Text id={serverMode ? "ui.serverAnalysis" : "local.analysisHeading"} /></h2>
           </div>
         </div>
-        <p className={styles.sectionIntro}><Text id="ui.serverAnalysisNote" /></p>
+        <p className={styles.sectionIntro}><Text id={serverMode ? "ui.serverAnalysisNote" : "local.analysisIntro"} /></p>
+        <label><input type="checkbox" disabled={submitting} checked={serverMode}
+          onChange={event => setServerMode(event.target.checked)} /> <Text id="local.serverCompatibility" /></label>
 
         <div className={styles.utilityActions}>
           {ready && !submitting && (
@@ -340,7 +350,14 @@ export function EvaluatorWorkbench() {
             traceExpanded={state.resultDetailsExpanded}
             tracePage={state.tracePage}
           />
-          <SaveAnalysisControls facelets={serializeCubeDraftV1(state.draft)} />
+          <LocalSave key={state.result.requestId} label="local.saveAnalysis" create={() => {
+            const result = state.result!;
+            return newAnalysisRecord(serializeCubeDraftV1(state.draft), evaluationDocument(result), "DomainDemandV1",
+              result.requestId.startsWith("browser-") ? "browser" : "server-compatibility");
+          }} />
+          <details><summary><Text id="local.saveAccount" /></summary>
+            <SaveAnalysisControls facelets={serializeCubeDraftV1(state.draft)} />
+          </details>
         </div>
       ) : null}
     </div>

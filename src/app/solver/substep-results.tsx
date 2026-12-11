@@ -93,6 +93,7 @@ export function SubstepResults({ result, rows, selected, model, reclassified, pe
       <div><dt><Text id="ui.provenShortest" /></dt><dd>{result.provenLength === null ? best === null ? <Text id="ui.unproven" /> : localize("copy.status.best", {n: best}) : `${result.provenLength} ${turns}`}</dd></div>
       <div><dt><Text id="ui.retained" /></dt><dd>{localize("copy.status.count", {n: total})}</dd></div>
       <div><dt><Text id="ui.elapsedBudget" /></dt><dd>{(result.elapsedMs / 1000).toFixed(2)} / {budget / 1000}{" "}<Text id="ui.seconds" /></dd></div>
+      {result.exploredDepth !== undefined && <div><dt><Text id="local.exploredDepth" /></dt><dd>{result.exploredDepth}</dd></div>}
       <div><dt><Text id="ui.displayModel" /></dt><dd>{activeProfile}</dd></div>
     </dl>
     <p className="small-note"><Text id="ui.proofScope" />{" "}{scope} · {turns}</p>

@@ -9,6 +9,8 @@ import {
   getProcedureLogV1,
   ProcedureLogClientErrorV1,
 } from "../../lib/ui/procedureLogClientV1";
+import { LocalSave } from "@/components/library/LocalSave";
+import { newSolutionRecord } from "@/lib/local-library/records";
 import styles from "./procedures.module.css";
 
 export function ProcedureLogDetailContent({
@@ -97,6 +99,8 @@ export function ProcedureLogDetailView({ id }: Readonly<{ id: string }>) {
         <Link href="/logs"><Text id="ui.allProcedures" /></Link>
       </nav>
       <ProcedureLogDetailContent procedure={procedure} />
+      <LocalSave key={procedure.id} label="local.localCopy" create={() =>
+        newSolutionRecord(procedure.cubeState.facelets, "pll", procedure.moves, procedure.label ?? "Procedure", "account-copy")} />
     </div>
   );
 }
