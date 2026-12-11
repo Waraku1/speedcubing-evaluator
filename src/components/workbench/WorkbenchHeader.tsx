@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import type { MouseEvent } from "react";
 import { AccountControl } from "../auth/AccountControl";
 import { HelpControl } from "../help/HelpControl";
 import { useLocale } from "../i18n/Locale";
@@ -14,14 +15,25 @@ const account = [["/saved", "nav.saved"], ["/logs", "nav.procedures"]] as const;
 
 export function WorkbenchHeader({ authUser, callbackUrl = "/" }: Readonly<{ authUser: AuthUserV1 | null; callbackUrl?: string }>) {
   const { t, language, setLanguage } = useLocale();
+  // A scanner failure must not trap users behind an unfinished SPA transition.
+  // Use native document navigation when leaving Scanner, after synchronous
+  // cancellation has been requested. Modified clicks retain normal link behavior.
+  function leaveScanner(event: MouseEvent<HTMLAnchorElement>) {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey ||
+        event.ctrlKey || event.shiftKey || event.altKey) return;
+    const destination = event.currentTarget.href;
+    event.preventDefault();
+    window.dispatchEvent(new Event("aes:scanner-exit"));
+    window.location.assign(destination);
+  }
   function navigation([href, label]: readonly [string, MessageKey]) {
     const active = href === callbackUrl || (href !== "/" && callbackUrl.startsWith(href + "/"));
-    return <Link key={href} href={href} prefetch={href === "/detect" ? false : undefined} aria-current={active ? "page" : undefined}>{t(label)}</Link>;
+    return <Link key={href} href={href} prefetch={href === "/detect" || callbackUrl === "/detect" ? false : undefined} onClick={callbackUrl === "/detect" && href !== "/detect" ? leaveScanner : undefined} aria-current={active ? "page" : undefined}>{t(label)}</Link>;
   }
   return <header className={styles.header}>
     <div className={styles.headerInner}>
       <div className={styles.brandBlock}>
-        <Link aria-label={t("nav.home")} className={styles.pageTitle} href="/">AES</Link>
+        <Link aria-label={t("nav.home")} className={styles.pageTitle} href="/" prefetch={callbackUrl === "/detect" ? false : undefined} onClick={callbackUrl === "/detect" ? leaveScanner : undefined}>AES</Link>
       </div>
       <nav aria-label={t("nav.primary")} className={styles.primaryNav}>
         <div className={styles.toolLinks}>{tools.map(navigation)}</div>
