@@ -36,6 +36,7 @@ const nextConfig: NextConfig = {
   env: {
     NEXT_PUBLIC_AES_BUILD_COMMIT: sourceCommit(),
     NEXT_PUBLIC_AES_SCANNER_ENABLED: scannerRelease(),
+    NEXT_PUBLIC_AES_SCANNER_LOCAL_MODEL: process.env.AES_SCANNER_LOCAL_MODEL === "0" ? "0" : "1",
   },
   reactCompiler: false,
   serverExternalPackages: ["cubejs"],

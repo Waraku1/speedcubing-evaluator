@@ -1,3 +1,4 @@
+import { SCANNER_MODEL_V1 } from "../release/scannerAsset";
 import type { CubeDraftTokenV1 } from "../ui/cubeDraftV1";
 
 export type NoDetectionCause = "missing" | "confidence" | "geometry";
@@ -9,6 +10,7 @@ export type ScannerWorkerInboundV1 =
       generation: number;
       modelUrl: string;
     }>
+  | Readonly<{ type: "LOAD_MODEL"; generation: number; modelBytes: ArrayBuffer }>
   | Readonly<{
       type: "INFER";
       generation: number;
@@ -83,8 +85,11 @@ export function isScannerWorkerInboundV1(
   if (message.type === "LOAD_MODEL") {
     return (
       hasExactKeys(message, ["type", "generation", "modelUrl"]) &&
-      typeof message.modelUrl === "string" &&
-      /^\/models\/cube_pose\.[a-f0-9]{16}\.onnx$/.test(message.modelUrl)
+      message.modelUrl === SCANNER_MODEL_V1.url
+    ) || (
+      hasExactKeys(message, ["type", "generation", "modelBytes"]) &&
+      message.modelBytes instanceof ArrayBuffer &&
+      message.modelBytes.byteLength === SCANNER_MODEL_V1.bytes
     );
   }
   if (message.type === "DISPOSE") {

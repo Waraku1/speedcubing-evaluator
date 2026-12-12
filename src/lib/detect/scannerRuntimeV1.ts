@@ -164,7 +164,8 @@ export class ScannerRuntimeV1 {
   async start(
     video: HTMLVideoElement,
     canvas: HTMLCanvasElement,
-    callbacks: ScannerRuntimeCallbacksV1
+    callbacks: ScannerRuntimeCallbacksV1,
+    localModel?: ArrayBuffer
   ): Promise<void> {
     const previousCleanup = this.cleanup();
     const request = ++this.startRequest;
@@ -251,11 +252,9 @@ export class ScannerRuntimeV1 {
     this.modelTimer = globalThis.setTimeout(() => {
       this.fail(generation, "MODEL_LOAD_TIMEOUT");
     }, SCANNER_RUNTIME_LIMITS_V1.modelLoadTimeoutMs);
-    const message: ScannerWorkerInboundV1 = {
-      type: "LOAD_MODEL",
-      generation,
-      modelUrl: SCANNER_MODEL_V1.url,
-    };
+    const message: ScannerWorkerInboundV1 = localModel
+      ? { type: "LOAD_MODEL", generation, modelBytes: localModel }
+      : { type: "LOAD_MODEL", generation, modelUrl: SCANNER_MODEL_V1.url };
     try {
       worker.postMessage(message);
     } catch {
