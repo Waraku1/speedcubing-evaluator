@@ -279,7 +279,7 @@ export function ScannerController({ returnId }: { returnId?: string }) {
               <button type="button" className={styles.primaryButton} onClick={() => runtimeRef.current?.captureNow()}>Capture now</button>
               <button type="button" className={styles.secondaryButton} onClick={beginPose}>Retake pose</button>
             </>}
-            {(canCapture || isCapturing || state === "IDLE" || state === "ERROR") &&
+            {state !== "CANCELLED" &&
               <button type="button" className={styles.secondaryButton} onClick={finishReview}>Finish &amp; review</button>}
             {state === "ERROR" || state === "CANCELLED" ? (
               <button

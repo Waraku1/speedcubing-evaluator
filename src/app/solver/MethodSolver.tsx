@@ -34,6 +34,19 @@ const stageCopy: Record<GoalId, { goal: string; entry: string }> = {
   "zz-pll": { goal: "最後の U 面の位置合わせを含め、すべてのピースとセンターを揃えます。", entry: "F2L と最終層の向きを揃えてください。" },
 };
 
+const stageEnglish: Record<GoalId, {goal:string; entry:string}> = {
+  "first-block": {goal:"Solve the DL, FL and BL edges, the DFL and DBL corners, and the L center.",entry:"Align the L center with its target."},
+  "second-block": {goal:"Preserve the left block while solving the right block and R center.",entry:"The left block and R center must be in place."},
+  cmll: {goal:"Finish with both blocks solved and the U corners placed and oriented.",entry:"Solve both blocks first."},
+  lse: {goal:"Preserve both blocks while solving the remaining edges, corners and centers.",entry:"Both blocks must be solved. Corners must align by a U turn and the centers must have an M-slice alignment."},
+  eo: {goal:"Orient all 12 edges in the selected frame.",entry:"Enter a physically valid cube."},
+  eocross: {goal:"Orient all edges and solve the D cross.",entry:"Enter a physically valid cube."},
+  "zz-f2l": {goal:"Solve the selected slot while retaining the D cross and completed slots.",entry:"Orient the edges and solve the D cross first."},
+  ocll: {goal:"Preserve F2L and edge orientation while orienting the U corners.",entry:"Orient the edges and complete F2L first."},
+  "zz-pll": {goal:"Solve all pieces and centers, including the final U adjustment.",entry:"Complete F2L and orient the last layer first."},
+};
+
+
 export type FixedDraft = InputDraft & {
   stage: GoalId; slot: F2LSlot; strategy: SearchStrategy; depth: GoalRequest["depth"]; extra?: number;
 };
@@ -42,7 +55,7 @@ export function MethodSolver({ method, draft, setDraft, execution, toolbar, tran
   method: Method; draft: FixedDraft; setDraft: (change: Partial<FixedDraft>) => void;
   execution: ReturnType<typeof useMethodExecution>; toolbar: ReactNode; transfer: ReactNode;
 }) {
-  const { t: localize } = useLocale();
+  const { t: localize, language } = useLocale();
   const [searchBudget, setSearchBudget] = useSearchBudget();
   const budget = productBudgetMilliseconds(searchBudget);
   const { stage, facelets, basis, down, front, slot, depth, strategy, extra } = draft;
@@ -58,7 +71,7 @@ export function MethodSolver({ method, draft, setDraft, execution, toolbar, tran
   const localSearch = useMemo(() => goalWorkerClient(), []);
   const operation = useRef<ReturnType<typeof localSearch.start> | null>(null);
   const descriptor = stages.find(item => item.id === stage)!;
-  const copy = stageCopy[stage];
+  const copy = (language === "en" ? stageEnglish : stageCopy)[stage];
   const input = useMemo<FixedInput>(() => ({
     facelets: facelets.trim().toUpperCase(), goal: { method, id: stage, version: GOAL_VERSION }, basis, down, front,
     slot: stage === "zz-f2l" ? slot : null,

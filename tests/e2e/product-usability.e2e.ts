@@ -56,6 +56,9 @@ test("Full Solve and Partial Solve replay locally and preserve the 3D controls",
   await expect(page.getByTestId("spatial-cube").locator("[data-color]")).toHaveCount(54);
   await page.getByRole("button",{name:"Last",exact:true}).click();
   await expect(page.getByTestId("playback-facelets")).toHaveText(SOLVED_STATE);
+  await page.getByRole("combobox",{name:"Sort complete candidates",exact:true}).selectOption("qtm");
+  await page.getByRole("combobox",{name:"Complete candidate direction",exact:true}).selectOption("descending");
+  await expect(page.getByTestId("playback-facelets")).toHaveText(SOLVED_STATE);
   await page.getByRole("radio",{name:"Partial solve",exact:true}).check();
   await solve.click();
   await expect(solve).toBeEnabled({timeout:30_000});

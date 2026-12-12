@@ -93,7 +93,7 @@ async function installScannerMocks(
 
     const recordNavigation = (url: string | URL | null | undefined) => {
       if (url === null || url === undefined || location.pathname !== "/detect") return;
-      if (new URL(String(url), location.href).pathname === "/") {
+      if (new URL(String(url), location.href).pathname === "/solver") {
         evidence.navigationAt ??= performance.now();
       }
     };
@@ -1087,7 +1087,7 @@ test.describe("C5R scanner acceptance contract", () => {
     try {
       await page.locator('header nav a[href="/solver"]').click();
       await expect(page).toHaveURL(/\/solver$/);
-      await expect(page.getByRole("heading",{name:"CFOP Solver"})).toBeVisible();
+      await expect(page.getByRole("heading",{name:"Solver"})).toBeVisible();
     } finally { release(); }
   });
 
