@@ -16,7 +16,7 @@ type Model = "legacy" | "stateful" | "v2" | "v2.1";
 type Axis = { key: string; label: string };
 
 export function DemandDetails({ candidate, analysis }: {
-  candidate: SubstepCandidate; analysis: CandidateAnalysis;
+  candidate: {moves: Readonly<SubstepCandidate["moves"]>}; analysis: CandidateAnalysis;
 }) {
   if (analysis.status === "unsupported") return <p><Text id="ui.motionUnavailable" />{" "}<code>{analysis.moves.join("、")}</code></p>;
   return <div className="candidate-table">

@@ -26,18 +26,18 @@ export function continuousAnalysis(replay: Replay, profile: Profile) {
   const {turnCount} = executionCounts(replay.moves);
   if (profile?.model === MODEL_21) {
     const result = analyzeExecution21(replay,frame,profile,true);
-    return observations(V21_OBJECTIVES,executionComparisonPoint21(turnCount,result),result.traces[0].steps);
+    return {...observations(V21_OBJECTIVES,executionComparisonPoint21(turnCount,result),result.traces[0].steps), v21:result};
   }
   if (profile?.model === MODEL_V2) {
     const result = analyzeExecutionV2(replay,frame,profile,true);
-    return observations(V2_OBJECTIVES,executionComparisonPointV2(turnCount,result),result.traces[0].steps);
+    return {...observations(V2_OBJECTIVES,executionComparisonPointV2(turnCount,result),result.traces[0].steps), v2:result};
   }
   if (profile) {
     const result = analyzeExecutionV1(replay,frame,profile,true);
-    return observations(EVENT_OBJECTIVES,executionComparisonPoint(turnCount,result),result.trace.transitions);
+    return {...observations(EVENT_OBJECTIVES,executionComparisonPoint(turnCount,result),result.trace.transitions), v1:result};
   }
   const analysis = analyzeSubstep(replay.moves);
-  return {axes:REFERENCE_OBJECTIVES, point:legacyComparisonPoint(turnCount,analysis,legacyComparisonIdentity(frame,false)),
+  return {legacy:analysis, axes:REFERENCE_OBJECTIVES, point:legacyComparisonPoint(turnCount,analysis,legacyComparisonIdentity(frame,false)),
     steps:analysis.status === "demand" ? analysis.vectors.map(vector => REFERENCE_OBJECTIVES.map(axis => vector[axis.key])) : null};
 }
 

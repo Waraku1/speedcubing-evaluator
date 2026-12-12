@@ -11,6 +11,8 @@ import type { LocalMetadata, LocalRecord } from "@/lib/local-library/records";
 import { setRecordMetadata } from "@/lib/local-library/storage";
 import { parseEvaluateResponseV1 } from "@/lib/ui/evaluateCube";
 
+import { DemandDetails } from "@/app/solver/substep-results";
+import { analyzeSubstep } from "@/lib/cfop-solver/substep-analysis";
 import { replayExecution } from "@/lib/cfop-solver/substep-frame";
 import { MethodExecutionTrace } from "@/components/experimental-execution/MethodExecution";
 import { fixedFrame } from "@/lib/goal-search/physical";
@@ -70,8 +72,10 @@ export function LocalRecordDetail({ record, metadata, onBack }: { record: LocalR
         <code>{record.moves.join(" ")}</code>
         <p>CFOP · {record.start + 1}–{record.end} · {record.frame} · {record.profile === "legacy" ? "Legacy" : record.profile.model}</p>
         <VerifiedPlayback position={position} seek={seek} states={presentation.playback} moves={presentation.moves} fixedFrame />
-        <MethodExecutionTrace replay={presentation} frame={fixedFrame("D","F")} position={position}
-          profile={record.profile === "legacy" ? undefined : record.profile} />
+        <h3>Isolated · <Text id="solve.trace" /></h3>
+        <p><Text id="solve.analysisNote" /></p>
+        {record.profile === "legacy" ? <DemandDetails candidate={record} analysis={analyzeSubstep(record.moves)} />
+          : <MethodExecutionTrace replay={presentation} frame={fixedFrame("D","F")} position={position} profile={record.profile} />}
       </> : presentation.kind === "segmented" ? record.kind === "solution" &&
         <CandidatePlayback candidate={presentation.candidate} goal={record.goal} saved />
       : <VerifiedPlayback position={position} seek={seek} states={presentation.states} moves={presentation.moves} />}

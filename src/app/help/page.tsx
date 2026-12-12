@@ -29,7 +29,7 @@ export default async function Help() {
     <WorkbenchHeader authUser={await getAuthUserV1()} callbackUrl="/help" />
     <main className="app-main help-guide" id="guide-main" tabIndex={-1}>
       <h1>Product Guide</h1>
-      <nav aria-label="Guide topics">{visible.map(({id,title}) => <a key={id} href={`#${id}`}>{title}</a>)}
+      <nav aria-labelledby="guide-topics"><span id="guide-topics" className="sr-only"><Text id="execution.guideTopics" /></span>{visible.map(({id,title}) => <a key={id} href={`#${id}`}>{title}</a>)}
         <Link href="/demo">Guided Demo</Link></nav>
       {visible.map(({id,title,image,width,height}) => <section key={id} id={id}>
         <h2>{title}</h2>

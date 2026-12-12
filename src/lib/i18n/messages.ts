@@ -40,6 +40,14 @@ export const messages = {
   "product.guide.search": ["Full Solve は CFOP の全手順を返します。Partial Solve は選択した段階まで進みます。Stage Search は指定したメソッド・段階・手の集合で探索します。", "Full Solve returns complete CFOP paths. Partial Solve stops at the chosen phase. Stage Search uses the selected method, goal and move alphabet."],
   "product.guide.comparison": ["列の値で並べ替えられます。Shortest の証明は指定ゴールと探索範囲に限られます。UNKNOWN は欠けている観測で、Preference Score は完全な比較データが必要です。", "Sort by a visible metric. A shortest proof applies to its stated goal and search scope. UNKNOWN is a missing observation. Preference Score requires a complete comparison vector."],
   "product.guideScannerFixture": ["この画面は合成入力によるレビュー例です。", "The screenshot shows a review made from a synthetic input."],
+  "execution.researchRead": ["ブラウザーの研究記録を読み込めませんでした。","Could not read local research observations."],
+  "execution.researchSave": ["入力値とブラウザーの保存容量を確認してください。","Check the observation fields and available browser storage."],
+  "execution.researchSaved": ["研究記録を保存しました。","Research observation saved."],
+  "execution.reported": ["{seconds} 秒（自己申告）","{seconds} s (self-reported)"],
+  "execution.table": ["解候補の一覧","Complete candidates"],
+  "execution.sort": ["解候補の並べ替え","Sort complete candidates"],
+  "execution.order": ["解候補の並べ替え方向","Complete candidate direction"],
+  "execution.guideTopics": ["ガイドの項目","Guide topics"],
   "execution.left": ["視点を左に90度回転","Orbit left by 90 degrees"],
   "execution.right": ["視点を右に90度回転","Orbit right by 90 degrees"],
   "archive.remove": ["「{name}」と練習履歴を削除しますか？","Delete “{name}” and its practice history?"],
@@ -289,7 +297,7 @@ export type Translate = (key: MessageKey, values?: MessageValues) => string;
 const formats = { ja: new Intl.NumberFormat("ja"), en: new Intl.NumberFormat("en") };
 
 const stableEnglish = new Set<MessageKey>([
-  "case.input","common.close","licenses.dependencies","local.archive","privacy.accountTitle",
+  "ui.discover","solve.trace","case.input","common.close","licenses.dependencies","local.archive","privacy.accountTitle",
   "privacy.browserTitle","ui.analysisUnavailable","ui.backLibrary","ui.cameraDraft","ui.cancelAlternatives",
   "ui.cancelCfop","ui.cancelRequest","ui.closePlayback","ui.completeMoves","ui.continueCfop",
   "ui.continuity","ui.deviceCamera","ui.downstream","ui.editAlgorithm","ui.evalAnalysis",

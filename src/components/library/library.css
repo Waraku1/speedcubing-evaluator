@@ -18,6 +18,7 @@
 
   .library-heading, .library-row-title { justify-content: space-between; }
   .library-heading { gap: var(--space-3); }
+  .library-heading > a { display:inline-flex; align-items:center; min-height:44px; }
   .library-muted { color: var(--ui-muted); }
   .library-columns {
     display: grid;

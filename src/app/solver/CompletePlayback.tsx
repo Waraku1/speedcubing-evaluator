@@ -14,6 +14,10 @@ import { executionCounts } from "@/lib/cube/executionNotation";
 import { summarizePareto } from "@/lib/cfop-solver/substep-pareto";
 import { compareKnown, preferenceScores } from "@/lib/ui/preferenceRanking";
 import { MethodExecutionControls, useMethodExecution, executionSettingsLabel } from "@/components/experimental-execution/MethodExecution";
+import { DemandDetails } from "./substep-results";
+import { ExecutionTracePanel } from "@/components/experimental-execution/ExecutionModelPanel";
+import { ExecutionTraceV2Panel } from "@/components/experimental-execution/ExecutionModelV2Panel";
+import { ExecutionTrace21Panel } from "@/components/experimental-execution/ExecutionModel21Panel";
 import { QuickGuide } from "@/components/help/QuickGuide";
 
 type Analysis = ReturnType<typeof continuousAnalysis>;
@@ -41,6 +45,7 @@ export function CandidatePlayback({ candidate, goal, saved, plan = originalPlan(
   candidate: CompleteCandidate; goal: WorkbenchGoal; saved?: boolean;
   plan?: ExecutionPlan; profile?:Profile; analysis?: Analysis;
 }) {
+  const [traceOpen,setTraceOpen] = useState(false);
   const [inspect,setInspect] = useState<number>();
   const [position, seek] = useState(0);
   const [jumpedTo, setJumpedTo] = useState<number>();
@@ -61,6 +66,14 @@ export function CandidatePlayback({ candidate, goal, saved, plan = originalPlan(
       <h3>{plan.variant ? "Y variant · Restored frame" : "Original"} · {candidate.ordinal}</h3>
       <VerifiedPlayback states={plan.playback} moves={plan.moves} fixedFrame={plan.variant} position={position} seek={seek} segment={segment}
         tokenGroups={plan.segments.map(row => ({ label: row.slot ? `${row.phase.toUpperCase()} · ${row.slot}` : row.phase.toUpperCase(), start: row.start, end: row.end }))} />
+      {analysis && <details className="selected-analysis" onToggle={event => setTraceOpen(event.currentTarget.open)}>
+        <summary>{t("solve.trace")} · Continuous</summary>
+        <p>{t("solve.analysisNote")}</p>
+        {traceOpen && ("v21" in analysis ? <ExecutionTrace21Panel result={analysis.v21} position={position} />
+          : "v2" in analysis ? <ExecutionTraceV2Panel result={analysis.v2} position={position} />
+          : "v1" in analysis ? <ExecutionTracePanel result={analysis.v1} position={position} />
+          : <DemandDetails candidate={plan} analysis={analysis.legacy} />)}
+      </details>}
       {!saved && !plan.variant && <LocalSave label="local.saveCandidate" create={() => newSolutionRecord(candidate.initialState, goal,
         candidate.moves, `CFOP · ${goal.toUpperCase()} · ${candidate.htm} HTM`, "browser", candidate.source)} />}
     </section>
@@ -157,13 +170,13 @@ export function CompletePlayback({ result }: { result: WorkbenchResult }) {
       <div className="execution-controls">
         <button type="button" disabled={variants || !plan.moves.length} onClick={() => setVariants(true)}>Generate Y variants</button>
         <MethodExecutionControls options={options} allowSlices={false} />
-        <label>Sort by <select aria-label="Sort complete candidates" value={order}
+        <label>Sort by <select aria-label={t("execution.sort")} value={order}
           onChange={event => {setOrder(event.target.value); setDescending(false);}}>
           {labels.map((label,index) => <option key={label} value={keys[index]}>{index === 0 ? "Shortest · HTM" : label}</option>)}
           <option value="generation">Generation order</option>
           <option value="pareto">Pareto</option><option value="preference">Preference Score</option>
         </select></label>
-        <label>Direction <select aria-label="Complete candidate direction" value={descending ? "descending" : "ascending"}
+        <label>Direction <select aria-label={t("execution.order")} value={descending ? "descending" : "ascending"}
           onChange={event => setDescending(event.target.value === "descending")}>
           <option value="ascending">Ascending</option><option value="descending">Descending</option>
         </select></label>
@@ -178,7 +191,7 @@ export function CompletePlayback({ result }: { result: WorkbenchResult }) {
       </div>}
       <p className="small-note">{t("execution.continuous")}</p>
       <div className="candidate-scroll" tabIndex={0} role="region" aria-label={t("execution.region")}>
-        <table className="comparison-grid execution-table" aria-label="Complete candidates">
+        <table className="comparison-grid execution-table" aria-label={t("execution.table")}>
           <thead><tr><th scope="col">Candidate</th>
             {(preference || order === "pareto") && <th>{preference ? "Score" : "Pareto"}</th>}
             {labels.map((label,index) => <th key={label} scope="col"
