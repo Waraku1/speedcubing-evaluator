@@ -95,7 +95,7 @@ export function runTechnique(before: State21, token: ExecutionMove, colors: read
   let contactEvent = false;
 
   for (const [index, spec] of specs.entries()) {
-    let fingers = { ...current.fingers };
+    const fingers = { ...current.fingers };
     let { hands, hold, wrist, capabilities, previousMechanism, physicalCenters } = current;
     let observations = eventTotals();
     let invalidatedContacts: readonly Digit[] = [];
