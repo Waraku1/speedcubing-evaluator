@@ -310,3 +310,6 @@
  .scanner:has(.snapshot) .cameraPanel {grid-row:2/5;}
  .scanner:has(.snapshot) .actions {grid-column:2;}
 }
+
+.modelFile { display:grid; gap:.5rem; max-width:100%; }
+.modelFile input { max-width:100%; min-width:0; }
