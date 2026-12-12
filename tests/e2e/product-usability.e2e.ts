@@ -19,7 +19,7 @@ test("unifies navigation and keeps English headings and the editor in both local
   await expect(page).toHaveURL(/\/solver$/);
   await expect(page.locator("header nav a")).toHaveText(["Solver","Library"]);
   await expect(page.getByRole("heading",{name:"Solver",exact:true})).toBeVisible();
-  await expect(page).toHaveTitle("Solver | AES");
+  await expect(page).toHaveTitle(/^Solver [·|] AES$/);
   await expect(page.locator("[data-sticker-editable]")).toHaveCount(48);
   await page.getByRole("button",{name:"Face",exact:true}).click();
   for (const [face,neighbors] of [["U","BRFL"],["R","UBDF"],["F","URDL"],["D","FRBL"],["L","UFDB"],["B","ULDR"]]) {
@@ -27,7 +27,7 @@ test("unifies navigation and keeps English headings and the editor in both local
     expect((await page.locator("[data-neighbor]").evaluateAll(nodes => nodes.map(node => node.getAttribute("data-face")))).join("")).toBe(neighbors);
   }
   await page.getByRole("button",{name:"English",exact:true}).click();
-  await expect(page).toHaveTitle("Solver | AES");
+  await expect(page).toHaveTitle(/^Solver [·|] AES$/);
   await page.reload();
   await expect(page.getByRole("button",{name:"Face",exact:true})).toHaveAttribute("aria-pressed","true");
   await page.getByRole("button",{name:"Net",exact:true}).click();
@@ -45,6 +45,7 @@ test("unifies navigation and keeps English headings and the editor in both local
 test("Full Solve and Partial Solve replay locally and preserve the 3D controls", async ({page}) => {
   const blocked = await localOnly(page);
   await page.goto(`/solver?facelets=${fixture}`);
+  await page.getByRole("button",{name:"English",exact:true}).click();
   const solve = page.getByRole("button",{name:/^Solve ·/});
   await solve.click();
   await expect(page.getByTestId("complete-candidate")).toHaveCount(4,{timeout:35_000});
@@ -73,11 +74,11 @@ test("analyzes entered algorithms and weights complete vectors without losing pl
   const table = page.getByRole("table",{name:"Retained candidates"});
   await expect(table).toBeVisible();
   await expect(table.getByText("UNKNOWN",{exact:true}).first()).toBeVisible();
-  await page.getByLabel("Direction",{exact:true}).selectOption("descending");
+  await page.getByRole("combobox",{name:"Direction",exact:true}).selectOption("descending");
   await expect(table.getByRole("rowheader").first()).toHaveText("R U R'");
   await table.getByRole("row").filter({has:page.getByText("R U R'",{exact:true})}).getByRole("button",{name:"Replay and analyse"}).click();
   await page.getByTestId("next-step-button").click();
-  await page.getByLabel("Ranking",{exact:true}).selectOption("preference");
+  await page.getByRole("combobox",{name:"Ranking",exact:true}).selectOption("preference");
   await page.getByRole("button",{name:"Fewer turns",exact:true}).click();
   await expect(table.getByText("Unranked · incomplete or incompatible",{exact:true})).toBeVisible();
   await expect(table.getByRole("rowheader").last()).toHaveText("M x");
@@ -114,7 +115,7 @@ test("keeps progressive selection pinned and runs the existing Roux and ZZ goals
   await expect(results.getByRole("table",{name:"Retained candidates"})).toBeVisible({timeout:40_000});
   await results.getByRole("button",{name:"Replay and analyse",exact:true}).first().click();
   await page.getByTestId("next-step-button").click();
-  await results.getByLabel("Direction",{exact:true}).selectOption("descending");
+  await results.getByRole("combobox",{name:"Direction",exact:true}).selectOption("descending");
   await page.getByRole("button",{name:"日本語",exact:true}).click();
   await expect(page.getByTestId("current-step")).toContainText("1 /");
   await page.getByRole("button",{name:"Cancel search",exact:true}).click({timeout:5_000});

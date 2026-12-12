@@ -113,6 +113,7 @@ export class ScannerRuntimeV1 {
   private overlayColors: readonly CubeDraftTokenV1[] = [];
   private overlayPoints: readonly ScannerPointV1[] = [];
   private lastInferenceStart = -Infinity;
+  private lastVideoTime = -Infinity;
   private callbacks: ScannerRuntimeCallbacksV1 | null = null;
   private cleanupPromise: Promise<void> | null = null;
   private initializationStartedAt: number | null = null;
@@ -173,6 +174,8 @@ export class ScannerRuntimeV1 {
     this.metrics = this.emptyMetrics();
     this.diagnostics = {missing:0, confidence:0, geometry:0, centerMismatch:0, colorUncertain:0, latency:0};
     this.initializationStartedAt = performance.now();
+    this.lastVideoTime = -Infinity;
+    this.lastInferenceStart = -Infinity;
     this.workerConstructedAt = null;
 
     if (
@@ -316,8 +319,8 @@ export class ScannerRuntimeV1 {
         if (this.inFlight) {
           this.metrics.busySkips += 1;
         } else if (
-          now - this.lastInferenceStart >=
-          SCANNER_RUNTIME_LIMITS_V1.minimumInferenceIntervalMs
+          video.currentTime !== this.lastVideoTime &&
+          now - this.lastInferenceStart >= SCANNER_RUNTIME_LIMITS_V1.minimumInferenceIntervalMs
         ) {
           void this.startInference(generation, sourceX, sourceY, size);
         }
@@ -372,6 +375,7 @@ export class ScannerRuntimeV1 {
 
     this.inFlight = true;
     this.lastInferenceStart = performance.now();
+    this.lastVideoTime = this.video.currentTime;
     this.metrics.inferenceStarted += 1;
     this.metrics.maximumConcurrentInference = Math.max(
       this.metrics.maximumConcurrentInference,

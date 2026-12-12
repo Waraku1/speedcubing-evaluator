@@ -2,6 +2,7 @@
 import { Text, useLocale } from "@/components/i18n/Locale";
 
 import Link from "next/link";
+import { QuickGuide } from "@/components/help/QuickGuide";
 import { clearSearchHistory, deleteLocalRecord, exportLocalLibrary, importLocalLibrary, readLocalLibrary,
   setSearchHistory, subscribeLibrary, withIndexedLibraryStorage } from "@/lib/local-library/storage";
 import { LocalRecordDetail, RecordMetadata } from "./LocalRecordDetail";
@@ -225,6 +226,7 @@ export function AlgorithmLibrary() {
       <div>
         <h1><Text id="ui.library" /></h1>
         <p className="library-muted"><Text id="release.libraryIntro" /></p>
+        <QuickGuide topic="library" />
       </div>
       {!practicing && <Link href="/solver"><Text id="ui.discover" /></Link>}
     </header>

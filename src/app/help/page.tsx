@@ -30,7 +30,8 @@ export default async function Help() {
       {visible.map(({id,title,image,width,height}) => <section key={id} id={id}>
         <h2>{title}</h2>
         <p><Text id={`product.guide.${id}`} /></p>
-        {image && <Image src={`/guide/${image}.webp`} width={width} height={height} alt=""
+        {id === "scanner" && <p><Text id="product.guideScannerFixture" /></p>}
+        {image && <Image src={`/guide/${image}.png`} width={width} height={height} alt=""
           unoptimized style={{maxWidth:"100%",height:"auto",border:"1px solid var(--ui-border)"}} />}
       </section>)}
     </main>

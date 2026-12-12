@@ -264,6 +264,10 @@ async function installScannerMocks(
       configurable: true,
       value: async () => undefined,
     });
+    Object.defineProperty(HTMLMediaElement.prototype, "currentTime", {
+      configurable: true,
+      get: () => performance.now() / 1000,
+    });
     Object.defineProperty(HTMLVideoElement.prototype, "videoWidth", {
       configurable: true,
       get: () => 640,
@@ -711,7 +715,7 @@ test.describe("C5R scanner acceptance contract", () => {
         const navigation = page.waitForRequest(request =>
           request.isNavigationRequest() && new URL(request.url()).pathname === destination
         );
-        await page.locator(`header nav a[href="${destination}"]`).click();
+        await page.locator(`header a[href="${destination}"]`).click();
         await navigation;
         await expect(page).toHaveURL(url => url.pathname === "/solver");
         await expect(page.locator("main")).toBeVisible();
@@ -994,8 +998,24 @@ test.describe("C5R scanner acceptance contract", () => {
       await expect(page.locator("[data-review-ready]")).toHaveAttribute("data-review-ready","true");
       await expect(page.locator('[data-testid="cube-net-editor"] [data-token="N"]')).toHaveCount(sampleLimit === 0 ? 48 : 24);
       await expect(page.locator('[data-testid="cube-net-editor"] [data-sticker-fixed]')).toHaveCount(6);
+      if (sampleLimit === 1 && process.env.AES_SCANNER_GUIDE_PATH) {
+        await page.setViewportSize({width:1000,height:750});
+        await page.locator('[data-review-ready="true"]').getByRole("heading",{name:"Review and correct all six faces"}).scrollIntoViewIfNeeded();
+        await page.screenshot({path:process.env.AES_SCANNER_GUIDE_PATH,animations:"disabled"});
+      }
     });
   }
+
+  test("Scanner diagnoses center mismatch and keeps subsequent trusted observations", async ({page}) => {
+    await installScannerMocks(page,{rejectedFirst:true});
+    await page.goto("/detect");
+    await startReadyScanner(page);
+    await page.getByRole("button",{name:"Capture pose 1"}).click();
+    await expect(page.getByRole("button",{name:"Capture pose 2"})).toBeVisible();
+    await page.getByText("Camera diagnostics",{exact:true}).click();
+    await expect(page.locator("[data-scan-diagnostic=centerMismatch]")).toHaveText("1");
+    expect((await scannerEvidence(page)).inferenceStarts).toHaveLength(4);
+  });
 
   test("Scanner keeps its handoff inside Solver and restores method and goal", async ({page}) => {
     await installScannerMocks(page,{sampleLimit:1});

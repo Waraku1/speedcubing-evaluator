@@ -6,6 +6,7 @@ import { MethodExecutionTrace } from "@/components/experimental-execution/Method
 import type { SubstepCandidate, SubstepRequest } from "@/lib/cfop-solver/substep-types";
 import type { SolvingFrameV1 } from "@/lib/experimental-execution/contracts";
 import { CandidateActions, type SaveCandidate } from "./candidate-actions";
+import { QuickGuide } from "@/components/help/QuickGuide";
 import { DemandDetails } from "./substep-results";
 
 export function focusCandidatePanel() {
@@ -24,6 +25,7 @@ export function SelectedCandidate({ candidate, frame, profile, position, seek, g
       <h2 id="selected-title"><Text id="solve.selected" /></h2>
       <p>{goal ? t("solve.goal", {goal}) + " · " : ""}{candidate.turnCount} HTM</p>
     </div>
+    <QuickGuide topic="playback" />
     <code className="all-moves">{candidate.algorithm}</code>
     <VerifiedPlayback key={`playback:${candidate.algorithm}`} moves={candidate.moves} states={candidate.playback} frame={frame.colors}
       position={position} seek={seek} fixedFrame={fixedFrame} />

@@ -410,9 +410,21 @@ div.sticker {
 .editor .viewToggle { display: inline-flex; justify-self: start; padding: 3px; gap: 2px; border: 1px solid var(--ui-border-strong); border-radius: 8px; }
 .editor .viewToggle button { min-height: 44px; min-width: 62px; border: 0; background: transparent; color: var(--ui-ink); }
 .editor .viewToggle button[aria-pressed="true"] { color: white; background: var(--ui-accent); }
-.neighborSummary { display: flex; flex-wrap: wrap; gap: .35rem .7rem; justify-content: center; font-size: .8rem; }
-.neighborSummary span { display: flex; align-items: center; gap: 4px; }
-.neighborSummary i { border: 1px solid #687783; border-radius: 3px; width: 15px; height: 15px; }
+.faceSurround {
+  display: grid;
+  grid-template-areas: ". top ." "left grid right" ". bottom .";
+  grid-template-columns: auto max-content auto;
+  gap: 3px 8px;
+  justify-content: center;
+  align-items: center;
+}
+.faceSurround .faceGrid { grid-area: grid; }
+.neighborCenter { display: inline-flex; align-items: center; justify-content: center; gap: 3px; font-size: .75rem; font-weight: 650; }
+.neighborCenter[data-neighbor="top"] { grid-area: top; }
+.neighborCenter[data-neighbor="right"] { grid-area: right; }
+.neighborCenter[data-neighbor="bottom"] { grid-area: bottom; }
+.neighborCenter[data-neighbor="left"] { grid-area: left; }
+.neighborCenter i { border: 1px solid #687783; border-radius: 3px; width: 14px; height: 14px; }
 .editor .canonicalNet { display: grid; }
 .editor .canonicalNet .face { display: block; }
 @container (max-width: 627px) {

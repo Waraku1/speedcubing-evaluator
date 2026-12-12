@@ -226,13 +226,6 @@ export function CubeNetEditor({
         <button type="button" aria-pressed={net} onClick={() => chooseView(true)}>Net</button>
         <button type="button" aria-pressed={!net} onClick={() => chooseView(false)}>Face</button>
       </div>
-      {!net && <div className={styles.neighborSummary} aria-label={t("product.neighbors")}>
-        {Object.entries(adjacentFaceCenters(activeFace)).map(([edge,face]) =>
-          <span key={edge} data-neighbor={edge} data-face={face} title={t(`product.edge.${edge as "top" | "right" | "bottom" | "left"}`)}>
-            <i aria-hidden="true" style={{background:stickerColors[face]}} />
-            {t(`product.edge.${edge as "top" | "right" | "bottom" | "left"}`)} · {face}
-          </span>)}
-      </div>}
       <div
         className={`${styles.cubeNet} ${net ? styles.canonicalNet : ""}`}
         data-testid="cube-net-editor"
@@ -248,7 +241,13 @@ export function CubeNetEditor({
             <h3>
               <span>{face}</span> {t(`color.${face}`)}
             </h3>
-            <div className={styles.faceGrid}>
+            <div className={!net ? styles.faceSurround : undefined}>
+              {!net && activeFace === face && Object.entries(adjacentFaceCenters(face)).map(([edge,neighbor]) => {
+                const label = `${t(`product.edge.${edge as "top" | "right" | "bottom" | "left"}`)} · ${t(`color.${neighbor}`)} (${neighbor})`;
+                return <span key={edge} className={styles.neighborCenter} data-neighbor={edge} data-face={neighbor}
+                  role="img" aria-label={label} title={label}><i aria-hidden="true" style={{background:stickerColors[neighbor]}} />{neighbor}</span>;
+              })}
+              <div className={styles.faceGrid}>
               {Array.from({ length: 9 }, (_, withinFace) => {
                 const index = faceIndex * 9 + withinFace;
                 const token = draft[index];
@@ -313,6 +312,7 @@ export function CubeNetEditor({
                   </button>
                 );
               })}
+              </div>
             </div>
           </section>
         ))}

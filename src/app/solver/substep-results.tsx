@@ -102,7 +102,7 @@ export function SubstepResults({ result, rows, selected, model, reclassified, pe
       metrics: columns.slice(0,5).map(column => column.label), weights: ranking.weights,
       minimum: ranking.minimum, maximum: ranking.maximum,
       explanation: "Weighted min–max costs for compatible complete vectors. Lower is preferred. Constant channels have zero cost. Null means unranked. This is a model-based preference.",
-      candidates: sorted.map(row => ({algorithm: row.candidate.algorithm, objectives: row.point?.objectives ?? null, score: ranking.scores.get(row) ?? null})),
+      candidates: sorted.map(row => ({algorithm: row.candidate.algorithm, vectorIdentity: row.point?.identity, objectives: row.point?.objectives ?? null, score: ranking.scores.get(row) ?? null})),
     };
     const url = URL.createObjectURL(new Blob([JSON.stringify(snapshot, null, 2)], {type:"application/json"}));
     const link = document.createElement("a");
@@ -144,14 +144,14 @@ export function SubstepResults({ result, rows, selected, model, reclassified, pe
       {!progress && <TradeoffPlot rows={plotRows} axes={axes} experimental={experimental}
         turnLabel={fixedFrame ? "Physical turns" : undefined} nondominated={pareto.nondominated} selected={selected} onSelect={onSelect} />}
       <div className="candidate-settings">
-        <label>Ranking <select value={mode} onChange={event => setMode(event.target.value)}>
+        <label>Ranking <select aria-label="Ranking" value={mode} onChange={event => setMode(event.target.value)}>
           <option value="shortest">Shortest</option><option value="pareto">Pareto</option><option value="preference">Preference Score</option>
         </select></label>
         {mode !== "preference" && <>
-          <label>Sort by <select value={activeSort} onChange={event => setSort(event.target.value)}>
+          <label>Sort by <select aria-label="Sort by" value={activeSort} onChange={event => setSort(event.target.value)}>
             {columns.map(({key,label}) => <option key={key} value={key}>{label}</option>)}
           </select></label>
-          <label>Direction <select value={descending ? "descending" : "ascending"} onChange={event => setDescending(event.target.value === "descending")}>
+          <label>Direction <select aria-label="Direction" value={descending ? "descending" : "ascending"} onChange={event => setDescending(event.target.value === "descending")}>
             <option value="ascending">Ascending</option><option value="descending">Descending</option>
           </select></label>
         </>}

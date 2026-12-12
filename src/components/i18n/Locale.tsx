@@ -38,7 +38,7 @@ export function LocaleProvider({ initial, children }: { initial: Language; child
   useEffect(() => {
     const updateTitle = () => {
       const key = pathname.startsWith("/library") && location.hash.startsWith("#practice:") ? "page.trainer" : routeTitle(pathname);
-      document.title = `${t(key)} | AES`;
+      document.title = `${t(key)} · AES`;
     };
     updateTitle();
     window.addEventListener("hashchange", updateTitle);
