@@ -182,6 +182,7 @@ export function CubeNetEditor({
               <label className={styles.paletteOption} key={token}>
                 <input
                   checked={selectedToken === token}
+                  aria-label={token === "N" ? name : token + " " + name}
                   name={paletteName}
                   onChange={() => onSelectToken(token)}
                   type="radio"

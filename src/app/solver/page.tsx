@@ -1,6 +1,6 @@
 "use client";
 
-import SpatialCube from "@/components/playback/SpatialCube";
+import { CubePreview } from "@/components/playback/VerifiedPlayback";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -428,8 +428,8 @@ export default function SolverPage() {
           {error && <p role="alert" className="error-message">{localize(error === "product.scanExpired" || error === "execution.input" ? error : "execution.failure")}</p>}
         </form>}
         {view !== "analysis" && !result && !substep && !inputIssue && <section className="solver-panel preview-panel">
-          <div className="panel-heading"><h2>3D Preview</h2><span>CFOP · D / F</span></div>
-          <SpatialCube state={trimmed} label={localize("ui.inputState")} duration={0} position={0} />
+          <div className="panel-heading"><h2>3D Preview</h2><span>CFOP · {isSubstep ? down : "D"} / {isSubstep ? front : "F"}</span></div>
+          <CubePreview state={trimmed} label={localize("ui.inputState")} />
         </section>}
         {substep && <SubstepResults result={substep} selected={chosen?.algorithm ?? null}
           rows={analyzed.rows} model={cfopExecution.model} reclassified={analyzed.reclassified} pending={analyzed.pending}

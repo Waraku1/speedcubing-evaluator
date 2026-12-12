@@ -33,6 +33,7 @@ type ScannerMockOptions = Readonly<{
   sampleLimit?: number;
   frontFacing?: boolean;
   rejectedFirst?: boolean;
+  asymmetric?: boolean;
   workerMode?:
     | "success"
     | "hold-model"
@@ -426,6 +427,12 @@ async function installScannerMocks(
         const colors = poseOne
           ? [...Array(9).fill("U"), ...Array(9).fill("R"), ...Array(9).fill("B")]
           : [...Array(9).fill("D"), ...Array(9).fill("F"), ...Array(9).fill("L")];
+        if (mockOptions.asymmetric) {
+          colors[0] = this.inferenceCount === 1 ? "D" : "L";
+          colors[4] = "N";
+          colors[13] = "B";
+          colors[20] = "N";
+        }
         if (poseOne && mockOptions.rejectedFirst && this.inferenceCount === 1) colors[4] = "D";
         nativeSetTimeout(() => {
           evidence.inferenceConcurrent -= 1;
@@ -1007,6 +1014,44 @@ test.describe("C5R scanner acceptance contract", () => {
       }
     });
   }
+
+  test("Scanner snapshot matches the last displayed frame across locale and mirror changes", async ({page}) => {
+    await page.setViewportSize({width:1000,height:750});
+    await installScannerMocks(page,{asymmetric:true, sampleLimit:2, frontFacing:true});
+    await page.goto("/detect");
+    await startReadyScanner(page);
+    await expect(page.getByLabel(/Auto capture/)).not.toBeChecked();
+    await page.getByRole("button",{name:"Capture pose 1"}).click();
+    const snapshot = page.locator("[data-frame]");
+    await expect(snapshot).toHaveAttribute("data-frame","2");
+    await expect(snapshot.locator('[data-face="U"]')).toHaveAttribute("data-colors","UUUUUUUUL");
+    const displayed = await snapshot.locator("[data-colors]").evaluateAll(nodes => nodes.map(node => node.getAttribute("data-colors")));
+    if (process.env.AES_MANUAL_GUIDE) {
+      await snapshot.evaluate(element => window.scrollBy(0,element.getBoundingClientRect().top - 80));
+      await page.screenshot({path:process.env.AES_MANUAL_GUIDE,animations:"disabled"});
+    }
+    await page.getByRole("button",{name:"日本語"}).click();
+    await expect(snapshot).toHaveAttribute("data-frame","2");
+    await page.getByRole("button",{name:"Finish & review",exact:true}).click();
+    for (const [i,offset] of [0,9,45].entries()) {
+      const colors = await page.locator("[data-sticker-index], [data-sticker-fixed]").evaluateAll((nodes,start) =>
+        nodes.slice(start,start+9).map(node => node.getAttribute("data-token")).join(""),offset);
+      expect(colors).toBe(displayed[i]);
+    }
+  });
+
+  test("Scanner snapshot expires before review and retake clears frame identity", async ({page}) => {
+    await installScannerMocks(page,{sampleLimit:1});
+    await page.goto("/detect");
+    await startReadyScanner(page);
+    await page.getByRole("button",{name:"Capture pose 1"}).click();
+    await expect(page.locator("[data-frame]")).toBeVisible();
+    await expect(page.locator("[data-frame]")).toHaveCount(0,{timeout:9000});
+    await expect(page.locator("[data-colors=NNNNUNNNN]")).toBeVisible();
+    await page.getByRole("button",{name:"Retake pose"}).click();
+    await page.getByRole("button",{name:"Finish & review",exact:true}).click();
+    await expect(page.locator('[data-sticker-index][data-token="N"]')).toHaveCount(48);
+  });
 
   test("Scanner diagnoses center mismatch and keeps subsequent trusted observations", async ({page}) => {
     await installScannerMocks(page,{rejectedFirst:true,sampleLimit:1});

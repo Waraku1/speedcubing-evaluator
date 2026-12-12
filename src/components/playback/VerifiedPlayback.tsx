@@ -22,6 +22,19 @@ class RendererBoundary extends Component<{ children: ReactNode; fallback: ReactN
   render() { return this.state.failed ? this.props.fallback : this.props.children; }
 }
 
+export function CubePreview({state,label}: {state:string; label:string}) {
+  const supported = useSpatialSupport();
+  const net = <CubeNet state={state} label={label} />;
+  return supported ? <RendererBoundary fallback={net}><Suspense fallback={net}>
+    <SpatialCube state={state} label={label} duration={0} position={0} />
+  </Suspense></RendererBoundary> : net;
+}
+
+function useSpatialSupport() {
+  return useSyncExternalStore(subscribeMotion,
+    () => typeof CSS !== "undefined" && CSS.supports("transform-style", "preserve-3d"), () => true);
+}
+
 export type PlaybackTokenGroup = { label: string; start: number; end: number };
 
 export function VerifiedPlayback({ moves, states, frame, position, seek, fixedFrame, segment, tokenGroups }: {
@@ -32,8 +45,7 @@ export function VerifiedPlayback({ moves, states, frame, position, seek, fixedFr
 }) {
   const { t, language } = useLocale();
   const [spatial, setSpatial] = useState(true);
-  const supported = useSyncExternalStore(subscribeMotion,
-    () => typeof CSS !== "undefined" && CSS.supports("transform-style", "preserve-3d"), () => true);
+  const supported = useSpatialSupport();
   const reduced = useSyncExternalStore(subscribeMotion,
     () => window.matchMedia("(prefers-reduced-motion: reduce)").matches, () => true);
   const [control, setControl] = useState<{ segment: typeof segment; playing: boolean }>();

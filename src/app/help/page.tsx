@@ -10,16 +10,16 @@ export const dynamic = "force-dynamic";
 export const metadata = {title:"Product Guide | AES"};
 
 const topics: readonly {id:QuickTopic; title:string; image?:string; width?:number; height?:number}[] = [
-  {id:"net",title:"Net Editor",image:"net",width:1000,height:750},
-  {id:"input",title:"Face Editor",image:"input",width:1000,height:750},
+  {id:"net",title:"Net Editor",image:"net",width:624,height:733},
+  {id:"input",title:"Face Editor",image:"input",width:478,height:490},
   {id:"scanner",title:"Scanner Capture and Review",image:"scanner",width:1000,height:750},
-  {id:"search",title:"Full Solve and Stage Search",image:"search",width:1000,height:750},
-  {id:"comparison",title:"Candidate Comparison",image:"comparison",width:1000,height:750},
-  {id:"execution",title:"Execution Variants",image:"execution",width:1000,height:750},
-  {id:"segments",title:"Segment Practice",image:"segments",width:1000,height:750},
-  {id:"inspection",title:"2D Inspection",image:"inspection",width:1000,height:750},
-  {id:"playback",title:"3D Playback",image:"playback",width:1000,height:750},
-  {id:"library",title:"Library and Backups",image:"library",width:1000,height:750},
+  {id:"search",title:"Full Solve and Stage Search",image:"search",width:672,height:574},
+  {id:"comparison",title:"Candidate Comparison",image:"comparison",width:525,height:815},
+  {id:"execution",title:"Execution Variants",image:"execution",width:476,height:749},
+  {id:"segments",title:"Segment Practice",image:"segments",width:476,height:405},
+  {id:"inspection",title:"2D Inspection",image:"inspection",width:476,height:680},
+  {id:"playback",title:"3D Playback",image:"playback",width:476,height:630},
+  {id:"library",title:"Library and Backups",image:"library",width:1216,height:750},
 ];
 
 export default async function Help() {

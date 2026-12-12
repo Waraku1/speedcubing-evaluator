@@ -2,7 +2,7 @@ import { CUBE_FACES, parseExecutionMove, type ExecutionMove } from "@/lib/cube/e
 import { SOLVED_STATE, type Move } from "@/lib/cube/moves";
 import { applyPhysical, centerKey, physicalMove } from "@/lib/goal-search/physical";
 import { replayExecution } from "@/lib/cfop-solver/substep-frame";
-import { isF2LSlotSolved } from "@/lib/cfop-solver/detection";
+import { isAlignedCrossSolved, isF2LSlotSolved } from "@/lib/cfop-solver/detection";
 import type { CompleteCandidate, Segment } from "./cfop-playback";
 
 const yaw = [null, "y", "y2", "y'"] as const;
@@ -50,6 +50,16 @@ export type ExecutionPlan = {
   parent: CompleteCandidate; variant: boolean; id:string; moves:readonly ExecutionMove[];
   playback:readonly string[]; segments: ExecutionSegment[];
 };
+export function verifySlotBoundaries(parent: CompleteCandidate) {
+  const solved = new Set<NonNullable<Segment["slot"]>>();
+  for (const row of parent.segments) {
+    if (row.slot) solved.add(row.slot);
+    if (!isAlignedCrossSolved(row.stateAfter).solved || [...solved].some(slot => !isF2LSlotSolved(row.stateAfter,slot))) {
+      throw new Error("Execution boundary differs from the verified CFOP phase.");
+    }
+  }
+}
+
 export function originalPlan(parent: CompleteCandidate): ExecutionPlan {
   return {parent, variant:false, id:"original/" + parent.id, moves:parent.moves, playback:parent.playback,
     segments:parent.segments.map(row => ({...row, direction:0}))};
@@ -67,7 +77,7 @@ export function directedPlan(parent: CompleteCandidate): ExecutionPlan | undefin
     playback.push(applyPhysical(playback[moves.length - 1], physicalMove(move).stickers));
   };
   const last = parent.segments.findLastIndex(row => row.moves.length > 0);
-  const solved = new Set<NonNullable<Segment["slot"]>>();
+  verifySlotBoundaries(parent);
   for (const [index,row] of parent.segments.entries()) {
     const start = moves.length;
     const next = index > last ? 0 : frames[index];
@@ -80,9 +90,7 @@ export function directedPlan(parent: CompleteCandidate): ExecutionPlan | undefin
         throw new Error("Turn differs from canonical replay.");
       }
     }
-    if (row.slot) solved.add(row.slot);
-    if (playback.at(-1) !== oriented(row.stateAfter, direction) ||
-        [...solved].some(slot => !isF2LSlotSolved(row.stateAfter, slot))) {
+    if (playback.at(-1) !== oriented(row.stateAfter, direction)) {
       throw new Error("Execution boundary differs from the verified CFOP phase.");
     }
     if (index === last && direction) {

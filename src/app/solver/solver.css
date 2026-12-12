@@ -342,6 +342,11 @@
 .execution-table td {padding-top:1.15rem;}
 .cfop-segments li {padding:16px 4px;border:none;border-radius:0;border-top:1px solid var(--ui-border);}
 .cfop-segments li[aria-current=step] {background:var(--ui-analysis-background);padding-inline:12px;}
+.cfop-segments .phase-block { border:0; padding:0; }
+.phase-block h3 { font-size:.94rem; color:var(--ui-muted); padding-block:10px; }
+.phase-block ol { list-style:none; padding:0; }
+.phase-block ol li { padding-inline:12px; }
+.solver-panel[tabindex="-1"] {scroll-margin-top:12px;}
 .cfop-segments .all-moves {display:block;margin-block:10px;font-size:1.1rem;}
 @media(max-width:550px) {
  .solver-shell .solver-modes {flex-wrap:nowrap;gap:0;}

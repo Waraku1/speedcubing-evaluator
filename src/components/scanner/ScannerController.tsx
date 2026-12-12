@@ -64,6 +64,7 @@ export function ScannerController({ returnId }: { returnId?: string }) {
   const [handoffBusy, setHandoffBusy] = useState(false);
   const [mirrored, setMirrored] = useState(false);
   const [diagnostics,setDiagnostics] = useState<ScanDiagnostics>();
+  const [mismatches,setMismatches] = useState<ScanPoseNumberV1[]>([]);
   const [automatic, setAutomatic] = useState(false);
   const [snapshot, setSnapshot] = useState<RecognizedSnapshot>();
   const [expired, setExpired] = useState<RecognizedSnapshot>();
@@ -105,6 +106,7 @@ export function ScannerController({ returnId }: { returnId?: string }) {
     if (leavingRef.current || videoRef.current === null || canvasRef.current === null) return;
     if (retake) delete captures.current[retake];
     else captures.current = {};
+    setMismatches(previous => retake ? previous.filter(pose => pose !== retake) : []);
     nextPoseRef.current = retake ?? 1;
     setNextPose(retake ?? 1);
     setSnapshot(undefined);
@@ -129,7 +131,10 @@ export function ScannerController({ returnId }: { returnId?: string }) {
         }
       },
       onFrame: () => undefined,
-      onSnapshot: setSnapshot,
+      onSnapshot: next => {
+        setSnapshot(next);
+        if (next.mismatch) setMismatches(previous => previous.includes(next.pose) ? previous : [...previous,next.pose]);
+      },
       onPoseProgress: (count) => setAcceptedSamples(count),
       onDiagnostics: setDiagnostics,
       onFacingMode: setMirrored,
@@ -165,6 +170,7 @@ export function ScannerController({ returnId }: { returnId?: string }) {
     if (!runtime().beginPose(pose, automatic)) return;
     setSnapshot(undefined);
     setConfirmed(false);
+    setMismatches(previous => previous.filter(item => item !== pose));
     setAcceptedSamples(0);
     setState(pose === 1 ? "SCANNING_POSE_1" : "SCANNING_POSE_2");
     setMessage(
@@ -260,7 +266,7 @@ export function ScannerController({ returnId }: { returnId?: string }) {
       {state === "REVIEW" && reviewDraft !== null ? (
         <ScanReview
           busy={handoffBusy}
-          mismatch={Boolean(diagnostics?.centerMismatch)}
+          mismatch={mismatches.length > 0}
           initialDraft={reviewDraft}
           onCancel={cancelScanner}
           onUseDraft={useReviewedDraft}

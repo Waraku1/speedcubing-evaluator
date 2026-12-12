@@ -11,6 +11,10 @@ import type { LocalMetadata, LocalRecord } from "@/lib/local-library/records";
 import { setRecordMetadata } from "@/lib/local-library/storage";
 import { parseEvaluateResponseV1 } from "@/lib/ui/evaluateCube";
 
+import { replayExecution } from "@/lib/cfop-solver/substep-frame";
+import { MethodExecutionTrace } from "@/components/experimental-execution/MethodExecution";
+import { fixedFrame } from "@/lib/goal-search/physical";
+
 export function RecordMetadata({ id, name, notes, metadata, onlyTags }: { id: string; name: string; notes?: string; metadata?: LocalMetadata; onlyTags?: boolean }) {
   const [status, setStatus] = useState<"saved" | "error">();
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -35,10 +39,6 @@ export function RecordMetadata({ id, name, notes, metadata, onlyTags }: { id: st
     {status === "error" && <p role="alert"><Text id="local.storageError" /></p>}
   </form>;
 }
-
-import { replayExecution } from "@/lib/cfop-solver/substep-frame";
-import { MethodExecutionTrace } from "@/components/experimental-execution/MethodExecution";
-import { fixedFrame } from "@/lib/goal-search/physical";
 
 export function LocalRecordDetail({ record, metadata, onBack }: { record: LocalRecord; metadata?: LocalMetadata; onBack(): void }) {
   const [position, seek] = useState(0);

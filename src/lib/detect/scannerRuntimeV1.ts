@@ -532,6 +532,7 @@ export class ScannerRuntimeV1 {
       };
       this.callbacks?.onSnapshot(snapshot);
       if (this.automatic && this.samples.length === AUTOMATIC_CAPTURE_SAMPLES) {
+        this.callbacks?.onDiagnostics?.({...this.diagnostics});
         this.captureNow(snapshot);
         return;
       }

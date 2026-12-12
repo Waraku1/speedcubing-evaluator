@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useLocale } from "@/components/i18n/Locale";
 import { LocalSave } from "@/components/library/LocalSave";
 import { newSolutionRecord, newSegmentRecord } from "@/lib/local-library/records";
@@ -46,14 +46,17 @@ export function CandidatePlayback({ candidate, goal, saved, plan = originalPlan(
   const [jumpedTo, setJumpedTo] = useState<number>();
   const [segment, setSegment] = useState<{ start: number; end: number; playing: boolean }>();
   const { t } = useLocale();
+  const panel = useRef<HTMLElement>(null);
   function start(index: number, end?: number) {
+    panel.current?.focus({preventScroll:true});
+    panel.current?.scrollIntoView({block:"start"});
     seek(index);
     setJumpedTo(index);
     setSegment(end === undefined ? { start: 0, end: plan.moves.length, playing: false } : { start: index, end, playing: true });
   }
   const atSelectedStart = jumpedTo === position && plan.segments.some(item => item.start === position && item.end > position);
   return <>
-    <section className="solver-panel" aria-label={t("playback.title")}>
+    <section ref={panel} tabIndex={-1} className="solver-panel" aria-label={t("playback.title")}>
       <div className="panel-heading"><h2>{t("playback.title")}</h2><p>{t("solve.goal", { goal: goal.toUpperCase() })}</p></div>
       <h3>{plan.variant ? "Y variant · Restored frame" : "Original"} · {candidate.ordinal}</h3>
       <VerifiedPlayback states={plan.playback} moves={plan.moves} fixedFrame={plan.variant} position={position} seek={seek} segment={segment}
@@ -64,7 +67,10 @@ export function CandidatePlayback({ candidate, goal, saved, plan = originalPlan(
     <section className="solver-panel">
       <div className="panel-heading"><h2>{t("solve.timeline")}</h2><QuickGuide topic="segments" /></div>
       <ol className="cfop-segments">
-        {plan.segments.map((row, index) => {
+        {Array.from(new Set(plan.segments.map(row => row.phase)),phase => <li key={phase} className="phase-block">
+          <h3>{phase.toUpperCase()} {phase === "f2l" && candidate.solvedOrder.join(" → ")}</h3>
+          <ol>{plan.segments.map((row, index) => {
+          if (row.phase !== phase) return null;
           const current = row.start < row.end && (atSelectedStart ? position === row.start : position > row.start && position <= row.end);
           return <li key={index} aria-current={current ? "step" : undefined} data-start={row.start} data-end={row.end} data-testid="cfop-segment">
             <div className="segment-header">
@@ -91,7 +97,8 @@ export function CandidatePlayback({ candidate, goal, saved, plan = originalPlan(
             {row.sourceIds.length > 0 && <p>{t("solve.sourceIds")} · <code>{row.sourceIds.join(", ")}</code></p>}
             </details>}
           </li>;
-        })}
+        })}</ol>
+        </li>)}
       </ol>
     </section>
     <section className="solver-panel">
@@ -104,7 +111,7 @@ export function CandidatePlayback({ candidate, goal, saved, plan = originalPlan(
 export function CompletePlayback({ result }: { result: WorkbenchResult }) {
   const [order,setOrder] = useState("htm");
   const [descending,setDescending] = useState(false);
-  const [selected,setSelected] = useState<string>();
+  const [selected,setSelected] = useState(() => "original/" + result.candidates[0].id);
   const [variants,setVariants] = useState(false);
   const [weights,setWeights] = useState([1,1,1,1,1]);
   const options = useMethodExecution();
@@ -149,7 +156,7 @@ export function CompletePlayback({ result }: { result: WorkbenchResult }) {
       {result.fallback && <p role="status">{t("local.saveFailure")}</p>}
       <div className="execution-controls">
         <button type="button" disabled={variants || !plan.moves.length} onClick={() => setVariants(true)}>Generate Y variants</button>
-        <MethodExecutionControls options={options} />
+        <MethodExecutionControls options={options} allowSlices={false} />
         <label>Sort by <select aria-label="Sort complete candidates" value={order}
           onChange={event => {setOrder(event.target.value); setDescending(false);}}>
           {labels.map((label,index) => <option key={label} value={keys[index]}>{index === 0 ? "Shortest · HTM" : label}</option>)}
@@ -198,7 +205,7 @@ export function CompletePlayback({ result }: { result: WorkbenchResult }) {
         </table>
       </div>
     </section>
-    <div onFocusCapture={() => setSelected(plan.id)} onPointerDownCapture={() => setSelected(plan.id)}>
+    <div>
       <CandidatePlayback key={plan.id} candidate={plan.parent} plan={plan} goal={result.goal}
         profile={profile} analysis={chosen.analysis} />
     </div>

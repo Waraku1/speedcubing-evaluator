@@ -10,7 +10,7 @@ import { parseCFOPResponseV1 } from "../ui/cfopCube";
 import { parseEvaluateResponseV1 } from "../ui/evaluateCube";
 import type { MoveV1 } from "@/types/solver-v1";
 
-import { originalPlan, directedPlan, type ExecutionPlan } from "@/app/solver/execution-plan";
+import { originalPlan, directedPlan, verifySlotBoundaries, type ExecutionPlan } from "@/app/solver/execution-plan";
 import type { Profile } from "@/app/solver/execution-analysis";
 import { isExecutionProfileV1 } from "../experimental-execution/contracts";
 import { isProfileV2 } from "../experimental-execution/v2/contracts";
@@ -29,6 +29,7 @@ type AnalysisRecord = RecordBase & { kind: "analysis"; document: unknown; cfop?:
 export type LocalRecord = CompleteRecord | AnalysisRecord | ReturnType<typeof newSegmentRecord>;
 
 export function newSegmentRecord(plan: ExecutionPlan, index:number, goal:WorkbenchGoal, profile: Profile) {
+  verifySlotBoundaries(plan.parent);
   const row = plan.segments[index];
   if (!row?.moves.length || !plan.parent.source) throw new Error("Missing CFOP segment.");
   const data = {

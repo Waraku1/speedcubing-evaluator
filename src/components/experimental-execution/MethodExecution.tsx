@@ -31,8 +31,8 @@ export function useMethodExecution() {
   return { model, setModel, sliceDemand, setSliceDemand, v1, setV1, v2, setV2, v21, setV21, profile };
 }
 
-export function MethodExecutionControls({ options, label = "Comparison model", onChange }: {
-  options: ReturnType<typeof useMethodExecution>; label?: string; onChange?: () => void;
+export function MethodExecutionControls({ options, label = "Comparison model", allowSlices = true, onChange }: {
+  options: ReturnType<typeof useMethodExecution>; label?: string; allowSlices?: boolean; onChange?: () => void;
 }) {
   return <>
     <label>{label}<select value={options.model} onChange={event => {
@@ -42,7 +42,7 @@ export function MethodExecutionControls({ options, label = "Comparison model", o
     {options.model === "v2.1" ? <ExecutionProfile21Controls profile={options.v21} onChange={profile => { options.setV21(profile); onChange?.(); }} />
       : options.model === "v2" ? <ExecutionProfileV2Controls profile={options.v2} onChange={profile => { options.setV2(profile); onChange?.(); }} />
       : options.model === "stateful" ? <ExecutionProfileControls profile={options.v1} onChange={profile => { options.setV1(profile); onChange?.(); }} />
-      : <label className="slice-option"><input type="checkbox" checked={options.sliceDemand} onChange={event => {
+      : allowSlices && <label className="slice-option"><input type="checkbox" checked={options.sliceDemand} onChange={event => {
         options.setSliceDemand(event.target.checked); onChange?.();
       }} />{" "}<Text id="ui.experimentalSlices" /></label>}
   </>;
