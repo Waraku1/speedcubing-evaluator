@@ -19,7 +19,7 @@ const ENTRY: Primitive21 = {
   detail: assumed("Establish the declared compatible hold or wrist phase. Carried support reservations are preserved."),
 };
 
-function centerColors(state: string, frame: SolvingFrameV1): CubeFace[] {
+export function centerColors(state: string, frame: SolvingFrameV1): CubeFace[] {
   return CENTERS.map(index => {
     const face = CUBE_FACES.find(candidate => candidate === state[index]);
     if (!face) throw new Error("Invalid verified playback centers.");
@@ -27,7 +27,7 @@ function centerColors(state: string, frame: SolvingFrameV1): CubeFace[] {
   });
 }
 
-function initialState(replay: Replay, frame: SolvingFrameV1, profile: Profile21): State21 {
+export function initialState(replay: Replay, frame: SolvingFrameV1, profile: Profile21): State21 {
   const fingers = Object.fromEntries(DIGITS.map(digit => [digit, UNKNOWN_DIGIT])) as Record<Digit, Finger21>;
   if (profile.start === "front-thumbs") {
     for (const digit of ["L_THUMB", "R_THUMB"] as const) fingers[digit] = { ...UNKNOWN_DIGIT, contact: sourced("F", "ollStart") };
@@ -83,7 +83,7 @@ function recordActing(hands: State21["hands"], hand: Hand): State21["hands"] {
   return { ...hands, [hand]: assumed([...new Set([...(hands[hand].value ?? []), "acting" as const])]) };
 }
 
-function runTechnique(before: State21, token: ExecutionMove, colors: readonly CubeFace[], technique: Technique21,
+export function runTechnique(before: State21, token: ExecutionMove, colors: readonly CubeFace[], technique: Technique21,
   detailed: boolean): Step21 | null {
   const check = checkGrip21(before, technique);
   if (check.result === "CONFLICT" && check.entry === null) return null;
@@ -95,7 +95,7 @@ function runTechnique(before: State21, token: ExecutionMove, colors: readonly Cu
   let contactEvent = false;
 
   for (const [index, spec] of specs.entries()) {
-    let fingers = { ...current.fingers };
+    const fingers = { ...current.fingers };
     let { hands, hold, wrist, capabilities, previousMechanism, physicalCenters } = current;
     let observations = eventTotals();
     let invalidatedContacts: readonly Digit[] = [];

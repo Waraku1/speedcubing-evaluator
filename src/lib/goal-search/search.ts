@@ -1,3 +1,4 @@
+import { coverageAnalysis, isCoverage } from "@/lib/experimental-execution/coverage";
 import { LEGACY_SEARCH_BUDGET, resolveEngineBudget } from "../cfop-solver/timeBudget";
 import { analyzeSubstep } from "../cfop-solver/substep-analysis";
 import { executionComparisonPoint, executionComparisonPoint21, executionComparisonPointV2, legacyComparisonIdentity, legacyComparisonPoint, scopeComparison } from "../cfop-solver/substep-comparison";
@@ -21,7 +22,7 @@ export type GoalRequest = FixedInput & Pick<SubstepRequest, "depth" | "timeBudge
 export type GoalResult = SubstepResult & { goalScope: string; playbackStart: string; budgetMs: number; depthLimit: number };
 
 export function comparisonForGoal(candidate: SubstepCandidate, frame: SolvingFrameV1, scope: string, sliceDemand: boolean) {
-  const point = candidate.execution21 ? executionComparisonPoint21(candidate.turnCount, candidate.execution21)
+  const point = candidate.coveragePoint !== undefined ? candidate.coveragePoint : candidate.execution21 ? executionComparisonPoint21(candidate.turnCount, candidate.execution21)
     : candidate.executionV2 ? executionComparisonPointV2(candidate.turnCount, candidate.executionV2)
     : candidate.execution ? executionComparisonPoint(candidate.turnCount, candidate.execution)
     : legacyComparisonPoint(candidate.turnCount, candidate.analysis, legacyComparisonIdentity(frame, sliceDemand));
@@ -102,7 +103,8 @@ export function* searchGoalSteps(request: GoalRequest, onProgress: (result: Goal
     const candidate: SubstepCandidate = {
       ...executionCounts(moves), algorithm, moves, playback: replay.playback, auf,
       analysis: analyzeSubstep(moves, sliceDemand ? EXPERIMENTAL_SLICE_PROFILE_V1 : undefined),
-      ...(profile?.model === MODEL_21 ? { execution21: analyzeExecution21(replay, frame, profile) }
+      ...(isCoverage(profile) ? {coveragePoint:coverageAnalysis(replay,frame,profile).point}
+        : profile?.model === MODEL_21 ? { execution21: analyzeExecution21(replay, frame, profile) }
         : profile?.model === MODEL_V2 ? { executionV2: analyzeExecutionV2(replay, frame, profile) }
         : profile ? { execution: analyzeExecutionV1(replay, frame, profile) } : {}),
       discoveryPhase: phase,

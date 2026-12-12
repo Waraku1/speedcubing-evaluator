@@ -13,7 +13,7 @@ import { continuousAnalysis, segmentTotals, type Profile } from "./execution-ana
 import { executionCounts } from "@/lib/cube/executionNotation";
 import { summarizePareto } from "@/lib/cfop-solver/substep-pareto";
 import { compareKnown, preferenceScores } from "@/lib/ui/preferenceRanking";
-import { MethodExecutionControls, useMethodExecution, executionSettingsLabel } from "@/components/experimental-execution/MethodExecution";
+import { CoverageTrace, MethodExecutionControls, useMethodExecution, executionSettingsLabel } from "@/components/experimental-execution/MethodExecution";
 import { DemandDetails } from "./substep-results";
 import { ExecutionTracePanel } from "@/components/experimental-execution/ExecutionModelPanel";
 import { ExecutionTraceV2Panel } from "@/components/experimental-execution/ExecutionModelV2Panel";
@@ -45,6 +45,10 @@ export function CandidatePlayback({ candidate, goal, saved, plan = originalPlan(
   candidate: CompleteCandidate; goal: WorkbenchGoal; saved?: boolean;
   plan?: ExecutionPlan; profile?:Profile; analysis?: Analysis;
 }) {
+  const savedOptions = useMethodExecution();
+  if (saved) profile = savedOptions.profile;
+  const savedAnalysis = useMemo(() => saved ? continuousAnalysis(plan,profile) : undefined,[saved,plan,profile]);
+  analysis ??= savedAnalysis;
   const [traceOpen,setTraceOpen] = useState(false);
   const [inspect,setInspect] = useState<number>();
   const [position, seek] = useState(0);
@@ -66,10 +70,11 @@ export function CandidatePlayback({ candidate, goal, saved, plan = originalPlan(
       <h3>{plan.variant ? "Y variant · Restored frame" : "Original"} · {candidate.ordinal}</h3>
       <VerifiedPlayback states={plan.playback} moves={plan.moves} fixedFrame={plan.variant} position={position} seek={seek} segment={segment}
         tokenGroups={plan.segments.map(row => ({ label: row.slot ? `${row.phase.toUpperCase()} · ${row.slot}` : row.phase.toUpperCase(), start: row.start, end: row.end }))} />
+      {saved && <MethodExecutionControls options={savedOptions} allowSlices={false} />}
       {analysis && <details className="selected-analysis" onToggle={event => setTraceOpen(event.currentTarget.open)}>
         <summary>{t("solve.trace")} · Continuous</summary>
         <p>{t("solve.analysisNote")}</p>
-        {traceOpen && ("v21" in analysis ? <ExecutionTrace21Panel result={analysis.v21} position={position} />
+        {traceOpen && ("trace" in analysis ? <CoverageTrace analysis={analysis} position={position} /> : "v21" in analysis ? <ExecutionTrace21Panel result={analysis.v21} position={position} />
           : "v2" in analysis ? <ExecutionTraceV2Panel result={analysis.v2} position={position} />
           : "v1" in analysis ? <ExecutionTracePanel result={analysis.v1} position={position} />
           : <DemandDetails candidate={plan} analysis={analysis.legacy} />)}

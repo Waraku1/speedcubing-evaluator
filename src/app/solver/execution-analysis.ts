@@ -1,3 +1,4 @@
+import { coverageAnalysis, isCoverage } from "@/lib/experimental-execution/coverage";
 import { analyzeSubstep } from "@/lib/cfop-solver/substep-analysis";
 import { executionComparisonPoint, executionComparisonPoint21, executionComparisonPointV2,
   legacyComparisonIdentity, legacyComparisonPoint } from "@/lib/cfop-solver/substep-comparison";
@@ -23,6 +24,7 @@ function observations(axes:readonly Axis[], point:ComparisonPoint|null, steps: r
 }
 
 export function continuousAnalysis(replay: Replay, profile: Profile) {
+  if (isCoverage(profile)) return coverageAnalysis(replay,frame,profile);
   const {turnCount} = executionCounts(replay.moves);
   if (profile?.model === MODEL_21) {
     const result = analyzeExecution21(replay,frame,profile,true);

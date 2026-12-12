@@ -20,7 +20,7 @@
 
   .solver-layout {
     display: grid;
-    grid-template-columns: minmax(0, 44fr) minmax(0, 56fr);
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-4);
   }
 
@@ -284,11 +284,6 @@
 .cfop-segments summary, .case-detail summary { cursor: pointer; min-height: 36px; padding-block: 7px; }
 .case-detail { margin-block-start: 6px; }
 
-@media (min-width: 1264px) {
-  .solver-shell .solver-layout:has([data-edit-layout="net"]) {
-    grid-template-columns: minmax(0, 1fr) minmax(0, .78fr);
-  }
-}
 .input-context-help { margin: 8px 0; color: var(--ui-muted); }
 .input-context-help summary { width: fit-content; cursor: pointer; padding-block: 8px; color: var(--ui-analysis); text-decoration: underline; text-underline-offset: 3px; }
 .input-context-help summary:focus-visible { outline: 2px solid var(--ui-focus); }

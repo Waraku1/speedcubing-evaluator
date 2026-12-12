@@ -31,9 +31,18 @@ test("unifies navigation and keeps English headings and the editor in both local
   await page.reload();
   await expect(page.getByRole("button",{name:"Face",exact:true})).toHaveAttribute("aria-pressed","true");
   await page.getByRole("button",{name:"Net",exact:true}).click();
-  for (const width of [320,390,1024,1440]) {
+  for (const width of [320,390,768,1024,1440,1920]) {
     await page.setViewportSize({width,height:900});
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    const columns = await page.locator(".solver-layout").evaluate(node => getComputedStyle(node).gridTemplateColumns);
+    expect(columns.trim().split(/\s+/)).toHaveLength(1);
+    const left = await page.locator(".solver-left").boundingBox();
+    const right = await page.locator(".solver-right").boundingBox();
+    expect(left).not.toBeNull();
+    expect(right).not.toBeNull();
+    expect(right!.y).toBeGreaterThanOrEqual(left!.y + left!.height - 1);
+    expect(Math.abs(right!.width - left!.width)).toBeLessThanOrEqual(1);
+    expect(await page.locator('header a[href="/"]').evaluate(node => getComputedStyle(node,"::before").content)).toBe("none");
   }
   await page.goto("/evaluate");
   await expect(page.getByRole("button",{name:"Run evaluation",exact:true})).toBeVisible();
@@ -272,5 +281,48 @@ test("54 tokens replay exactly in 3D with reduced motion and switch to a net wit
   await expect(page.locator(".verified-playback .cube-net i")).toHaveCount(54);
   await page.getByRole("button",{name:"Last",exact:true}).click();
   await expect(page.getByTestId("playback-facelets")).toHaveText(cube.asString());
+  expect(blocked).toEqual([]);
+});
+
+test("AES-12 vertical Solver and complete coverage policies preserve playback",async({page})=>{
+  test.setTimeout(90000);
+  const blocked=await localOnly(page);
+  await page.goto(`/solver?facelets=${fixture}`);
+  await page.getByRole("button",{name:"English",exact:true}).click();
+  const title=page.locator('header a[href="/"]').first();
+  await expect(title).toHaveText("AES");
+  expect(await title.locator("*").count()).toBe(0);
+  for(const width of [320,390,768,1024,1440,1920]){
+    await page.setViewportSize({width,height:900});
+    const input=(await page.locator(".solver-left").boundingBox())!;
+    const goal=(await page.locator("form.input-panel").boundingBox())!;
+    expect(goal.y).toBeGreaterThanOrEqual(input.y+input.height-1);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
+  }
+  await page.getByRole("button",{name:/^Solve ·/}).click();
+  await expect(page.getByTestId("complete-candidate")).toHaveCount(4,{timeout:40000});
+  await page.getByRole("button",{name:"Generate Y variants"}).click();
+  await page.getByTestId("execution-variant").first().click();
+  await page.getByTestId("next-step-button").click();
+  const state=await page.getByTestId("playback-facelets").innerText();
+  const model=page.getByLabel("Comparison model");
+  await model.selectOption("cost");
+  await page.getByLabel("Sort complete candidates").selectOption("preference");
+  await expect(page.locator(".execution-table tbody tr")).toHaveCount(8);
+  await expect(page.locator(".execution-table")).not.toContainText("UNKNOWN");
+  await expect(page.locator(".execution-table")).toContainText("Finger Cost");
+  await model.selectOption("v2.2");
+  await page.getByLabel("Technique policy").selectOption("alternate");
+  await expect(page.locator(".execution-table")).toContainText("Drive Events");
+  await expect(page.getByTestId("playback-facelets")).toHaveText(state);
+  await page.getByRole("button",{name:"Algorithm Analysis",exact:true}).click();
+  await page.getByText("Execution Model",{exact:true}).click();
+  await model.selectOption("cost");
+  await page.getByLabel("Algorithms",{exact:true}).fill("B2 E' S2 Rw Dw x y2 z'\nR U R'");
+  await page.getByRole("button",{name:"Compare algorithms"}).click();
+  await page.getByLabel("Ranking",{exact:true}).selectOption("preference");
+  const table=page.getByRole("table",{name:"Retained candidates"});
+  await expect(table).toContainText("Continuity Cost");
+  await expect(table).not.toContainText("UNKNOWN");
   expect(blocked).toEqual([]);
 });

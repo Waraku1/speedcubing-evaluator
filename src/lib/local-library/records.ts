@@ -1,3 +1,4 @@
+import { isCoverage } from "@/lib/experimental-execution/coverage";
 import { buildCandidate, canonicalCandidate, type CandidateInput, type WorkbenchGoal } from "@/app/solver/cfop-playback";
 import { createCubeFaceletStateV1 } from "../cube/cubeStateV1";
 import { applyMove } from "../cube/moves";
@@ -47,7 +48,7 @@ export function newSegmentRecord(plan: ExecutionPlan, index:number, goal:Workben
 function parseSegment(v: Record<string,unknown>) {
   if (v.origin !== "browser" || typeof v.parentInput !== "string" || !named(v.goal,goalNames) ||
       typeof v.index !== "number" || !Number.isInteger(v.index) ||
-      !(v.profile === "legacy" || isExecutionProfileV1(v.profile) || isProfileV2(v.profile) || isProfile21(v.profile))) {
+      !(v.profile === "legacy" || isCoverage(v.profile) || isExecutionProfileV1(v.profile) || isProfileV2(v.profile) || isProfile21(v.profile))) {
     throw new Error("Invalid segment provenance.");
   }
   createCubeFaceletStateV1(v.parentInput);
@@ -190,6 +191,14 @@ export function normalizeMetadata(value: unknown): LocalMetadata {
       (v.model !== undefined && (typeof v.model !== "string" || v.model.length > 1500)) ||
       !Array.isArray(v.tags) || v.tags.length > 20 || !v.tags.every(tag => typeof tag === "string" && tag.length <= 40)) {
     throw new Error("Use up to 20 tags of 40 characters and 4,000 characters of notes.");
+  }
+  if (v.model !== undefined) {
+    const profile:unknown = JSON.parse(v.model);
+    if (!(isCoverage(profile) || isExecutionProfileV1(profile) || isProfileV2(profile) || isProfile21(profile) ||
+        (isRecord(profile) && profile.model === "legacy" &&
+          (profile.sliceDemand === undefined || typeof profile.sliceDemand === "boolean")))) {
+      throw new Error("Unknown saved comparison profile.");
+    }
   }
   return { name: v.name?.trim(), notes: v.notes, favorite: v.favorite, model: v.model,
     tags: [...new Set(v.tags.map(tag => tag.trim()).filter(Boolean))] };

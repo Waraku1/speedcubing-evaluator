@@ -1,4 +1,5 @@
 "use client";
+import { COST_AXES } from "@/lib/experimental-execution/coverage";
 import { Text, useLocale } from "@/components/i18n/Locale";
 
 import { useMemo, useState } from "react";
@@ -12,7 +13,7 @@ import { QuickGuide } from "@/components/help/QuickGuide";
 import { compareKnown, preferenceScores } from "@/lib/ui/preferenceRanking";
 import { CandidateActions, type SaveCandidate } from "./candidate-actions";
 
-type Model = "legacy" | "stateful" | "v2" | "v2.1";
+type Model = "legacy" | "stateful" | "v2" | "v2.1" | "cost" | "v2.2";
 type Axis = { key: string; label: string };
 
 export function DemandDetails({ candidate, analysis }: {
@@ -44,19 +45,19 @@ function metricValue(row: CandidateRow, axes: readonly Axis[], key: string): num
   const index = axes.findIndex(axis => axis.key === key);
   const summary = row.execution21 ?? row.executionV2 ?? row.execution;
   const observed = (summary?.observations as Readonly<Record<string, {value: number | null}>> | undefined)?.[key]?.value;
-  return row.point?.objectives[index + 1] ?? observed ?? null;
+  return row.values?.[index] ?? row.point?.objectives[index + 1] ?? observed ?? null;
 }
 
 function details(row: CandidateRow, axes: readonly Axis[]) {
   const { candidate, execution, executionV2, execution21, analysis, point } = row;
   const summary = execution21 ?? executionV2 ?? execution;
-  const unsupported = summary?.unknownTechniques ?? (analysis.status === "unsupported" ? analysis.moves : []);
+  const unsupported = summary?.unknownTechniques ?? (!row.values && analysis.status === "unsupported" ? analysis.moves : []);
   return <details className="metric-details">
     <summary><Text id="ui.metricDetails" /></summary>
     <p><Text id="ui.outerJa" />{" "}{candidate.outerCount}{" "}<Text id="ui.sliceUnit" />{" "}{candidate.sliceCount}{" "}<Text id="ui.wideUnit" />{" "}{candidate.wideCount}{" "}<Text id="ui.rotationUnit" />{" "}{candidate.rotationCount}{" "}<Text id="ui.actionUnit" />{" "}{candidate.actionCount}</p>
     {summary && <p>{summary.modeledActions}/{summary.actionCount}{" "}<Text id="ui.modeledActions" /></p>}
     {axes.map(({ key, label }, index) => {
-      const value = point?.objectives[index + 1] ??
+      const value = row.values?.[index] ?? point?.objectives[index + 1] ??
         (summary?.observations as Readonly<Record<string, { value: number | null }>> | undefined)?.[key]?.value;
       return <small className="candidate-metric" key={key}>{label} · {value == null ? <Text id="ui.unknownLabel" /> : Number(value.toFixed(3))}</small>;
     })}
@@ -80,7 +81,7 @@ export function SubstepResults({ result, rows, selected, model, reclassified, pe
   const [weights, setWeights] = useState(["1","1","1","1","1"]);
   const comparison = result.comparison;
   const experimental = model !== "legacy";
-  const axes = model === "v2.1" ? V21_OBJECTIVES : model === "v2" ? V2_OBJECTIVES : experimental ? EVENT_OBJECTIVES : metrics;
+  const axes = model === "cost" ? COST_AXES : model === "v2.2" || model === "v2.1" ? V21_OBJECTIVES : model === "v2" ? V2_OBJECTIVES : experimental ? EVENT_OBJECTIVES : metrics;
   const columns = [{key:"turnCount",label:"Turns"}, ...axes, ...(showExtras ? supplementary : [])];
   const activeSort = columns.some(axis => axis.key === sort) ? sort : "turnCount";
   const pareto = useMemo(() => summarizePareto(rows.map(row => ({ ...row, algorithm: row.candidate.algorithm })), row => row.point), [rows]);
