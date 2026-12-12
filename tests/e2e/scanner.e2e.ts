@@ -896,7 +896,7 @@ test.describe("C5R scanner acceptance contract", () => {
     await page.keyboard.press("?");
     await expect(page.locator('[data-sticker-index="0"]')).toHaveAttribute(
       "aria-label",
-      /token N, Unknown color, Unknown/
+      /N \(Unknown\), Unknown/
     );
     await page.keyboard.press("U");
 
@@ -939,7 +939,7 @@ test.describe("C5R scanner acceptance contract", () => {
     await expect(page.getByRole("heading", { name: "Enter the cube state" })).toBeVisible();
     await expect(page.locator('[data-sticker-index="0"]')).toHaveAttribute(
       "aria-label",
-      /token U, known/
+      /\bU, known, editable$/
     );
     await expect(page.locator('[data-sticker-index="0"]')).toBeFocused();
     await expect(page.getByRole("button", { name: "Run evaluation" })).toBeEnabled();

@@ -14,11 +14,12 @@ function post() {
   return new NextRequest("http://localhost", {method:"POST", body:"invalid input", headers:{"content-type":"text/plain"}});
 }
 
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => { vi.unstubAllEnvs(); });
 
 describe("local-first server policy", () => {
   it.each([undefined, "0", "false", "true"])("rejects computation before parsing with policy %s", async setting => {
-    vi.stubEnv("AES_SERVER_COMPUTATION", setting);
+    vi.stubEnv("AES_SERVER_COMPUTATION", setting ?? "");
+    if (setting === undefined) delete process.env.AES_SERVER_COMPUTATION;
     for (const handler of [evaluate, cfop, alternatives]) {
       const response = await handler(post());
       expect(response.status).toBe(503);
