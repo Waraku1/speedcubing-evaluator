@@ -22,7 +22,8 @@ export function CandidatePlayback({ candidate, goal, saved }: { candidate: Compl
   return <>
     <section className="solver-panel" aria-label={t("playback.title")}>
       <div className="panel-heading"><h2>{t("playback.title")}</h2><p>{t("solve.goal", { goal: goal.toUpperCase() })}</p></div>
-      <VerifiedPlayback states={candidate.playback} moves={candidate.moves} position={position} seek={seek} segment={segment} />
+      <VerifiedPlayback states={candidate.playback} moves={candidate.moves} position={position} seek={seek} segment={segment}
+        tokenGroups={candidate.segments.map(row => ({ label: row.slot ? `${row.phase.toUpperCase()} · ${row.slot}` : row.phase.toUpperCase(), start: row.start, end: row.end }))} />
       {!saved && <LocalSave label="local.saveCandidate" create={() => newSolutionRecord(candidate.initialState, goal,
         candidate.moves, `CFOP · ${goal.toUpperCase()} · ${candidate.htm} HTM`, "browser", candidate.source)} />}
     </section>

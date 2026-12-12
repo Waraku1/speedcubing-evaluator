@@ -54,6 +54,12 @@ test("Full Solve and Partial Solve replay locally and preserve the 3D controls",
   await expect(solve).toBeEnabled({timeout:35_000});
   const solution = (await page.getByTestId("moves-display").innerText()).trim();
   expect(applyMoves(fixture,solution.split(" ") as Move[])).toBe(SOLVED_STATE);
+  await expect(page.getByRole("button",{name:"3D",exact:true})).toHaveAttribute("aria-pressed","true");
+  await expect(page.getByTestId("spatial-cube").locator("[data-color]")).toHaveCount(54);
+  await expect(page.locator("[data-playback-group]").first()).toBeVisible();
+  await expect(page.locator("[data-playback-group] .playback-tokens button")).toHaveCount(solution.split(/\s+/).length);
+  await page.getByRole("button",{name:"2D",exact:true}).click();
+  await expect(page.getByRole("button",{name:"2D",exact:true})).toHaveAttribute("aria-pressed","true");
   await page.getByRole("button",{name:"3D",exact:true}).click();
   await expect(page.getByTestId("spatial-cube").locator("[data-color]")).toHaveCount(54);
   await page.getByRole("button",{name:"Last",exact:true}).click();

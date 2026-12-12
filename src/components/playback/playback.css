@@ -25,3 +25,11 @@
 }
 @keyframes verified-turn { from { transform: none; } to { transform: var(--turn-transform); } }
 @media (prefers-reduced-motion: reduce) { .spatial-layer { animation: none; } }
+
+/* Larger responsive net for read-only playback; the editable net is unchanged. */
+.verified-playback .cube-net { width: min(100%, 440px); max-width: 100%; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.playback-token-groups { display: grid; min-width: 0; gap: .75rem; }
+.playback-token-group { min-width: 0; border-top: 1px solid var(--ui-border); padding-top: .65rem; }
+.playback-token-heading { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; margin-bottom: .4rem; }
+.playback-token-heading strong { font-size: .85rem; }
+.playback-token-heading span { color: var(--ui-muted); font-variant-numeric: tabular-nums; font-size: .8rem; }
