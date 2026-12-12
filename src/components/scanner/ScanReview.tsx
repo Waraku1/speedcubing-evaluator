@@ -3,6 +3,7 @@ import { Text } from "@/components/i18n/Locale";
 
 import { useEffect, useRef, useState } from "react";
 
+import { DraftValidationMessage } from "../cube/CubeValidationSummary";
 import { CubeNetEditor } from "../cube/CubeNetEditor";
 import {
   updateCubeDraftTokenV1,
@@ -61,7 +62,7 @@ export function ScanReview({
         selectedToken={selectedToken}
       />
       <div className={styles.reviewSummary} data-state={validation.state}>
-        <strong>{validation.message}</strong>
+        <strong><DraftValidationMessage browser validation={validation} /></strong>
         <span>{validation.unknownCount}{" "}<Text id="ui.unknown" /></span>
       </div>
       {storageError === null ? null : (

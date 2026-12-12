@@ -140,9 +140,8 @@ export function SubstepResults({ result, rows, selected, model, reclassified, pe
     </>}
     {!pending && rows.length > 0 && <>
       <QuickGuide topic="comparison" />
-      <p className="small-note">{localize("copy.status.displayed", {comparable: pareto.comparableCount, incomplete: rows.length - pareto.comparableCount})}</p>
-      {!progress && <TradeoffPlot rows={plotRows} axes={axes} experimental={experimental}
-        turnLabel={fixedFrame ? "Physical turns" : undefined} nondominated={pareto.nondominated} selected={selected} onSelect={onSelect} />}
+      <p className="small-note">{localize(analysisOnly ? "product.analysisDisplayed" : "copy.status.displayed",
+        {comparable: pareto.comparableCount, incomplete: rows.length - pareto.comparableCount})}</p>
       <div className="candidate-settings">
         <label>Ranking <select aria-label="Ranking" value={mode} onChange={event => setMode(event.target.value)}>
           <option value="shortest">Shortest</option><option value="pareto">Pareto</option><option value="preference">Preference Score</option>
@@ -196,6 +195,11 @@ export function SubstepResults({ result, rows, selected, model, reclassified, pe
         </tbody>
       </table>
     </div>}
+    {!pending && !progress && rows.length > 0 && <details className="input-context-help">
+      <summary>Trade-off plot</summary>
+      <TradeoffPlot rows={plotRows} axes={axes} experimental={experimental}
+        turnLabel={fixedFrame ? "Physical turns" : undefined} nondominated={pareto.nondominated} selected={selected} onSelect={onSelect} />
+    </details>}
   </section>;
 }
 

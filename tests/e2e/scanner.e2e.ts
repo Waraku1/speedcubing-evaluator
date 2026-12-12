@@ -1000,7 +1000,8 @@ test.describe("C5R scanner acceptance contract", () => {
       await expect(page.locator('[data-testid="cube-net-editor"] [data-sticker-fixed]')).toHaveCount(6);
       if (sampleLimit === 1 && process.env.AES_SCANNER_GUIDE_PATH) {
         await page.setViewportSize({width:1000,height:750});
-        await page.locator('[data-review-ready="true"]').getByRole("heading",{name:"Review and correct all six faces"}).scrollIntoViewIfNeeded();
+        const net = page.getByTestId("cube-net-editor");
+        await net.evaluate(element => window.scrollBy(0,element.getBoundingClientRect().top - 85));
         await page.screenshot({path:process.env.AES_SCANNER_GUIDE_PATH,animations:"disabled"});
       }
     });

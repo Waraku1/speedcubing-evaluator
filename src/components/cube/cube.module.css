@@ -123,6 +123,8 @@
   padding-inline: 5px;
 }
 
+.paletteVisual[data-token="N"] small { font-size: 10px; }
+
 .paletteVisual[data-token="N"] .paletteSwatch {
   border-style: dashed;
   background: var(--ui-subtle);

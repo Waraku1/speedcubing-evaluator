@@ -27,6 +27,8 @@ export const messages = {
   "product.edge.bottom": ["下", "Bottom"],
   "product.edge.left": ["左", "Left"],
   "product.scanExpired": ["転送データの期限が切れたか、読み込めませんでした。入力を確認してください。", "The scan transfer expired or could not be read. Check the cube input."],
+  "product.browserDraftReady": ["すべての色が揃いました。ブラウザーで物理的に成立するか確認します。", "All stickers are entered. The browser checks physical solvability."],
+  "product.analysisDisplayed": ["{comparable} 件比較可能 / {incomplete} 件不完全。各手順の再生を検証済みです。", "{comparable} comparable / {incomplete} incomplete. Each entered sequence was replayed and verified."],
   "product.analysisHelp": ["同じ開始状態に対して 1 行につき 1 手順、最大 8 手順を入力します。記号は表示されているキューブの向きに従います。", "Enter up to eight algorithms, one per line, for the same starting cube. Move notation follows the displayed cube orientation."],
   "product.analysisSnapshot": ["比較は手順を解析した時点の入力状態に基づいています。", "The comparison uses the cube captured when you ran it."],
   "product.validCubeRequired": ["すべての色を入力し、物理的に成立する状態であることを確認してください。", "Complete all stickers and check that the cube is physically valid."],

@@ -83,7 +83,7 @@ export function SolverInputPanel({ method, draft, onChange, disabled }: {
         <CubeNetEditor draft={stickers} selectedToken={token} activeStickerIndex={activeSticker} disabled={disabled}
           onSelectToken={setToken} onActivateSticker={setActiveSticker} paletteName="solver-sticker-palette"
           onEditSticker={(index, color) => onChange({ facelets: updateCubeDraftTokenV1(stickers, index, color).join(""), edited: true }, true)} />
-        <p role="status">{validation && <DraftValidationMessage validation={validation} />}</p>
+        <p role="status">{validation && <DraftValidationMessage browser validation={validation} />}</p>
       </> : <div className="solver-note">
         <p><Text id="ui.editorCannotEdit" /></p>
         <p><Text id="ui.editorAlternatives" /></p>
