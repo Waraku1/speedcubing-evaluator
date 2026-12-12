@@ -6,6 +6,7 @@ import styles from "./scanner.module.css";
 type ScannerStatusProps = Readonly<{
   state: ScannerStateV1;
   message: string;
+  automatic: boolean;
   acceptedSamples: number;
   requiredSamples: number;
   diagnostics?: ScanDiagnostics;
@@ -15,7 +16,7 @@ export function ScannerStatus({
   state,
   message,
   acceptedSamples,
-  requiredSamples,
+  automatic, requiredSamples,
   diagnostics,
 }: ScannerStatusProps) {
   const scanning =
@@ -34,7 +35,7 @@ export function ScannerStatus({
         <strong><Text id={`scanner.state.${state}`} /></strong>
         <p>{message}</p>
       </div>
-      {scanning ? (
+      {scanning && automatic ? (
         <p aria-live="off" className={styles.sampleProgress}><Text id="ui.stableSamples" />{" "}{acceptedSamples}{" "}<Text id="ui.of" />{" "}{requiredSamples}
         </p>
       ) : null}

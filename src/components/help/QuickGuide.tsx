@@ -2,7 +2,7 @@
 
 import { Text } from "@/components/i18n/Locale";
 
-export type QuickTopic = "input" | "search" | "comparison" | "scanner" | "playback" | "library";
+export type QuickTopic = "execution" | "net" | "segments" | "inspection" | "input" | "search" | "comparison" | "scanner" | "playback" | "library";
 
 export function QuickGuide({topic}: {topic: QuickTopic}) {
   return <details className="quick-guide">

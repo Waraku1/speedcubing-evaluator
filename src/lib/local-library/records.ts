@@ -10,6 +10,13 @@ import { parseCFOPResponseV1 } from "../ui/cfopCube";
 import { parseEvaluateResponseV1 } from "../ui/evaluateCube";
 import type { MoveV1 } from "@/types/solver-v1";
 
+import { originalPlan, directedPlan, type ExecutionPlan } from "@/app/solver/execution-plan";
+import type { Profile } from "@/app/solver/execution-analysis";
+import { isExecutionProfileV1 } from "../experimental-execution/contracts";
+import { isProfileV2 } from "../experimental-execution/v2/contracts";
+import { isProfile21 } from "../experimental-execution/v2_1/contracts";
+import { centerKey } from "../goal-search/physical";
+
 type Origin = "browser" | "account-copy" | "server-compatibility";
 type RecordBase = { id: string; facelets: string; createdAt: string; name: string; origin: Origin };
 type CompleteRecord = RecordBase & {
@@ -19,7 +26,39 @@ type CompleteRecord = RecordBase & {
   cfop?: CandidateInput;
 };
 type AnalysisRecord = RecordBase & { kind: "analysis"; document: unknown; cfop?: CFOPResultV1 };
-export type LocalRecord = CompleteRecord | AnalysisRecord;
+export type LocalRecord = CompleteRecord | AnalysisRecord | ReturnType<typeof newSegmentRecord>;
+
+export function newSegmentRecord(plan: ExecutionPlan, index:number, goal:WorkbenchGoal, profile: Profile) {
+  const row = plan.segments[index];
+  if (!row?.moves.length || !plan.parent.source) throw new Error("Missing CFOP segment.");
+  const data = {
+    version:"cfop-segment-v1", method:"CFOP", goal, variant:plan.variant, index,
+    parentInput:plan.parent.initialState, parentId:plan.id, cfop:parseCFOPSource(plan.parent.source),
+    phase:row.phase, slot:row.slot, start:row.start, end:row.end, moves:row.moves,
+    facelets:row.stateBefore, finalState:row.stateAfter, frame:centerKey(row.stateBefore),
+    classification:row.classification, profile:profile ?? "legacy",
+  } as const;
+  return {...data, kind:"segment" as const, origin:"browser" as const, createdAt:new Date().toISOString(),
+    name:["CFOP",row.phase.toUpperCase(),row.slot,plan.variant ? "Y variant" : "Original"].filter(Boolean).join(" · "),
+    id:"segment:" + sha256V1(JSON.stringify(data))};
+}
+
+function parseSegment(v: Record<string,unknown>) {
+  if (v.origin !== "browser" || typeof v.parentInput !== "string" || !named(v.goal,goalNames) ||
+      typeof v.index !== "number" || !Number.isInteger(v.index) ||
+      !(v.profile === "legacy" || isExecutionProfileV1(v.profile) || isProfileV2(v.profile) || isProfile21(v.profile))) {
+    throw new Error("Invalid segment provenance.");
+  }
+  createCubeFaceletStateV1(v.parentInput);
+  const parent = buildCandidate(v.parentInput, v.goal, parseCFOPSource(v.cfop));
+  const plan = v.variant ? directedPlan(parent) : originalPlan(parent);
+  if (!plan) throw new Error("Unverifiable execution plan.");
+  const verified = newSegmentRecord(plan,v.index,v.goal,v.profile === "legacy" ? undefined : v.profile);
+  for (const [key,value] of Object.entries(verified)) {
+    if (key !== "createdAt" && JSON.stringify(value) !== JSON.stringify(v[key])) throw new Error("Segment replay mismatch.");
+  }
+  return verified;
+}
 export type LocalMetadata = { name?: string; notes: string; favorite: boolean; tags: string[]; model?: string };
 
 export const goalNames = ["cross", "f2l", "oll", "pll"] as const;
@@ -93,10 +132,11 @@ function validateAnalysis(facelets: string, document: unknown) {
 
 export function parseLocalRecord(value: unknown): LocalRecord {
   const v = requireRecord(value);
-  if (typeof v.id !== "string" || !/^(solution|analysis):[a-f\d]{64}$/.test(v.id) ||
+  if (typeof v.id !== "string" || !/^(solution|analysis|segment):[a-f\d]{64}$/.test(v.id) ||
       typeof v.facelets !== "string" || !isTimestamp(v.createdAt) || typeof v.name !== "string" || v.name.length > 200 ||
       !named(v.origin, ["browser", "account-copy", "server-compatibility"] as const)) throw new Error("Invalid local record metadata.");
   const base = { id: v.id, facelets: v.facelets, createdAt: v.createdAt, name: v.name, origin: v.origin };
+  if (v.kind === "segment") return {...parseSegment(v),createdAt:v.createdAt};
   const cube = createCubeFaceletStateV1(v.facelets);
   if (v.kind === "analysis") {
     const analysis = validateAnalysis(v.facelets, v.document);

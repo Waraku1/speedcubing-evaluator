@@ -109,7 +109,7 @@ export function AlgorithmLibrary() {
   }
 
   function showError(error: unknown) {
-    setFeedback({ error: true, text: error instanceof Error ? error.message : "The operation could not be completed." });
+    setFeedback({ error: true, text: error instanceof Error && error.message === "COPY" ? localize("product.copyFailed") : localize("archive.failed") });
   }
 
   function open(id: string, view: "detail" | "practice") {
@@ -126,9 +126,9 @@ export function AlgorithmLibrary() {
   async function copy(entry: LibraryAlgorithm) {
     try {
       await navigator.clipboard.writeText(entry.algorithm);
-      setFeedback({ text: "Algorithm copied." });
+      setFeedback({ text: localize("product.copyOk") });
     } catch {
-      showError(new Error("Could not copy automatically. Select the notation to copy it manually."));
+      showError(new Error("COPY"));
     }
   }
 
@@ -149,16 +149,15 @@ export function AlgorithmLibrary() {
       if (backup?.schemaId === METHOD_LIBRARY_SCHEMA) {
         const { entries, added, skipped } = await withIndexedLibraryStorage(storage => importMethods(storage, backup));
         setMethods(entries);
-        setFeedback({ text: `Imported ${added}. Kept local progress for ${skipped} matching entries.` });
+        setFeedback({ text: localize("local.restoreNotice",{added,skipped}) });
         return;
       }
       const { entries: merged, added, skipped, reassigned } = await withIndexedLibraryStorage(storage => importLibrary(storage, json));
       setEntries(merged);
       setFeedback({
         text: [
-          `Imported ${added}.`,
-          skipped > 0 && `Skipped ${skipped} matching entries and kept their local notes and progress.`,
-          reassigned > 0 && `Assigned new IDs to ${reassigned} entries with conflicting IDs.`,
+          localize("local.restoreNotice",{added,skipped}),
+          reassigned > 0 && localize("archive.reassigned",{count:reassigned}),
         ].filter(Boolean).join(" "),
       });
     } catch (error) {
@@ -205,11 +204,11 @@ export function AlgorithmLibrary() {
 
   const visibleRecords = (snapshot?.records ?? []).filter(record =>
     (typeFilter === "all" || record.kind === typeFilter) &&
-    (methodFilter === "all" || methodFilter === "cfop" && record.kind === "solution" && record.cfop ||
+    (methodFilter === "all" || methodFilter === "cfop" && record.kind !== "analysis" && record.cfop ||
       methodFilter === "evaluate" && (record.kind === "analysis" || !record.cfop && record.origin !== "account-copy")) &&
-    (filter === "all" || record.kind === "solution" && record.goal === filter) &&
+    (filter === "all" || record.kind !== "analysis" && (record.kind === "segment" ? record.phase : record.goal) === filter) &&
     (!tag || metadata[record.id]?.tags.includes(tag)) &&
-    [record.name, metadata[record.id]?.name, metadata[record.id]?.notes, record.kind === "solution" ? record.moves.join(" ") : ""]
+    [record.name, metadata[record.id]?.name, metadata[record.id]?.notes, record.kind !== "analysis" ? record.moves.join(" ") : ""]
       .some(value => value?.toLowerCase().includes(needle))
   ).sort((a,b) => Number(Boolean(metadata[b.id]?.favorite)) - Number(Boolean(metadata[a.id]?.favorite)) || b.createdAt.localeCompare(a.createdAt));
   const visibleAlgorithms = typeFilter === "all" || typeFilter === "algorithms" || typeFilter === "training" ? visible : [];
@@ -247,8 +246,8 @@ export function AlgorithmLibrary() {
       entry={selected}
       onBack={close}
       onRecord={(success, elapsed) => "goal" in selected
-        ? applyMethod(storage => recordMethodAttempt(storage, selected.id, success, elapsed), "Attempt saved.")
-        : apply(storage => recordAttempt(storage, selected.id, success, elapsed), "Attempt saved.")}
+        ? applyMethod(storage => recordMethodAttempt(storage, selected.id, success, elapsed), localize("archive.attempt"))
+        : apply(storage => recordAttempt(storage, selected.id, success, elapsed), localize("archive.attempt"))}
     />
     : <div className={selected || selectedRecord ? "library-columns" : undefined}>
       <section className="library-panel" aria-labelledby="saved-algorithms">
@@ -286,6 +285,7 @@ export function AlgorithmLibrary() {
           <label><Text id="local.type" /><select value={typeFilter} onChange={event => setTypeFilter(event.target.value)}>
             <option value="all"><Text id="local.typeAll" /></option>
             <option value="algorithms"><Text id="local.algorithms" /></option>
+            <option value="segment">CFOP Segments</option>
             <option value="solution"><Text id="local.solutions" /></option>
             <option value="analysis"><Text id="local.analyses" /></option>
             <option value="training"><Text id="local.training" /></option>
@@ -321,10 +321,10 @@ export function AlgorithmLibrary() {
               <button type="button" onClick={() => open(entryKey(entry), "practice")}><Text id="ui.startPractice" /></button>
               <button type="button" onClick={() => void copy(entry)}><Text id="ui.copyLabel" /></button>
               <button type="button" className="library-delete" onClick={async () => {
-                if (window.confirm(`Delete “${entry.name}” and its practice history?`)) {
+                if (window.confirm(localize("archive.remove",{name:entry.name}))) {
                   const deleted = "goal" in entry
-                    ? await applyMethod(storage => deleteMethod(storage, entry.id), "Algorithm deleted.")
-                    : await apply(storage => deleteAlgorithm(storage, entry.id), "Algorithm deleted.");
+                    ? await applyMethod(storage => deleteMethod(storage, entry.id), localize("archive.deleted"))
+                    : await apply(storage => deleteAlgorithm(storage, entry.id), localize("archive.deleted"));
                   if (deleted) setSelection(current => current?.id === entryKey(entry) ? null : current);
                 }
               }}><Text id="ui.delete" /></button>
@@ -333,7 +333,7 @@ export function AlgorithmLibrary() {
           {visibleRecords.map(record => <li key={record.id} data-selected={record.id === selection?.id}>
             <div className="library-row-title"><h3>{metadata[record.id]?.name ?? record.name}</h3>
               <span className="library-status"><Text id={record.kind === "analysis" ? "local.analyses"
-                : record.goal === "pll" ? "release.fullSolution" : "release.partialSolution"} /></span></div>
+                : record.kind === "segment" ? "execution.segment" : record.goal === "pll" ? "release.fullSolution" : "release.partialSolution"} /></span></div>
             {record.origin === "account-copy" && <p><Text id="local.accountCopy" /></p>}
             {record.kind === "solution" && <p>{record.goal.toUpperCase()} · {record.moves.length} HTM</p>}
             {metadata[record.id]?.tags.length ? <p>{metadata[record.id].tags.join(" · ")}</p> : null}
@@ -362,8 +362,8 @@ export function AlgorithmLibrary() {
         onBack={close}
         onPractice={() => open(entryKey(selected), "practice")}
         onSave={(name, notes, status) => "goal" in selected
-          ? applyMethod(storage => editMethod(storage, selected.id, name, notes, status), "Changes saved.")
-          : apply(storage => editAlgorithm(storage, selected.id, name, notes, status), "Changes saved.")}
+          ? applyMethod(storage => editMethod(storage, selected.id, name, notes, status), localize("archive.changed"))
+          : apply(storage => editAlgorithm(storage, selected.id, name, notes, status), localize("archive.changed"))}
       /></div>}
     </div>}
   </div>;

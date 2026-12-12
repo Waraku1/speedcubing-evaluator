@@ -10,11 +10,15 @@ export const dynamic = "force-dynamic";
 export const metadata = {title:"Product Guide | AES"};
 
 const topics: readonly {id:QuickTopic; title:string; image?:string; width?:number; height?:number}[] = [
-  {id:"input",title:"Cube Input",image:"input",width:1000,height:750},
+  {id:"net",title:"Net Editor",image:"net",width:1000,height:750},
+  {id:"input",title:"Face Editor",image:"input",width:1000,height:750},
   {id:"scanner",title:"Scanner Capture and Review",image:"scanner",width:1000,height:750},
   {id:"search",title:"Full Solve and Stage Search",image:"search",width:1000,height:750},
   {id:"comparison",title:"Candidate Comparison",image:"comparison",width:1000,height:750},
-  {id:"playback",title:"Playback",image:"playback",width:1000,height:750},
+  {id:"execution",title:"Execution Variants",image:"execution",width:1000,height:750},
+  {id:"segments",title:"Segment Practice",image:"segments",width:1000,height:750},
+  {id:"inspection",title:"2D Inspection",image:"inspection",width:1000,height:750},
+  {id:"playback",title:"3D Playback",image:"playback",width:1000,height:750},
   {id:"library",title:"Library and Backups",image:"library",width:1000,height:750},
 ];
 

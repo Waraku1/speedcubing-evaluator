@@ -36,7 +36,7 @@ export function SelectedCandidate({ candidate, frame, profile, position, seek, g
       <p className="small-note"><Text id="solve.analysisNote" /></p>
       <p>{t("solve.traceStep", {index: position})}{position > 0 && ` · ${candidate.moves[position - 1]}`}</p>
       <MethodExecutionTrace replay={candidate} frame={frame} profile={profile} position={position} />
-      <details className="demand-details" open={!profile || undefined}><summary>Legacy Reference Model の詳細</summary>
+      <details className="demand-details" open={!profile || undefined}><summary>Legacy Reference Model</summary>
         <DemandDetails candidate={candidate} analysis={candidate.analysis} />
       </details>
     </details>

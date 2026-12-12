@@ -77,14 +77,14 @@ export function MethodSolver({ method, draft, setDraft, execution, toolbar, tran
     slot: stage === "zz-f2l" ? slot : null,
   }), [facelets, method, stage, basis, down, front, slot]);
   const prepared = useMemo(() => {
-    if (!input.facelets) return { goal: null, failure: "キューブを入力してください。" };
-    if (input.facelets.includes("N")) return { goal: null, failure: "未確認のステッカーをすべて確認してください。" };
-    try { return { goal: prepareGoal(input), failure: "" }; }
-    catch (cause) { return { goal: null, failure: cause instanceof Error ? cause.message : "キューブを確認してください。" }; }
+    if (!input.facelets) return { goal: null, failure: "readiness.input" as const };
+    if (input.facelets.includes("N")) return { goal: null, failure: "readiness.unknown" as const };
+    try { return { goal: prepareGoal(input), failure: null }; }
+    catch { return { goal: null, failure: "execution.input" as const }; }
   }, [input]);
   const current = prepared.goal;
   const prerequisite = current?.blocked && method === "zz" && centerKey(current.state) !== "URFDLB"
-    ? "センターが目標位置と一致していません。ZZ の外層手ではセンターを移動できません。キューブの向きと入力基準を確認してください。"
+    ? localize("execution.zz")
     : copy.entry;
   const complete = !!current?.ready && current.meets(current.state);
   const selectionLost = selected && result && result.status !== "searching" && !result.candidates.some(item => item.algorithm === selected.algorithm);
@@ -134,8 +134,8 @@ export function MethodSolver({ method, draft, setDraft, execution, toolbar, tran
       operation.current = active;
       setSearched(settings);
       setLoading(true);
-    } catch (cause) {
-      operation.current = null; setLoading(false); setError(cause instanceof Error ? cause.message : "探索を開始できませんでした。");
+    } catch {
+      operation.current = null; setLoading(false); setError("execution.failure");
     }
   }
 
@@ -143,7 +143,7 @@ export function MethodSolver({ method, draft, setDraft, execution, toolbar, tran
     if (!current || !terminal || !nextStage) return;
     const physical = absoluteColors(terminal, current.frame.colors);
     update({ facelets: physical, basis: "spatial", entry: "facelets", stage: nextStage, slot: remaining ?? slot, edited: true });
-    setHandoff(`検証済みの終状態を引き継ぎました。物理センター ${centerKey(physical)}。`);
+    setHandoff(centerKey(physical));
   }
   const next = terminal && nextStage && !loading ? {
     label: remaining ? "Continue to next slot" : "Continue to next stage", action: advance,
@@ -184,10 +184,10 @@ export function MethodSolver({ method, draft, setDraft, execution, toolbar, tran
           <div className="solver-settings-summary">
             <p><Text id="ui.fixedFrame" />{down} / F={front}{stage === "zz-f2l" && ` · ${slot}`}</p>
             <p><code>{descriptor.allowed.join(" ")}</code></p>
-            <p>{summary} · {budget / 1000}{" "}<Text id="ui.secondsUpTo" />{" "}{descriptor.depth[depth === "standard" ? 0 : 1]}{" "}<Text id="ui.turns" />{strategy === "multi-objective" && ` · 追加 +${extra ?? DEFAULT_EXTRA_TURNS[depth]}`}</p>
+            <p>{summary} · {budget / 1000}{" "}<Text id="ui.secondsUpTo" />{" "}{descriptor.depth[depth === "standard" ? 0 : 1]}{" "}<Text id="ui.turns" />{strategy === "multi-objective" && ` · +${extra ?? DEFAULT_EXTRA_TURNS[depth]}`}</p>
           </div>
           <p role="status" data-testid="goal-readiness" className="input-readiness">
-            {prepared.failure || (current?.blocked ? <><span><Text id="ui.notReady" /></span>{" "}<span>{prerequisite}</span></>
+            {prepared.failure ? localize(prepared.failure) : (current?.blocked ? <><span><Text id="ui.notReady" /></span>{" "}<span>{prerequisite}</span></>
               : complete ? <Text id="ui.goalReached" /> : <Text id="ui.ready" />)}
           </p>
           <div className="search-controls">
@@ -200,8 +200,8 @@ export function MethodSolver({ method, draft, setDraft, execution, toolbar, tran
             {next && !chosen && <button type="button" onClick={next.action}>{next.label}</button>}
           </div>
           {loading && !result && <p role="status"><Text id="ui.waitPatterns" /></p>}
-          {error && <p role="alert" className="error-message">{error}</p>}
-          {handoff && <p role="status">{handoff}</p>}
+          {error && <p role="alert" className="error-message">{localize("execution.failure")}</p>}
+          {handoff && <p role="status">{localize("execution.handoff",{centers:handoff})}</p>}
         </form>
         {current && <section className="solver-panel state-panel">
           <h2><Text id="ui.inputState" /></h2>

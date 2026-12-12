@@ -106,21 +106,13 @@ export function validateAndMapPoseCaptureV1(
       });
     }
 
-    if (observations[4] !== mapping.targetFace) {
-      return Object.freeze({
-        ok: false,
-        reason: `Expected the ${mapping.targetFace} center in the ${mapping.rawFace} guide.`,
-      });
-    }
   }
 
-  return Object.freeze({
-    ok: true,
-    faces: applyScanPoseMappingV1(
-      pose,
-      raw as RawPoseCaptureV1<CubeDraftTokenV1>
-    ),
-  });
+  const assigned = (face: RawScanFaceV1) => raw[face].map((token, index) =>
+    index === 4 ? SCAN_POSE_V1[pose].find(mapping => mapping.rawFace === face)!.targetFace : token as CubeDraftTokenV1);
+  return { ok: true, faces: applyScanPoseMappingV1(pose, {
+    top: assigned("top"), left: assigned("left"), right: assigned("right"),
+  }) };
 }
 
 export function combineCanonicalPoseCapturesV1(

@@ -439,3 +439,22 @@ div.sticker {
   .editor .canonicalNet { grid-template-areas: "up back" "left front" "down right"; grid-template-columns: repeat(2,minmax(0,1fr)); }
   .editor .canonicalNet { --net-sticker: clamp(24px, 11cqi, 38px); }
 }
+
+.editor[data-edit-layout=net] .faceTabs { display:none; }
+.editor .paletteOptions {grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;}
+.editor .paletteVisual { justify-content:center; min-height:48px; padding:4px; }
+.editor .paletteSwatch { border-radius:50%;width:22px;height:22px; }
+.editor .paletteVisual small {display:none;}
+.editor .paletteOption input:checked + .paletteVisual { outline:2px solid var(--ui-accent); background:var(--ui-analysis-background); }
+.editor .viewToggle { border:0; background:var(--ui-subtle); justify-self:center; }
+.editor .faceGrid { border:0; background:#1b2433; border-radius:10px; padding:3px;gap:3px; }
+.editor .sticker { border:none; border-radius:5px; box-shadow:inset 0 1px 1px #ffffff75; }
+.editor .sticker[data-token=F] {font-weight:800;font-size:19px;}
+.editor .sticker:focus-visible {outline-offset:-4px;outline:3px double black;}
+.editor .face h3 {font-size:13px; margin-bottom:5px;}
+@container (max-width: 425px) {
+ .editor .paletteOptions { gap:3px; }
+ .paletteVisual { flex-direction:column; gap:2px; }
+ .editor .faceGrid {padding:2px;gap:2px;}
+ .editor .paletteVisual strong {font-size:12px;}
+}

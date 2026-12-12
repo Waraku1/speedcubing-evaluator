@@ -580,6 +580,7 @@ async function startReadyScanner(page: Page): Promise<void> {
 
 async function completeTwoPoseScan(page: Page): Promise<void> {
   await startReadyScanner(page);
+  await page.getByLabel(/Auto capture/).check();
   await page.getByRole("button", { name: "Capture pose 1" }).click();
   await expect(page.getByRole("button", { name: "Capture pose 2" })).toBeVisible();
   await page.getByRole("button", { name: "Capture pose 2" }).click();
@@ -1008,14 +1009,16 @@ test.describe("C5R scanner acceptance contract", () => {
   }
 
   test("Scanner diagnoses center mismatch and keeps subsequent trusted observations", async ({page}) => {
-    await installScannerMocks(page,{rejectedFirst:true});
+    await installScannerMocks(page,{rejectedFirst:true,sampleLimit:1});
     await page.goto("/detect");
     await startReadyScanner(page);
     await page.getByRole("button",{name:"Capture pose 1"}).click();
-    await expect(page.getByRole("button",{name:"Capture pose 2"})).toBeVisible();
+    await expect(page.locator('[data-face="U"][data-colors="UUUUUUUUU"]')).toBeVisible();
+    await page.locator('[data-frame] input').check();
+    await page.getByRole("button",{name:"Capture now"}).click();
     await page.getByText("Camera diagnostics",{exact:true}).click();
     await expect(page.locator("[data-scan-diagnostic=centerMismatch]")).toHaveText("1");
-    expect((await scannerEvidence(page)).inferenceStarts).toHaveLength(4);
+    await expect(page.getByRole("button",{name:"Capture pose 2"})).toBeVisible();
   });
 
   test("Scanner keeps its handoff inside Solver and restores method and goal", async ({page}) => {

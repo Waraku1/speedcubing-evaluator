@@ -36,6 +36,10 @@ export function RecordMetadata({ id, name, notes, metadata, onlyTags }: { id: st
   </form>;
 }
 
+import { replayExecution } from "@/lib/cfop-solver/substep-frame";
+import { MethodExecutionTrace } from "@/components/experimental-execution/MethodExecution";
+import { fixedFrame } from "@/lib/goal-search/physical";
+
 export function LocalRecordDetail({ record, metadata, onBack }: { record: LocalRecord; metadata?: LocalMetadata; onBack(): void }) {
   const [position, seek] = useState(0);
   const [expanded, setExpanded] = useState(false);
@@ -43,6 +47,7 @@ export function LocalRecordDetail({ record, metadata, onBack }: { record: LocalR
   const [selected, setSelected] = useState<string | null>(null);
   const presentation = useMemo(() => {
     if (record.kind === "analysis") return {kind: "analysis" as const, result: parseEvaluateResponseV1(record.document, true)};
+    if (record.kind === "segment") return {kind:"segment" as const, ...replayExecution(record.facelets, record.moves)};
     if (record.cfop || record.moves.length === 0) return {kind: "segmented" as const, candidate: buildCandidate(record.facelets, record.goal, record.cfop)};
     const states = [record.facelets];
     for (const move of record.moves) states.push(applyMove(states.at(-1)!, move));
@@ -60,7 +65,14 @@ export function LocalRecordDetail({ record, metadata, onBack }: { record: LocalR
       snapshot={{id:record.id, createdAt:record.createdAt, cfop:record.kind === "analysis" ? record.cfop : undefined}}
       result={presentation.result} traceExpanded={expanded} tracePage={page} selectedTraceRecordId={selected}
       onTraceExpandedChange={setExpanded} onTracePageChange={setPage} onSelectTraceRecord={setSelected} />
-      : presentation.kind === "segmented" ? record.kind === "solution" &&
+      : presentation.kind === "segment" ? record.kind === "segment" && <>
+        <h3>Segment practice · {record.phase.toUpperCase()} {record.slot}</h3>
+        <code>{record.moves.join(" ")}</code>
+        <p>CFOP · {record.start + 1}–{record.end} · {record.frame} · {record.profile === "legacy" ? "Legacy" : record.profile.model}</p>
+        <VerifiedPlayback position={position} seek={seek} states={presentation.playback} moves={presentation.moves} fixedFrame />
+        <MethodExecutionTrace replay={presentation} frame={fixedFrame("D","F")} position={position}
+          profile={record.profile === "legacy" ? undefined : record.profile} />
+      </> : presentation.kind === "segmented" ? record.kind === "solution" &&
         <CandidatePlayback candidate={presentation.candidate} goal={record.goal} saved />
       : <VerifiedPlayback position={position} seek={seek} states={presentation.states} moves={presentation.moves} />}
   </section>;

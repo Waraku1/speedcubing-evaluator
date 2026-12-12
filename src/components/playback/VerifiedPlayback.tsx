@@ -1,13 +1,19 @@
 "use client";
 
-import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from "react";
+import { Component, lazy, Suspense, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { CubeNet } from "@/components/cube/CubeNet";
 import { useLocale } from "@/components/i18n/Locale";
-import type { CubeFace, ExecutionMove } from "@/lib/cube/executionNotation";
+import { isRotationMove, type CubeFace, type ExecutionMove } from "@/lib/cube/executionNotation";
 import { absoluteColors, centerKey } from "@/lib/goal-search/physical";
 import "./playback.css";
 
 const SpatialCube = lazy(() => import("./SpatialCube"));
+function subscribeMotion(update: () => void) {
+  const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+  media.addEventListener("change", update);
+  return () => media.removeEventListener("change", update);
+}
+
 const speeds = [0.25, 0.5, 1, 2];
 
 class RendererBoundary extends Component<{ children: ReactNode; fallback: ReactNode }, { failed: boolean }> {
@@ -26,8 +32,10 @@ export function VerifiedPlayback({ moves, states, frame, position, seek, fixedFr
 }) {
   const { t, language } = useLocale();
   const [spatial, setSpatial] = useState(true);
-  const [supported, setSupported] = useState(true);
-  const [reduced, setReduced] = useState(false);
+  const supported = useSyncExternalStore(subscribeMotion,
+    () => typeof CSS !== "undefined" && CSS.supports("transform-style", "preserve-3d"), () => true);
+  const reduced = useSyncExternalStore(subscribeMotion,
+    () => window.matchMedia("(prefers-reduced-motion: reduce)").matches, () => true);
   const [control, setControl] = useState<{ segment: typeof segment; playing: boolean }>();
   const [speed, setSpeed] = useState(1);
   const within = segment && position >= segment.start && position <= segment.end;
@@ -39,15 +47,6 @@ export function VerifiedPlayback({ moves, states, frame, position, seek, fixedFr
   const label = t("playback.state", { index: position, length: moves.length });
   const net = <CubeNet state={state} frame={frame} label={label} />;
   const fallback = <>{net}<p role="status">{t("playback.fallback")}</p></>;
-
-  useEffect(() => {
-    setSupported(typeof CSS !== "undefined" && CSS.supports("transform-style", "preserve-3d"));
-    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const update = () => setReduced(media.matches);
-    update();
-    media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
-  }, []);
 
   useEffect(() => {
     if (!running) return;
@@ -76,8 +75,8 @@ export function VerifiedPlayback({ moves, states, frame, position, seek, fixedFr
     Number.isInteger(group.start) && Number.isInteger(group.end) &&
     group.start === (index === 0 ? 0 : groups[index - 1].end) &&
     group.end <= moves.length) && groups[groups.length - 1].end === moves.length;
-  function tokenButton(move: ExecutionMove, index: number) {
-    return <button key={index} type="button" aria-current={index + 1 === position ? "step" : undefined}
+  function tokenButton(move: ExecutionMove, index: number, local = index) {
+    return <button key={index} type="button" data-rotation={isRotationMove(move)} data-global={index+1} data-local={local+1} aria-current={index + 1 === position ? "step" : undefined}
       aria-label={`${index + 1} · ${move}`} onClick={() => jump(index + 1)}>{move}</button>;
   }
 
@@ -86,7 +85,6 @@ export function VerifiedPlayback({ moves, states, frame, position, seek, fixedFr
       <button type="button" aria-pressed={!spatial} onClick={() => setSpatial(false)}>2D</button>
       <button type="button" aria-pressed={spatial} onClick={() => {
         setSpatial(true);
-        setSupported(typeof CSS !== "undefined" && CSS.supports("transform-style", "preserve-3d"));
       }}>3D</button>
     </div>
     {spatial ? supported ? <RendererBoundary fallback={fallback}>
@@ -117,8 +115,8 @@ export function VerifiedPlayback({ moves, states, frame, position, seek, fixedFr
           <strong>{group.label}</strong><span>{group.start + 1}–{group.end}</span>
         </div>
         <div className="playback-tokens">{moves.slice(group.start, group.end).map((move, offset) =>
-          tokenButton(move, group.start + offset))}</div>
-      </section>) : <div className="playback-tokens">{moves.map(tokenButton)}</div>}
+          tokenButton(move, group.start + offset, offset))}</div>
+      </section>) : <div className="playback-tokens">{moves.map((move,index) => tokenButton(move,index))}</div>}
     </div>
   </div>;
 }

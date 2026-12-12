@@ -15,6 +15,7 @@ import styles from "./scanner.module.css";
 
 type ScanReviewProps = Readonly<{
   initialDraft: CubeDraftV1;
+  mismatch: boolean;
   busy: boolean;
   storageError: string | null;
   onUseDraft(draft: CubeDraftV1): void;
@@ -23,7 +24,7 @@ type ScanReviewProps = Readonly<{
 }>;
 
 export function ScanReview({
-  initialDraft,
+  initialDraft, mismatch,
   busy,
   storageError,
   onUseDraft,
@@ -45,6 +46,8 @@ export function ScanReview({
       <p className={styles.stepLabel}><Text id="ui.scanReview" /></p>
       <h2 id="review-heading" ref={headingRef} tabIndex={-1}><Text id="ui.checkSixFaces" /></h2>
       <p className={styles.reviewIntro}><Text id="ui.scanSuggestion" />{" "}<strong>?</strong>{" "}<Text id="ui.useUnknown" /></p>
+      {mismatch && <label className={styles.auto}><input type="checkbox" /><Text id="scan.confirm" /></label>}
+      <p><Text id="scan.review" /></p>
       <p><Text id="product.reviewUnknown" /></p>
       <div className={styles.netScrollNote}><Text id="ui.reviewFaceLayout" /></div>
       <CubeNetEditor
