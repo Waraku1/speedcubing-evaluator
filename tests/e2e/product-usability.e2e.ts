@@ -34,6 +34,15 @@ test("unifies navigation and keeps English headings and the editor in both local
   for (const width of [320,390,1024,1440]) {
     await page.setViewportSize({width,height:900});
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    const columns = await page.locator(".solver-layout").evaluate(node => getComputedStyle(node).gridTemplateColumns);
+    expect(columns.trim().split(/\s+/)).toHaveLength(1);
+    const left = await page.locator(".solver-left").boundingBox();
+    const right = await page.locator(".solver-right").boundingBox();
+    expect(left).not.toBeNull();
+    expect(right).not.toBeNull();
+    expect(right!.y).toBeGreaterThanOrEqual(left!.y + left!.height - 1);
+    expect(Math.abs(right!.width - left!.width)).toBeLessThanOrEqual(1);
+    expect(await page.locator('header a[href="/"]').evaluate(node => getComputedStyle(node,"::before").content)).toBe("none");
   }
   await page.goto("/evaluate");
   await expect(page.getByRole("button",{name:"Run evaluation",exact:true})).toBeVisible();
