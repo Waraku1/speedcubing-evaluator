@@ -62,25 +62,18 @@ export const EvaluationResultPanel = forwardRef<
       <h2 id="result-heading" ref={ref} tabIndex={-1}>
         {snapshot === undefined ? <Text id="ui.evaluationResult" /> : <Text id="ui.analysisSnapshot" />}
       </h2>
-      <p className={styles.resultIntro}>
-        {snapshot === undefined
-          ? <Text id="ui.evaluationProvenance" />
-          : <Text id={localRecord ? "local.analysisProvenance" : "ui.snapshotNoRerun"} />}
-      </p>
-      <dl className={styles.requestMetadata}>
-        <div>
-          <dt>{snapshot === undefined ? <Text id="ui.requestId" /> : <Text id="ui.savedRecordId" />}</dt>
-          <dd className="mono">{snapshot?.id ?? result.requestId}</dd>
-        </div>
-        <div>
-          <dt>{snapshot === undefined ? <Text id="ui.build" /> : <Text id="ui.savedAt" />}</dt>
-          <dd className={snapshot === undefined ? "mono" : undefined}>
-            {snapshot === undefined
-              ? result.build.commit
-              : new Date(snapshot.createdAt).toLocaleString()}
-          </dd>
-        </div>
-      </dl>
+      <details className={styles.resultIntro}>
+        <summary>Diagnostics</summary>
+        <p>{snapshot === undefined ? <Text id="ui.evaluationProvenance" /> :
+          <Text id={localRecord ? "local.analysisProvenance" : "ui.snapshotNoRerun"} />}</p>
+        <dl className={styles.requestMetadata}>
+          <div><dt>{snapshot === undefined ? <Text id="ui.requestId" /> : <Text id="ui.savedRecordId" />}</dt>
+            <dd className="mono">{snapshot?.id ?? result.requestId}</dd></div>
+          <div><dt>{snapshot === undefined ? <Text id="ui.build" /> : <Text id="ui.savedAt" />}</dt>
+            <dd>{snapshot === undefined ? result.build.commit : new Date(snapshot.createdAt).toLocaleString()}</dd></div>
+        </dl>
+        <UnavailableStagesPanel availability={result.availability} />
+      </details>
 
       <div className={styles.solutionGrid}>
         <VerifiedSolutionPanel
@@ -99,9 +92,7 @@ export const EvaluationResultPanel = forwardRef<
       <section aria-labelledby="analysis-heading" className={styles.analysisRegion}>
         <p className={styles.eyebrow}><Text id="ui.analysis" /></p>
         <h3 id="analysis-heading"><Text id="ui.evalAnalysis" /></h3>
-        <p className={styles.supportingCopy}><Text id={localRecord || result.requestId.startsWith("browser-evaluate-") ? "local.analysisProvenance" : "ui.evaluationArtifact"} /></p>
         <DemandResults demand={result.demand} warnings={result.warnings} />
-        <UnavailableStagesPanel availability={result.availability} />
         <TraceExplorer
           expanded={traceExpanded}
           onExpandedChange={onTraceExpandedChange}

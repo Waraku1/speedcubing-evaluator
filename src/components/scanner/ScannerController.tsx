@@ -1,5 +1,6 @@
 "use client";
 import { isMessageKey } from "@/lib/i18n/messages";
+import { QuickGuide } from "@/components/help/QuickGuide";
 import { Text, useLocale } from "@/components/i18n/Locale";
 
 import Link from "next/link";
@@ -9,12 +10,14 @@ import { useEffect, useRef, useState } from "react";
 import {
   SCANNER_RUNTIME_LIMITS_V1,
   ScannerRuntimeV1,
+  type ScanDiagnostics,
 } from "../../lib/detect/scannerRuntimeV1";
 import {
-  combineCanonicalPoseCapturesV1,
   type CanonicalPoseCaptureV1,
   type ScanPoseNumberV1,
 } from "../../lib/detect/scanPoseV1";
+import { reviewCapture } from "@/lib/detect/scannerCaptureV1";
+import { scannerReturnPath, scannerReturnStorageKey } from "@/lib/ui/scannerReturn";
 import type { CubeDraftTokenV1, CubeDraftV1 } from "../../lib/ui/cubeDraftV1";
 import {
   SCANNER_DRAFT_HANDOFF_STORAGE_KEY_V1,
@@ -38,15 +41,14 @@ export type ScannerStateV1 =
   | "ERROR"
   | "CANCELLED";
 
-export function ScannerController() {
+export function ScannerController({ returnId }: { returnId?: string }) {
   const { t: localize } = useLocale();
   const router = useRouter();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const runtimeRef = useRef<ScannerRuntimeV1 | null>(null);
-  const firstCaptureRef = useRef<
-    CanonicalPoseCaptureV1<CubeDraftTokenV1> | null
-  >(null);
+  const captures = useRef<Partial<Record<ScanPoseNumberV1,CanonicalPoseCaptureV1<CubeDraftTokenV1>>>>({});
+  const finishing = useRef(false);
   const nextPoseRef = useRef<ScanPoseNumberV1>(1);
   const handoffInFlightRef = useRef(false);
   const leavingRef = useRef(false);
@@ -59,6 +61,8 @@ export function ScannerController() {
   const [acceptedSamples, setAcceptedSamples] = useState(0);
   const [reviewDraft, setReviewDraft] = useState<CubeDraftV1 | null>(null);
   const [handoffBusy, setHandoffBusy] = useState(false);
+  const [mirrored, setMirrored] = useState(false);
+  const [diagnostics,setDiagnostics] = useState<ScanDiagnostics>();
   const [storageError, setStorageError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -85,11 +89,13 @@ export function ScannerController() {
     return runtimeRef.current;
   }
 
-  function startScanner(): void {
+  function startScanner(retake?: ScanPoseNumberV1): void {
     if (leavingRef.current || videoRef.current === null || canvasRef.current === null) return;
-    firstCaptureRef.current = null;
-    nextPoseRef.current = 1;
-    setNextPose(1);
+    if (retake) delete captures.current[retake];
+    else captures.current = {};
+    nextPoseRef.current = retake ?? 1;
+    setNextPose(retake ?? 1);
+    setDiagnostics(undefined);
     setReviewDraft(null);
     setAcceptedSamples(0);
     setStorageError(null);
@@ -106,42 +112,22 @@ export function ScannerController() {
           setMessage("copy.loadingModel");
         } else {
           setState("READY");
-          setMessage("copy.pose1");
+          setMessage(nextPoseRef.current === 1 ? "copy.pose1" : "copy.pose2");
         }
       },
       onFrame: () => undefined,
       onPoseProgress: (count) => setAcceptedSamples(count),
-      onPoseGuidance: (guidance) => setMessage(guidance),
+      onDiagnostics: setDiagnostics,
+      onFacingMode: setMirrored,
       onPoseAccepted: (pose, faces) => {
-        if (pose === 1) {
-          firstCaptureRef.current = faces;
-          nextPoseRef.current = 2;
-          setNextPose(2);
-          setAcceptedSamples(0);
-          setState("READY");
-          setMessage(
-            "copy.pose2"
-          );
-          return;
-        }
-
-        const first = firstCaptureRef.current;
-        if (first === null) {
-          setState("ERROR");
-          setMessage("copy.pose1Error");
-          void runtimeRef.current?.cleanup();
-          return;
-        }
-        try {
-          setReviewDraft(combineCanonicalPoseCapturesV1(first, faces));
-          setState("REVIEW");
-          setMessage("copy.reviewReady");
-          void runtimeRef.current?.cleanup();
-        } catch {
-          setState("ERROR");
-          setMessage("copy.combineError");
-          void runtimeRef.current?.cleanup();
-        }
+        captures.current[pose] = faces;
+        if (finishing.current) return;
+        if (pose === 2 || captures.current[2]) { finishReview(); return; }
+        nextPoseRef.current = 2;
+        setNextPose(2);
+        setAcceptedSamples(0);
+        setState("READY");
+        setMessage("copy.pose2");
       },
       onFailure: (failure) => {
         setState("ERROR");
@@ -172,6 +158,16 @@ export function ScannerController() {
     );
   }
 
+  function finishReview(): void {
+    finishing.current = true;
+    runtimeRef.current?.captureNow();
+    finishing.current = false;
+    setReviewDraft(reviewCapture(captures.current));
+    setState("REVIEW");
+    setMessage("copy.reviewReady");
+    void runtimeRef.current?.cleanup();
+  }
+
   function cancelScanner(): void {
     void runtimeRef.current?.cleanup();
     setState("CANCELLED");
@@ -199,19 +195,16 @@ export function ScannerController() {
     void (async () => {
       try {
         const scannerRuntime = runtimeRef.current;
-        if (scannerRuntime === null) {
-          throw new Error("Scanner runtime is unavailable for cleanup.");
-        }
 
         // Resolving cleanup is the runtime's release boundary: tracks, worker,
         // animation frame, timers, and lifecycle listeners have all been released.
-        await scannerRuntime.cleanup();
+        await scannerRuntime?.cleanup();
         if (leavingRef.current) return;
         window.sessionStorage.setItem(
-          SCANNER_DRAFT_HANDOFF_STORAGE_KEY_V1,
+          returnId ? scannerReturnStorageKey(returnId) : SCANNER_DRAFT_HANDOFF_STORAGE_KEY_V1,
           serializedHandoff
         );
-        router.push("/");
+        router.push(scannerReturnPath(returnId));
       } catch {
         if (leavingRef.current) return;
         handoffInFlightRef.current = false;
@@ -228,6 +221,7 @@ export function ScannerController() {
   }
   const cameraActive = !["IDLE", "REVIEW", "ERROR", "CANCELLED"].includes(state);
   const canCapture = state === "READY";
+  const isCapturing = state === "SCANNING_POSE_1" || state === "SCANNING_POSE_2";
 
   return (
     <div
@@ -238,12 +232,12 @@ export function ScannerController() {
       data-scanner-state={state}
     >
       <nav aria-label={localize("ui.scannerNav")} className={styles.navigation}>
-        <Link href="/" prefetch={false}><Text id="ui.manualEntryLink" /></Link>
-        <span><Text id="ui.optionalScanner" /></span>
+        <Link href="/solver" prefetch={false}><Text id="ui.manualEntryLink" /></Link>
+        <QuickGuide topic="scanner" />
       </nav>
 
       {state === "IDLE" ? (
-        <ScannerLauncher disabled={false} onStart={startScanner} />
+        <ScannerLauncher disabled={false} onStart={() => startScanner()} />
       ) : null}
 
       {state === "REVIEW" && reviewDraft !== null ? (
@@ -252,6 +246,7 @@ export function ScannerController() {
           initialDraft={reviewDraft}
           onCancel={cancelScanner}
           onUseDraft={useReviewedDraft}
+          onRetake={startScanner}
           storageError={storageError === null ? null : display(storageError)}
         />
       ) : (
@@ -260,12 +255,15 @@ export function ScannerController() {
             active={cameraActive}
             canvasRef={canvasRef}
             pose={nextPose}
+            mirrored={mirrored}
+            onMirror={setMirrored}
             videoRef={videoRef}
           />
           <ScannerStatus
             acceptedSamples={acceptedSamples}
             message={display(message)}
             requiredSamples={SCANNER_RUNTIME_LIMITS_V1.samplesPerPose}
+            diagnostics={diagnostics}
             state={state}
           />
           <div className={styles.actions}>
@@ -277,10 +275,16 @@ export function ScannerController() {
               ><Text id="ui.capturePose" />{" "}{nextPose}
               </button>
             ) : null}
+            {isCapturing && <>
+              <button type="button" className={styles.primaryButton} onClick={() => runtimeRef.current?.captureNow()}>Capture now</button>
+              <button type="button" className={styles.secondaryButton} onClick={beginPose}>Retake pose</button>
+            </>}
+            {(canCapture || isCapturing || state === "IDLE" || state === "ERROR") &&
+              <button type="button" className={styles.secondaryButton} onClick={finishReview}>Finish &amp; review</button>}
             {state === "ERROR" || state === "CANCELLED" ? (
               <button
                 className={styles.primaryButton}
-                onClick={startScanner}
+                onClick={() => startScanner()}
                 ref={retryRef}
                 type="button"
               ><Text id="ui.retryCamera" /></button>

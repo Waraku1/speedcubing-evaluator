@@ -14,7 +14,7 @@ export function focusCandidatePanel() {
 
 export function SelectedCandidate({ candidate, frame, profile, position, seek, goal, save, next, fixedFrame }: {
   candidate: SubstepCandidate; frame: SolvingFrameV1; profile: SubstepRequest["executionProfile"];
-  position: number; seek: (position: number) => void; goal: string; save: SaveCandidate;
+  position: number; seek: (position: number) => void; goal?: string; save?: SaveCandidate;
   next?: { label: string; action: () => void }; fixedFrame?: boolean;
 }) {
   const { t } = useLocale();
@@ -22,7 +22,7 @@ export function SelectedCandidate({ candidate, frame, profile, position, seek, g
     <div className="panel-heading">
       <span className="verified-badge"><Text id="solve.verified" /></span>
       <h2 id="selected-title"><Text id="solve.selected" /></h2>
-      <p>{t("solve.goal", {goal})} · {candidate.turnCount} HTM</p>
+      <p>{goal ? t("solve.goal", {goal}) + " · " : ""}{candidate.turnCount} HTM</p>
     </div>
     <code className="all-moves">{candidate.algorithm}</code>
     <VerifiedPlayback key={`playback:${candidate.algorithm}`} moves={candidate.moves} states={candidate.playback} frame={frame.colors}

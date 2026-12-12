@@ -1,5 +1,6 @@
 import type { CubeDraftTokenV1 } from "../ui/cubeDraftV1";
 
+export type NoDetectionCause = "missing" | "confidence" | "geometry";
 export type ScannerPointV1 = Readonly<{ x: number; y: number }>;
 
 export type ScannerWorkerInboundV1 =
@@ -42,6 +43,7 @@ export type ScannerWorkerOutboundV1 =
       generation: number;
       requestId: number;
       durationMs: number;
+      cause?: NoDetectionCause;
     }>
   | Readonly<{
       type: "WORKER_ERROR";
@@ -151,7 +153,9 @@ export function isScannerWorkerOutboundV1(
   }
   if (message.type === "NO_DETECTION") {
     return (
-      hasExactKeys(message, ["type", "generation", "requestId", "durationMs"]) &&
+      (hasExactKeys(message, ["type", "generation", "requestId", "durationMs"]) ||
+        (hasExactKeys(message, ["type", "generation", "requestId", "durationMs", "cause"]) &&
+          (message.cause === "missing" || message.cause === "confidence" || message.cause === "geometry"))) &&
       Number.isInteger(message.requestId) &&
       typeof message.durationMs === "number" &&
       Number.isFinite(message.durationMs) &&

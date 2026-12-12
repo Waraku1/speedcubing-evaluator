@@ -22,7 +22,7 @@ function routeTitle(path: string): MessageKey {
   if (path.startsWith("/logs")) return "page.procedures";
   if (path.startsWith("/demo")) return "page.demo";
   if (path.startsWith("/help")) return "page.help";
-  return "page.evaluate";
+  return path === "/evaluate" ? "page.evaluate" : "page.solver";
 }
 
 export function LocaleProvider({ initial, children }: { initial: Language; children: ReactNode }) {

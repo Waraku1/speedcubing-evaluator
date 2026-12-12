@@ -62,3 +62,12 @@ export function coloredStickers(state: string, frame?: Readonly<Record<CubeFace,
     return { ...geometry, token: frame?.[token] ?? token };
   });
 }
+
+export function adjacentFaceCenters(face: CubeFace) {
+  const center = onFace[face](0,0);
+  function neighbor(x: number, y: number) {
+    const edge = onFace[face](x,y);
+    return CUBE_FACES.find(next => normals[next].every((value,index) => value === edge[index] - center[index]))!;
+  }
+  return {top:neighbor(0,-1), right:neighbor(1,0), bottom:neighbor(0,1), left:neighbor(-1,0)};
+}

@@ -1,6 +1,7 @@
 import { Text } from "@/components/i18n/Locale";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { validScannerReturnId } from "@/lib/ui/scannerReturn";
 import { scannerAvailable } from "@/lib/release/scannerAsset";
 
 import { ScannerController } from "../../components/scanner/ScannerController";
@@ -14,7 +15,8 @@ export const metadata: Metadata = {
   description: "AES Scanner",
 };
 
-export default async function DetectPage() {
+export default async function DetectPage({searchParams}: {searchParams:Promise<{scan?:string}>}) {
+  const scan = (await searchParams).scan;
   const authUser = await getAuthUserV1();
   return <>
     <a className="skip-link" href="#scanner-main"><Text id="ui.skipScanner" /></a>
@@ -24,7 +26,7 @@ export default async function DetectPage() {
         <h1><Text id="ui.scanner" /></h1>
         <p><Text id={scannerAvailable ? "ui.scanIntro" : "release.scannerUnavailable"} /></p>
       </header>
-      {scannerAvailable ? <ScannerController /> : <Link href="/"><Text id="ui.manualEntryLink" /></Link>}
+      {scannerAvailable ? <ScannerController returnId={validScannerReturnId(scan) ? scan : undefined} /> : <Link href="/"><Text id="ui.manualEntryLink" /></Link>}
     </main>
   </>;
 }

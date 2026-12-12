@@ -291,3 +291,6 @@
 }
 .pageIntro h1 { font-size: 1.9rem; margin: 0 0 var(--space-2); }
 .pageIntro p { color: var(--ui-muted); margin: 0; max-width: 64ch; }
+
+.previewCanvas[data-mirrored="true"] { transform: scaleX(-1); }
+.mirrorToggle { display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; }

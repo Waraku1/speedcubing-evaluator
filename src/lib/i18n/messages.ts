@@ -4,6 +4,44 @@ export type MessageValues = Record<string, string | number>;
 
 export const messages = {
   ...productMessages,
+  "product.preferenceScope": ["同じモデルの完全な比較ベクトルを現在の候補集合内で正規化します。重みの合計を 1 にし、同値の項目は 0 とします。小さい値を優先する実験的な設定で、実測速度ではありません。", "Complete vectors from the same model are normalized against the current candidate set. Weights sum to one and constant metrics cost zero. Lower scores reflect your experimental preferences."],
+  "product.provisional": ["探索中は候補が増えるとスコアが変わります。", "Scores are provisional while more candidates arrive."],
+  "product.weightsInvalid": ["重みは 0 以上とし、少なくとも一つに正の値を指定してください。", "Use nonnegative weights with at least one positive value."],
+  "product.topTen": ["Show top 10", "Show top 10"],
+  "product.unranked": ["Unranked · incomplete or incompatible", "Unranked · incomplete or incompatible"],
+  "product.mirroredPreview": ["左右反転したカメラ映像", "Mirrored camera preview"],
+  "product.cameraPreview": ["カメラ映像", "Camera preview"],
+  "product.cameraHold": ["表示されたガイドに合わせてキューブを立てて持ってください。", "Hold the cube upright and match the displayed center guides."],
+  "product.reviewUnknown": ["未観測または不確かなステッカーは UNKNOWN です。未観測面の中央は固定色で、カメラで確認した色ではありません。向きが合っているか確認し、必要な色を入力してください。", "Unobserved or uncertain stickers are UNKNOWN. Fixed centers on unobserved faces come from the cube convention. Confirm each face orientation and correct or enter its colors."],
+  "product.diagnosticsLocal": ["この撮影中の診断です。画像は保存も送信もしません。", "Diagnostics apply to this session. Camera frames stay on the device."],
+  "product.scan.missing": ["検出なし", "Missing detection"],
+  "product.scan.confidence": ["信頼度がしきい値未満", "Below confidence threshold"],
+  "product.scan.geometry": ["形状が無効", "Invalid geometry"],
+  "product.scan.centerMismatch": ["中央色がガイドと不一致", "Center mismatch"],
+  "product.scan.colorUncertain": ["色を判定できない観測", "Color uncertainty"],
+  "product.scan.latency": ["直近の推論時間", "Last inference latency"],
+  "product.editorView": ["エディターの表示方法", "Editor view"],
+  "product.neighbors": ["隣接する面の中央色", "Adjacent center colors"],
+  "product.edge.top": ["上", "Top"],
+  "product.edge.right": ["右", "Right"],
+  "product.edge.bottom": ["下", "Bottom"],
+  "product.edge.left": ["左", "Left"],
+  "product.scanExpired": ["転送データの期限が切れたか、読み込めませんでした。入力を確認してください。", "The scan transfer expired or could not be read. Check the cube input."],
+  "product.analysisHelp": ["同じ開始状態に対して 1 行につき 1 手順、最大 8 手順を入力します。記号は表示されているキューブの向きに従います。", "Enter up to eight algorithms, one per line, for the same starting cube. Move notation follows the displayed cube orientation."],
+  "product.analysisSnapshot": ["比較は手順を解析した時点の入力状態に基づいています。", "The comparison uses the cube captured when you ran it."],
+  "product.validCubeRequired": ["すべての色を入力し、物理的に成立する状態であることを確認してください。", "Complete all stickers and check that the cube is physically valid."],
+  "product.analysisError.input": ["開始状態を確認してください。", "Check the starting cube."],
+  "product.analysisError.notation": ["各行に対応記号で最大 100 手を入力してください。", "Use supported notation with at most 100 actions per line."],
+  "product.analysisError.evaluation": ["評価を完了できませんでした。入力を確認して再試行してください。", "Evaluation could not finish. Check the input and try again."],
+  "product.canonicalEvaluation": ["標準の中央配置から Cube.js の検証済み解法と Domain Demand を求めます。最短証明は付与されません。", "From canonical centers, Cube.js returns an independently verified complete solution and Domain Demand. This operation provides no shortest proof."],
+  "product.guide.input": ["Net では全ての面を編集できます。Face では周囲の中央色を見ながら一面を編集します。中心は固定し、不明な色は UNKNOWN にします。", "Use Net to edit all six faces or Face to use the adjacent center guides. Centers are fixed. Mark unsure stickers UNKNOWN."],
+  "product.guide.search": ["Full Solve は CFOP の全手順を返します。Partial Solve は選択した段階まで進みます。Stage Search は指定したメソッド・段階・手の集合で探索します。", "Full Solve returns complete CFOP paths. Partial Solve stops at the chosen phase. Stage Search uses the selected method, goal and move alphabet."],
+  "product.guide.comparison": ["列の値で並べ替えられます。Shortest の証明は指定ゴールと探索範囲に限られます。UNKNOWN は欠けている観測で、Preference Score は完全な比較データが必要です。", "Sort by a visible metric. A shortest proof applies to its stated goal and search scope. UNKNOWN is a missing observation. Preference Score requires a complete comparison vector."],
+  "product.guide.scanner": ["画面の中央色に合わせて撮影します。3 件の有効な観測で自動で進みます。Capture now は現在の観測を使い、Finish & review で未観測の色を確認できます。", "Match the center guides. Three valid observations can advance automatically. Capture now uses current observations. Finish & review lets you correct missing colors."],
+  "product.guide.playback": ["候補を選び、2D または 3D で前後へ移動します。並べ替えても選択は保持されます。", "Select a candidate and step through its exact notation in 2D or 3D. Sorting preserves the selected playback."],
+  "product.guide.library": ["保存した記録と練習履歴はこのブラウザーにあります。移行前に Library の Backups から JSON を書き出してください。", "Saved records and practice live in this browser. Use Backup and restore in Library to export JSON before switching devices."],
+  "product.copyOk": ["手順をコピーしました。", "Algorithm copied."],
+  "product.copyFailed": ["コピーできませんでした。手順を選択してコピーしてください。", "Clipboard access failed. Select the notation to copy it."],
   "release.evaluateIntro": ["ステッカーを入力して解法と Domain Demand を計算します。", "Enter the cube stickers to compute a verified solution and Domain Demand."],
   "release.guidedDemo": ["ガイド付きデモ", "Guided demo"],
   "release.demoIntro": ["例を選んで Solver を開き、候補を探索、比較、再生できます。", "Open an example in Solver to search, compare and replay candidates."],
@@ -215,9 +253,21 @@ export type Translate = (key: MessageKey, values?: MessageValues) => string;
 
 const formats = { ja: new Intl.NumberFormat("ja"), en: new Intl.NumberFormat("en") };
 
+const stableEnglish = new Set<MessageKey>([
+  "nav.solver","nav.scanner","nav.library","nav.help","nav.signIn","nav.signOut","nav.saved","nav.procedures",
+  "ui.library","ui.scanner","ui.cubeInput","ui.enterState","ui.goalAndSearch","ui.solveResults","ui.searchResults",
+  "ui.capturePose","ui.startCamera","ui.retryCamera","ui.cancelScan","ui.checkSixFaces","ui.matchCenters",
+  "ui.startSolve","ui.startSearch","ui.cancelSearch","ui.preview","ui.applyScramble","ui.playAnalyse","ui.copy",
+  "ui.save","ui.saveAlgorithmAria","ui.openLibrary","ui.practice","ui.startPractice","ui.backupRestore","ui.evaluate",
+  "ui.turnCount","ui.actionCount","ui.rotationCount","ui.provenShortest","ui.unknownLabel","ui.retained",
+  "ui.evaluationResult","ui.domainDemand","ui.verifiedSolution","ui.advanced","ui.stage","ui.method",
+  "solve.selected","playback.title","release.guidedDemo","release.privacy","release.licenses","local.saveAnalysis",
+  "local.saveCandidate","copy.mode.complete","copy.mode.partial","copy.mode.f2l","copy.mode.oll","copy.mode.pll",
+  "copy.input.editor","copy.input.scramble","copy.input.facelets","guide.comparison","guide.input","guide.playback",
+]);
 export function translate(language: Language, key: MessageKey, values: MessageValues = {}) {
   const format = formats[language];
-  return messages[key][language === "ja" ? 0 : 1].replace(/\{(\w+)\}/g, (token, key: string) => {
+  return messages[key][language === "ja" && !stableEnglish.has(key) && !key.startsWith("page.") ? 0 : 1].replace(/\{(\w+)\}/g, (token, key: string) => {
     const value = values[key];
     return typeof value === "number" ? format.format(value) : value ?? token;
   });

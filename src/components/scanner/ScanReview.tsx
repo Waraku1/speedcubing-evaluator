@@ -18,6 +18,7 @@ type ScanReviewProps = Readonly<{
   storageError: string | null;
   onUseDraft(draft: CubeDraftV1): void;
   onCancel(): void;
+  onRetake(pose: 1 | 2): void;
 }>;
 
 export function ScanReview({
@@ -26,6 +27,7 @@ export function ScanReview({
   storageError,
   onUseDraft,
   onCancel,
+  onRetake,
 }: ScanReviewProps) {
   const [draft, setDraft] = useState(initialDraft);
   const [selectedToken, setSelectedToken] = useState<CubeDraftTokenV1>("N");
@@ -42,6 +44,7 @@ export function ScanReview({
       <p className={styles.stepLabel}><Text id="ui.scanReview" /></p>
       <h2 id="review-heading" ref={headingRef} tabIndex={-1}><Text id="ui.checkSixFaces" /></h2>
       <p className={styles.reviewIntro}><Text id="ui.scanSuggestion" />{" "}<strong>?</strong>{" "}<Text id="ui.useUnknown" /></p>
+      <p><Text id="product.reviewUnknown" /></p>
       <div className={styles.netScrollNote}><Text id="ui.reviewFaceLayout" /></div>
       <CubeNetEditor
         activeStickerIndex={activeStickerIndex}
@@ -76,8 +79,10 @@ export function ScanReview({
           onClick={() => onUseDraft(draft)}
           type="button"
         >
-          {busy ? <Text id="ui.openingEvaluate" /> : <Text id="ui.useReviewed" />}
+          {busy ? <Text id="common.loading" /> : "Open in Solver"}
         </button>
+        {([1,2] as const).map(pose => <button key={pose} type="button" className={styles.secondaryButton}
+          disabled={busy} onClick={() => onRetake(pose)}>Retake pose {pose}</button>)}
         <button
           className={styles.secondaryButton}
           disabled={busy}

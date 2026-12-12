@@ -1,6 +1,6 @@
 import * as ort from "onnxruntime-web/wasm";
 import { classifyColorHSV, rgbToHsv } from "./colorUtils";
-import type { ScannerPointV1 } from "./scannerMessagesV1";
+import type { NoDetectionCause, ScannerPointV1 } from "./scannerMessagesV1";
 import type { CubeDraftTokenV1 } from "../ui/cubeDraftV1";
 
 const INPUT_SIZE = 640;
@@ -22,7 +22,7 @@ export type ScannerInferenceV1 = Readonly<{
   points: readonly ScannerPointV1[];
 }>;
 
-function decodeOutput(tensorData: Float32Array): CubePoseV1 | null {
+export function decodeScannerOutput(tensorData: Float32Array): CubePoseV1 | NoDetectionCause {
   let bestScore = -Infinity;
   let bestIndex = -1;
 
@@ -34,7 +34,8 @@ function decodeOutput(tensorData: Float32Array): CubePoseV1 | null {
     }
   }
 
-  if (bestScore < KEYPOINT_SCORE_THRESHOLD || bestIndex === -1) return null;
+  if (bestIndex === -1 || bestScore <= 0) return "missing";
+  if (bestScore < KEYPOINT_SCORE_THRESHOLD) return "confidence";
 
   const point = (keypointIndex: number): ScannerPointV1 =>
     Object.freeze({
@@ -56,7 +57,7 @@ function decodeOutput(tensorData: Float32Array): CubePoseV1 | null {
     leftUp: point(6),
   });
 
-  return isValidPoseGeometryV1(pose) ? pose : null;
+  return isValidPoseGeometryV1(pose) ? pose : "geometry";
 }
 
 function signedArea(points: readonly ScannerPointV1[]): number {
@@ -212,7 +213,7 @@ export async function runScannerInferenceV1(
   bitmap: ImageBitmap,
   canvas: OffscreenCanvas,
   context: OffscreenCanvasRenderingContext2D
-): Promise<ScannerInferenceV1 | null> {
+): Promise<ScannerInferenceV1 | NoDetectionCause> {
   context.clearRect(0, 0, INPUT_SIZE, INPUT_SIZE);
   context.drawImage(bitmap, 0, 0, INPUT_SIZE, INPUT_SIZE);
   const imageData = context.getImageData(0, 0, INPUT_SIZE, INPUT_SIZE);
@@ -227,10 +228,10 @@ export async function runScannerInferenceV1(
   try {
     outputs = await session.run({ [session.inputNames[0]]: input });
     const output = outputs[session.outputNames[0]];
-    const pose = decodeOutput(output.data as Float32Array);
-    if (pose === null) return null;
+    const pose = decodeScannerOutput(output.data as Float32Array);
+    if (typeof pose === "string") return pose;
     const points = generateRawGridPointsV1(pose);
-    if (points === null) return null;
+    if (points === null) return "geometry";
     return Object.freeze({ colors: sampleColors(imageData, points), points });
   } finally {
     input.dispose();

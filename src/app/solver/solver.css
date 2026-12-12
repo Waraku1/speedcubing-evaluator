@@ -292,3 +292,19 @@
 .input-context-help { margin: 8px 0; color: var(--ui-muted); }
 .input-context-help summary { width: fit-content; cursor: pointer; padding-block: 8px; color: var(--ui-analysis); text-decoration: underline; text-underline-offset: 3px; }
 .input-context-help summary:focus-visible { outline: 2px solid var(--ui-focus); }
+
+.candidate-scroll { overflow-x: auto; max-width: 100%; margin-top: .75rem; }
+.comparison-grid { border-collapse: collapse; min-width: 100%; font-size: .88rem; }
+.comparison-grid th, .comparison-grid td { padding: .55rem .65rem; text-align: start; border-bottom: 1px solid var(--ui-border); vertical-align: top; }
+.comparison-grid thead th { white-space: nowrap; }
+.comparison-grid th code { display: block; min-width: 8rem; }
+.comparison-grid tr[data-selected="true"] { background: var(--ui-analysis-background); }
+.rank-weights input[type="number"] { width: 5rem; min-height: 2.5rem; display: block; }
+
+.solver-modes, .solver-entry-tools { display: flex; flex-wrap: wrap; gap: .45rem; align-items: start; }
+.solver-modes { margin-block: 0 .85rem; }
+.solver-modes button[aria-pressed="true"] { background: var(--ui-accent); color: white; border-color: var(--ui-accent); }
+.quick-guide { display: inline-block; margin-block: .35rem; }
+.quick-guide > summary { cursor: pointer; width: fit-content; padding: .55rem .7rem; border: 1px solid var(--ui-border-strong); border-radius: 6px; }
+.quick-guide > p { margin-block: .45rem; }
+.analysis-workflow { display: grid; gap: .8rem; min-width: 0; }

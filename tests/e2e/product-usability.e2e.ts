@@ -1,0 +1,130 @@
+import {expect,test,type Page} from "@playwright/test";
+import Cube from "cubejs";
+import {SOLVED_STATE,applyMoves,type Move} from "@/lib/cube/moves";
+
+const fixture = new Cube().move("R U2 F2 U' F L2 F' R U2").asString();
+
+async function localOnly(page: Page) {
+  const blocked: string[] = [];
+  await page.route(url => /^\/api\/(evaluate|cfop|saved-analyses|procedure-logs)(\/|$)/.test(url.pathname), route => {
+    blocked.push(route.request().url());
+    return route.abort();
+  });
+  return blocked;
+}
+
+test("unifies navigation and keeps English headings and the editor in both locales", async ({page}) => {
+  await page.setViewportSize({width:390,height:844});
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/solver$/);
+  await expect(page.locator("header nav a")).toHaveText(["Solver","Library"]);
+  await expect(page.getByRole("heading",{name:"Solver",exact:true})).toBeVisible();
+  await expect(page).toHaveTitle("Solver | AES");
+  await expect(page.locator("[data-sticker-editable]")).toHaveCount(48);
+  await page.getByRole("button",{name:"Face",exact:true}).click();
+  for (const [face,neighbors] of [["U","BRFL"],["R","UBDF"],["F","URDL"],["D","FRBL"],["L","UFDB"],["B","ULDR"]]) {
+    await page.getByRole("button",{name:new RegExp("^" + face + " ")}).first().click();
+    expect((await page.locator("[data-neighbor]").evaluateAll(nodes => nodes.map(node => node.getAttribute("data-face")))).join("")).toBe(neighbors);
+  }
+  await page.getByRole("button",{name:"English",exact:true}).click();
+  await expect(page).toHaveTitle("Solver | AES");
+  await page.reload();
+  await expect(page.getByRole("button",{name:"Face",exact:true})).toHaveAttribute("aria-pressed","true");
+  await page.getByRole("button",{name:"Net",exact:true}).click();
+  for (const width of [320,390,1024,1440]) {
+    await page.setViewportSize({width,height:900});
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
+  await page.goto("/evaluate");
+  await expect(page.getByRole("button",{name:"Run evaluation",exact:true})).toBeVisible();
+  await page.goto("/help");
+  await expect(page.getByRole("heading",{name:"Product Guide",exact:true})).toBeVisible();
+  expect(await page.locator('img[src^="/guide/"]').count()).toBeGreaterThanOrEqual(5);
+});
+
+test("Full Solve and Partial Solve replay locally and preserve the 3D controls", async ({page}) => {
+  const blocked = await localOnly(page);
+  await page.goto(`/solver?facelets=${fixture}`);
+  const solve = page.getByRole("button",{name:/^Solve ·/});
+  await solve.click();
+  await expect(page.getByTestId("complete-candidate")).toHaveCount(4,{timeout:35_000});
+  await expect(solve).toBeEnabled({timeout:35_000});
+  const solution = (await page.getByTestId("moves-display").innerText()).trim();
+  expect(applyMoves(fixture,solution.split(" ") as Move[])).toBe(SOLVED_STATE);
+  await page.getByRole("button",{name:"3D",exact:true}).click();
+  await expect(page.getByTestId("spatial-cube").locator("[data-color]")).toHaveCount(54);
+  await page.getByRole("button",{name:"Last",exact:true}).click();
+  await expect(page.getByTestId("playback-facelets")).toHaveText(SOLVED_STATE);
+  await page.getByRole("radio",{name:"Partial solve",exact:true}).check();
+  await solve.click();
+  await expect(solve).toBeEnabled({timeout:30_000});
+  await page.getByRole("button",{name:"English",exact:true}).click();
+  await expect(page.getByText("Verified goal CROSS",{exact:true})).toBeVisible();
+  expect(blocked).toEqual([]);
+});
+
+test("analyzes entered algorithms and weights complete vectors without losing playback", async ({page}) => {
+  const blocked = await localOnly(page);
+  await page.goto("/solver");
+  await page.getByRole("button",{name:"English",exact:true}).click();
+  await page.getByRole("button",{name:"Algorithm Analysis",exact:true}).click();
+  await page.getByLabel("Algorithms",{exact:true}).fill("R U R'\nR\nM x");
+  await page.getByRole("button",{name:"Compare algorithms",exact:true}).click();
+  const table = page.getByRole("table",{name:"Retained candidates"});
+  await expect(table).toBeVisible();
+  await expect(table.getByText("UNKNOWN",{exact:true}).first()).toBeVisible();
+  await page.getByLabel("Direction",{exact:true}).selectOption("descending");
+  await expect(table.getByRole("rowheader").first()).toHaveText("R U R'");
+  await table.getByRole("row").filter({has:page.getByText("R U R'",{exact:true})}).getByRole("button",{name:"Replay and analyse"}).click();
+  await page.getByTestId("next-step-button").click();
+  await page.getByLabel("Ranking",{exact:true}).selectOption("preference");
+  await page.getByRole("button",{name:"Fewer turns",exact:true}).click();
+  await expect(table.getByText("Unranked · incomplete or incompatible",{exact:true})).toBeVisible();
+  await expect(table.getByRole("rowheader").last()).toHaveText("M x");
+  await page.getByLabel("Turns weight",{exact:true}).fill("-1");
+  await expect(page.getByRole("alert").filter({hasText:"nonnegative weights"})).toBeVisible();
+  await page.getByLabel("Turns weight",{exact:true}).fill("4");
+  await expect(page.getByTestId("current-step")).toContainText("1 /");
+  await page.locator('[data-testid="substep-results"] summary').getByText("Quick Guide",{exact:true}).click();
+  await page.getByRole("button",{name:"日本語",exact:true}).click();
+  await expect(page.getByRole("heading",{name:"Algorithm Analysis",exact:true})).toBeVisible();
+  await expect(page.getByTestId("current-step")).toContainText("1 /");
+  await page.getByRole("button",{name:"English",exact:true}).click();
+  await page.getByRole("button",{name:"Run evaluation",exact:true}).click();
+  const report = page.getByTestId("result-shell");
+  await expect(report.getByRole("heading",{name:"Domain Demand",exact:true})).toBeVisible({timeout:30_000});
+  await expect(report.getByText("Request ID",{exact:true})).not.toBeVisible();
+  await page.getByRole("button",{name:"Save analysis to Library",exact:true}).click();
+  await expect(page.getByRole("link",{name:"Open in Library",exact:true})).toBeVisible();
+  expect(blocked).toEqual([]);
+});
+
+test("keeps progressive selection pinned and runs the existing Roux and ZZ goals locally", async ({page}) => {
+  test.setTimeout(85_000);
+  const blocked = await localOnly(page);
+  await page.goto("/solver?example=human-execution-v1");
+  await page.getByRole("button",{name:"English",exact:true}).click();
+  await page.getByLabel("Time budget").selectOption("extended");
+  await page.getByRole("radio",{name:"Facelets",exact:true}).check();
+  await page.getByTestId("state-string-input").fill("RUBRUULBBUFURRRRRRUULFFFFFFDDDDDDDDDFUFLLLLLLRLUBBBBBB");
+  await page.getByText("Advanced settings",{exact:true}).click();
+  await page.getByLabel("Search depth limit").selectOption("deep");
+  await page.getByRole("button",{name:/^Search ·/}).click();
+  const results = page.getByTestId("substep-results");
+  await expect(results.getByRole("table",{name:"Retained candidates"})).toBeVisible({timeout:40_000});
+  await results.getByRole("button",{name:"Replay and analyse",exact:true}).first().click();
+  await page.getByTestId("next-step-button").click();
+  await results.getByLabel("Direction",{exact:true}).selectOption("descending");
+  await page.getByRole("button",{name:"日本語",exact:true}).click();
+  await expect(page.getByTestId("current-step")).toContainText("1 /");
+  await page.getByRole("button",{name:"Cancel search",exact:true}).click({timeout:5_000});
+  await expect(page.getByTestId("current-step")).toContainText("1 /");
+  await page.getByRole("button",{name:"English",exact:true}).click();
+  for (const [id,name] of [["roux-lse","LSE"],["zz-eocross","EOCross"]]) {
+    await page.goto(`/solver?example=${id}-v1`);
+    await page.getByRole("button",{name:`Search · ${name}`}).click();
+    await expect(page.getByTestId("method-proof")).toContainText("Proven shortest",{timeout:35_000});
+    await expect(results.getByRole("table",{name:"Retained candidates"})).toBeVisible();
+  }
+  expect(blocked).toEqual([]);
+});

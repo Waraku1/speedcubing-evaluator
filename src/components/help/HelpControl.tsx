@@ -41,6 +41,7 @@ export function HelpControl({ path }: { path: string }) {
     };
   }, [open]);
 
+  const guideAnchors: Record<string,string> = {"quick-start":"input", complete:"search", storage:"library", models:"comparison", troubleshooting:"search"};
   const sections = helpForPath(path).filter(topic => scannerAvailable || topic !== "scanner").map(topic => helpSections.find(section => section.id === topic)!);
   return <>
     <button ref={button} className="header-help" type="button" aria-label={t("guide.open")}
@@ -54,7 +55,7 @@ export function HelpControl({ path }: { path: string }) {
       {sections.map(section => <details key={section.id} open={section === sections[0] || undefined}>
         <summary>{t(helpTitleKeys[section.id])}</summary>
         {section.items.map(item => <p key={item}>{t(item)}</p>)}
-        <Link href={`/help#${section.id}`} onClick={() => setOpen(false)}>{t("guide.details")}</Link>
+        <Link href={`/help#${guideAnchors[section.id] ?? section.id}`} onClick={() => setOpen(false)}>{t("guide.details")}</Link>
       </details>)}
     </dialog>
   </>;

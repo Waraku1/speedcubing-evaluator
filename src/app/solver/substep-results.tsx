@@ -8,6 +8,8 @@ import { V21_OBJECTIVES } from "@/lib/experimental-execution/v2_1/contracts";
 import { V2_OBJECTIVES } from "@/lib/experimental-execution/v2/contracts";
 import { EVENT_OBJECTIVES } from "@/lib/experimental-execution/contracts";
 import type { CandidateAnalysis, SubstepCandidate, SubstepResult } from "@/lib/cfop-solver/substep-types";
+import { QuickGuide } from "@/components/help/QuickGuide";
+import { compareKnown, preferenceScores } from "@/lib/ui/preferenceRanking";
 import { CandidateActions, type SaveCandidate } from "./candidate-actions";
 
 type Model = "legacy" | "stateful" | "v2" | "v2.1";
@@ -30,6 +32,21 @@ export function DemandDetails({ candidate, analysis }: {
   </div>;
 }
 
+const supplementary = [
+  {key:"actionCount",label:"Actions"}, {key:"outerCount",label:"Outer"},
+  {key:"sliceCount",label:"Slice"}, {key:"wideCount",label:"Wide"}, {key:"rotationCount",label:"Rotations"},
+] as const;
+
+function metricValue(row: CandidateRow, axes: readonly Axis[], key: string): number | null {
+  if (key === "turnCount") return row.candidate.turnCount;
+  const extra = supplementary.find(axis => axis.key === key);
+  if (extra) return row.candidate[extra.key];
+  const index = axes.findIndex(axis => axis.key === key);
+  const summary = row.execution21 ?? row.executionV2 ?? row.execution;
+  const observed = (summary?.observations as Readonly<Record<string, {value: number | null}>> | undefined)?.[key]?.value;
+  return row.point?.objectives[index + 1] ?? observed ?? null;
+}
+
 function details(row: CandidateRow, axes: readonly Axis[]) {
   const { candidate, execution, executionV2, execution21, analysis, point } = row;
   const summary = execution21 ?? executionV2 ?? execution;
@@ -48,48 +65,62 @@ function details(row: CandidateRow, axes: readonly Axis[]) {
 }
 
 export function SubstepResults({ result, rows, selected, model, reclassified, pending, onSelect, onSave, fixedFrame = false,
-  activeProfile, scope, budget,
+  activeProfile, scope, budget, analysisOnly = false,
 }: {
   result: SubstepResult; selected: string | null; rows: CandidateRow[]; model: Model;
-  reclassified: boolean; pending?: boolean; onSelect: (candidate: SubstepCandidate) => void; onSave: SaveCandidate;
-  fixedFrame?: boolean; activeProfile: string; scope: string; budget: number;
+  reclassified: boolean; pending?: boolean; onSelect: (candidate: SubstepCandidate) => void; onSave?: SaveCandidate;
+  fixedFrame?: boolean; analysisOnly?: boolean; activeProfile: string; scope: string; budget: number;
 }) {
   const { t: localize } = useLocale();
   const [sort, setSort] = useState("turnCount");
   const [expanded, setExpanded] = useState(false);
-  const [frontOnly, setFrontOnly] = useState(false);
+  const [mode, setMode] = useState("shortest");
+  const [descending, setDescending] = useState(false);
+  const [showExtras, setShowExtras] = useState(false);
+  const [weights, setWeights] = useState(["1","1","1","1","1"]);
   const comparison = result.comparison;
   const experimental = model !== "legacy";
   const axes = model === "v2.1" ? V21_OBJECTIVES : model === "v2" ? V2_OBJECTIVES : experimental ? EVENT_OBJECTIVES : metrics;
-  const activeSort = axes.some(axis => axis.key === sort) || ["turnCount", "actionCount", "rotationCount"].includes(sort) ? sort : "turnCount";
+  const columns = [{key:"turnCount",label:"Turns"}, ...axes, ...(showExtras ? supplementary : [])];
+  const activeSort = columns.some(axis => axis.key === sort) ? sort : "turnCount";
   const pareto = useMemo(() => summarizePareto(rows.map(row => ({ ...row, algorithm: row.candidate.algorithm })), row => row.point), [rows]);
   const progress = result.status === "searching";
-  const plotRows = frontOnly && !pending ? rows.filter(row => !row.point || pareto.nondominated.has(row.candidate.algorithm)) : rows;
-  const metricIndex = axes.findIndex(axis => axis.key === activeSort);
-  const sorted = [...plotRows].sort((a, b) => {
-    const metric = metricIndex >= 0 ? (a.point?.objectives[metricIndex + 1] ?? Infinity) - (b.point?.objectives[metricIndex + 1] ?? Infinity)
-      : a.candidate[activeSort as "turnCount" | "actionCount" | "rotationCount"] - b.candidate[activeSort as "turnCount" | "actionCount" | "rotationCount"];
-    return metric || a.candidate.turnCount - b.candidate.turnCount || a.candidate.algorithm.localeCompare(b.candidate.algorithm);
+  const plotRows = mode === "pareto" ? rows.filter(row => !row.point || pareto.nondominated.has(row.candidate.algorithm)) : rows;
+  const ranking = mode === "preference" ? preferenceScores(rows, row => row.point, weights.map(value => value.trim() === "" ? NaN : Number(value))) : null;
+  const sorted = [...plotRows].sort((a,b) => {
+    const order = mode === "preference" ? compareKnown(ranking?.scores.get(a) ?? null, ranking?.scores.get(b) ?? null, false) :
+      compareKnown(metricValue(a, axes, activeSort), metricValue(b, axes, activeSort), descending);
+    return order || a.candidate.turnCount - b.candidate.turnCount || a.candidate.algorithm.localeCompare(b.candidate.algorithm);
   });
-  const shortest = sorted.reduce<CandidateRow | undefined>((best, row) => !best || row.candidate.turnCount < best.candidate.turnCount ? row : best, undefined);
-  const priorities = new Set([
-    shortest?.candidate.algorithm, selected, sorted.find(row => !row.point)?.candidate.algorithm, ...pareto.extremeAlgorithms,
-    ...sorted.map(row => row.candidate.algorithm),
-  ].filter(Boolean));
-  const keep = new Set([...priorities].slice(0, 10));
-  const shown = expanded || sorted.length <= 10 ? sorted : sorted.filter(row => keep.has(row.candidate.algorithm));
+  const ranked = mode === "preference" ? sorted.filter(row => ranking?.scores.has(row)) : sorted;
+  const unranked = mode === "preference" ? sorted.filter(row => !ranking?.scores.has(row)) : [];
+  const shown = expanded ? ranked : ranked.slice(0,10);
+  function exportRanking() {
+    if (!ranking) return;
+    const snapshot = {
+      schema: "aes-preference-v1", model: activeProfile, scope, comparisonIdentity: ranking.identity, provisional: progress,
+      metrics: columns.slice(0,5).map(column => column.label), weights: ranking.weights,
+      minimum: ranking.minimum, maximum: ranking.maximum,
+      explanation: "Weighted min–max costs for compatible complete vectors. Lower is preferred. Constant channels have zero cost. Null means unranked. This is a model-based preference.",
+      candidates: sorted.map(row => ({algorithm: row.candidate.algorithm, objectives: row.point?.objectives ?? null, score: ranking.scores.get(row) ?? null})),
+    };
+    const url = URL.createObjectURL(new Blob([JSON.stringify(snapshot, null, 2)], {type:"application/json"}));
+    const link = document.createElement("a");
+    link.href = url; link.download = "aes-preference.json"; link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 500);
+  }
   const best = comparison?.bestKnownLength ?? (result.candidates.length ? Math.min(...result.candidates.map(candidate => candidate.turnCount)) : null);
   const total = comparison ? comparison.comparableCount + comparison.unsupportedCount : result.candidates.length;
   const turns = localize(fixedFrame ? "copy.status.physical" : "copy.status.normalized");
 
   return <section className="solver-panel results-panel" data-testid="substep-results" aria-labelledby="results-title">
     <div className="panel-heading">
-      <h2 id="results-title"><Text id="ui.searchResults" /></h2>
-      <p role="status">{progress && comparison?.phase === "exploration" ? localize("copy.status.tradeoff") : localize(`copy.status.${result.status}`)}
+      <h2 id="results-title">{analysisOnly ? "Candidate Comparison" : <Text id="ui.searchResults" />}</h2>
+      {!analysisOnly && <p role="status">{progress && comparison?.phase === "exploration" ? localize("copy.status.tradeoff") : localize(`copy.status.${result.status}`)}
         {result.timedOut && result.status === "optimal" && ` · ${localize("copy.status.extraTimeout")}`}
-        {result.provenLength !== null && ` · ${localize("copy.status.length", {n: result.provenLength})}`}</p>
+        {result.provenLength !== null && ` · ${localize("copy.status.length", {n: result.provenLength})}`}</p>}
     </div>
-    <dl className="search-result-summary">
+    {!analysisOnly && <><dl className="search-result-summary">
       <div><dt><Text id="ui.provenShortest" /></dt><dd>{result.provenLength === null ? best === null ? <Text id="ui.unproven" /> : localize("copy.status.best", {n: best}) : `${result.provenLength} ${turns}`}</dd></div>
       <div><dt><Text id="ui.retained" /></dt><dd>{localize("copy.status.count", {n: total})}</dd></div>
       <div><dt><Text id="ui.elapsedBudget" /></dt><dd>{(result.elapsedMs / 1000).toFixed(2)} / {budget / 1000}{" "}<Text id="ui.seconds" /></dd></div>
@@ -106,35 +137,88 @@ export function SubstepResults({ result, rows, selected, model, reclassified, pe
     {reclassified && <p role="status" className="solver-note" data-testid="retained-reanalysis">
       {pending ? <Text id="ui.reanalyzing" /> : localize("copy.status.reanalyzed", {comparable: pareto.comparableCount, incomplete: rows.length - pareto.comparableCount})}
       {" "}<Text id="ui.reanalysisNotice" /></p>}
+    </>}
     {!pending && rows.length > 0 && <>
+      <QuickGuide topic="comparison" />
       <p className="small-note">{localize("copy.status.displayed", {comparable: pareto.comparableCount, incomplete: rows.length - pareto.comparableCount})}</p>
       {!progress && <TradeoffPlot rows={plotRows} axes={axes} experimental={experimental}
         turnLabel={fixedFrame ? "Physical turns" : undefined} nondominated={pareto.nondominated} selected={selected} onSelect={onSelect} />}
       <div className="candidate-settings">
-        <label><Text id="ui.sort" />{" "}<select value={activeSort} onChange={event => setSort(event.target.value)}>
-          <option value="turnCount"><Text id="ui.turnCount" /></option><option value="actionCount"><Text id="ui.actionCount" /></option><option value="rotationCount"><Text id="ui.rotationCount" /></option>
-          {axes.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
+        <label>Ranking <select value={mode} onChange={event => setMode(event.target.value)}>
+          <option value="shortest">Shortest</option><option value="pareto">Pareto</option><option value="preference">Preference Score</option>
         </select></label>
-        {!progress && <label><input type="checkbox" checked={frontOnly} onChange={event => setFrontOnly(event.target.checked)} />{" "}<Text id="ui.frontOnly" /></label>}
-        {sorted.length > shown.length || expanded ? <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-          {expanded ? <Text id="ui.representatives" /> : localize("copy.status.showAll", {n: sorted.length})}
-        </button> : null}
+        {mode !== "preference" && <>
+          <label>Sort by <select value={activeSort} onChange={event => setSort(event.target.value)}>
+            {columns.map(({key,label}) => <option key={key} value={key}>{label}</option>)}
+          </select></label>
+          <label>Direction <select value={descending ? "descending" : "ascending"} onChange={event => setDescending(event.target.value === "descending")}>
+            <option value="ascending">Ascending</option><option value="descending">Descending</option>
+          </select></label>
+        </>}
+        <label><input type="checkbox" checked={showExtras} onChange={event => setShowExtras(event.target.checked)} /> Supplementary metrics</label>
+        {ranked.length > 10 && <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+          {expanded ? <Text id="product.topTen" /> : localize("copy.status.showAll", {n: ranked.length})}
+        </button>}
       </div>
+      {mode === "preference" && <fieldset className="rank-weights">
+        <legend>Experimental Preference Score</legend>
+        <p><Text id="product.preferenceScope" /></p>
+        {progress && <p role="status"><Text id="product.provisional" /></p>}
+        <div className="candidate-settings">
+          <button type="button" onClick={() => setWeights(["1","1","1","1","1"])}>Equal weights</button>
+          <button type="button" onClick={() => setWeights(["4","1","1","1","1"])}>Fewer turns</button>
+          <button type="button" onClick={() => setWeights(["1","2","2","2","2"])}>Execution metrics</button>
+        </div>
+        <div className="candidate-settings">{columns.slice(0,5).map(({key,label},index) => <label key={key}>{label}
+          <input type="number" min={0} step="any" aria-label={`${label} weight`} value={weights[index]}
+            onChange={event => setWeights(current => current.map((value,i) => i === index ? event.target.value : value))} />
+        </label>)}</div>
+        {!ranking && <p role="alert"><Text id="product.weightsInvalid" /></p>}
+        <button type="button" disabled={!ranking?.scores.size} onClick={exportRanking}>Export ranking</button>
+      </fieldset>}
     </>}
-    {result.candidates.length > 0 && <div className="candidate-list" aria-busy={pending || undefined}>
-      <table role="table" aria-label={localize("ui.retained")}>
-        <thead role="rowgroup"><tr role="row"><th scope="col"><Text id="ui.algorithm" /></th><th scope="col"><Text id="ui.turnCount" /></th><th scope="col"><Text id="ui.compare" /></th><th scope="col"><Text id="ui.operation" /></th></tr></thead>
-        <tbody role="rowgroup">{(pending ? result.candidates.slice(0, 10).map(candidate => ({ candidate, point: null, analysis: candidate.analysis })) : shown).map(row => {
-          const { candidate, point } = row;
-          return <tr role="row" key={candidate.algorithm} data-selected={candidate.algorithm === selected}>
-            <th role="rowheader" scope="row"><code>{candidate.algorithm}</code>{candidate.auf && <small className="candidate-auf">AUF {candidate.auf}</small>}</th>
-            <td role="cell" className="candidate-turns">{candidate.turnCount}<span>{" "}<Text id="ui.turns" /></span></td>
-            <td role="cell" className="candidate-eligibility"><span className="comparison-chip" data-comparable={!!point}>{pending ? <Text id="ui.reanalysisPending" /> : point ? pareto.nondominated.has(candidate.algorithm) ? <Text id="ui.nondominated" /> : <Text id="ui.comparable" /> : <Text id="ui.incompleteEstimate" />}</span>
-              {!pending && details(row, axes)}</td>
-            <td role="cell"><CandidateActions candidate={candidate} fixedFrame={fixedFrame} save={onSave} selected={candidate.algorithm === selected} select={() => onSelect(candidate)} /></td>
-          </tr>;
-        })}</tbody>
+    {result.candidates.length > 0 && <div className="candidate-scroll" aria-busy={pending || undefined} tabIndex={0} role="region" aria-label="Candidate comparison">
+      <table className="comparison-grid" aria-label={localize("ui.retained")}>
+        <thead><tr><th scope="col">Algorithm</th>
+          {columns.map(({key,label}) => <th scope="col" key={key} aria-sort={mode !== "preference" && activeSort === key ? (descending ? "descending" : "ascending") : undefined}>{label}</th>)}
+          {mode === "preference" && <th scope="col">Preference Score</th>}
+          <th scope="col">Status</th><th scope="col">Actions</th>
+        </tr></thead>
+        <tbody>
+          {(pending ? result.candidates.slice(0,10).map(candidate => ({candidate, point:null, analysis:candidate.analysis})) :
+            [...shown,...unranked]).map((row,index) => {
+            const {candidate,point} = row;
+            return <CandidateComparisonRow key={candidate.algorithm} row={row} selected={selected} columns={columns} axes={axes}
+              group={mode === "preference" && unranked.length > 0 && index === shown.length}
+              preference={mode === "preference"} score={ranking?.scores.get(row)} pending={pending} fixedFrame={fixedFrame}
+              onSelect={onSelect} onSave={onSave} onFront={Boolean(point && pareto.nondominated.has(candidate.algorithm))} />;
+          })}
+        </tbody>
       </table>
     </div>}
   </section>;
+}
+
+function CandidateComparisonRow({row, selected, columns, axes, group, preference, score, pending, fixedFrame, onSelect, onSave, onFront}: {
+  row: CandidateRow; selected: string | null; columns: readonly Axis[]; axes: readonly Axis[]; group: boolean;
+  preference: boolean; score: number | undefined; pending?: boolean; fixedFrame: boolean; onFront: boolean;
+  onSelect: (candidate: SubstepCandidate) => void; onSave?: SaveCandidate;
+}) {
+  const {candidate,point} = row;
+  return <>
+    {group && <tr><th colSpan={columns.length + 4}><Text id="product.unranked" /></th></tr>}
+    <tr data-selected={candidate.algorithm === selected}>
+      <th scope="row"><code>{candidate.algorithm}</code>{candidate.auf && <small className="candidate-auf">AUF {candidate.auf}</small>}</th>
+      {columns.map(({key}) => {
+        const value = metricValue(row, axes, key);
+        return <td key={key}>{value === null ? "UNKNOWN" : Number(value.toFixed(3))}</td>;
+      })}
+      {preference && <td>{score === undefined ? "—" : score.toFixed(3)}</td>}
+      <td><span className="comparison-chip" data-comparable={!!point}>{pending ? <Text id="ui.reanalysisPending" /> :
+        point ? onFront ? <Text id="ui.nondominated" /> : <Text id="ui.comparable" /> : <Text id="ui.incompleteEstimate" />}</span>
+        {!pending && details(row, axes)}</td>
+      <td><CandidateActions candidate={candidate} fixedFrame={fixedFrame} save={onSave}
+        selected={candidate.algorithm === selected} select={() => onSelect(candidate)} /></td>
+    </tr>
+  </>;
 }

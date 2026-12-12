@@ -142,7 +142,7 @@ export function MethodSolver({ method, draft, setDraft, execution, toolbar, tran
   const chosenRow = analyzed.rows.find(row => row.candidate.algorithm === chosen?.algorithm);
   const shownCandidate = chosen && chosenRow ? { ...chosen, analysis: chosenRow.analysis } : chosen;
   return <main className="app-main solver-shell" id="solver-main" tabIndex={-1}>
-    <header className="solver-header"><div><h1 lang="en">{title} Solver</h1><p>{method === "roux"
+    <header className="solver-header"><div><h1 lang="en">Solver</h1><p>{method === "roux"
       ? <Text id="ui.rouxIntro" /> : <Text id="ui.zzIntro" />}</p></div></header>
     {toolbar}
     <div className="solver-layout">
