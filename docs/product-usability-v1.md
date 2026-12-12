@@ -12,6 +12,8 @@ The editor defaults to Net. The compact net shows all six labeled faces in two c
 
 ## Scanner
 
+Scanner remains a first-class feature. The AES-10 distribution amendment records the owner’s model authorization, the independently verified ONNX metadata and the AGPL publication requirements. The default distribution ships without the ONNX. [Scanner distribution policy and build instructions](scanner-distribution.md)
+
 Automatic capture may finish when three fresh observations give all three expected centers a strict majority. A sample must agree with at least two expected centers and contain no contradictory center. Samples expire after six seconds. The runtime also requires a fresh camera frame and rejects results from an earlier pose session. Capture now accepts a smaller sample set, and Finish & review works with missing poses. Unknown or ambiguous stickers are left UNKNOWN. Unobserved faces use the fixed center convention. Review is mandatory and the Solver validates physical solvability before enabling work.
 
 The display mirrors by default when the camera reports front-facing mode. The Mirror view control reflects the composed preview together with its overlay and swaps the left and right guide labels. The worker and the existing `SCAN_POSE_V1` mapping use raw camera coordinates. Diagnostics count missing detections, scores below 0.5, invalid geometry, contradictory centers and color uncertainty, and show the last inference latency. They stay in memory. The 45-second model startup limit and the cancellation and navigation recovery behavior carry forward.
@@ -56,4 +58,4 @@ The browser runs used Chromium 156.0.8078.79 and Node.js 24.22.3 against two Web
 - Fifteen Scanner-enabled Chromium checks passed. They covered three-sample automatic capture, manual review with zero through two observations, incomplete review and handoff, mirrored guides, rejected centers, preservation of physical orientation, model startup, stalled requests and the existing navigation and cancellation regressions.
 - The 124 focused unit and integration tests, type-check, targeted ESLint and frozen evidence check passed. Tests include the 54-token playback contract, asymmetric geometry fixtures for both scanner poses, and canonical Demand and API contracts. The 900-search benchmark was not rerun.
 
-Recognition accuracy, the original physical 4/5 symptom and front/rear preview ergonomics still need real-camera verification. The existing model rights conditions continue to apply to any Scanner-enabled distribution.
+Recognition accuracy, the original physical 4/5 symptom and front/rear preview ergonomics still need real-camera verification.

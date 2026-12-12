@@ -1,0 +1,22 @@
+AES Scanner model attribution
+
+Artifact: cube_pose.284726d2638cc8ba.onnx
+SHA-256: 284726d2638cc8ba56dbcdb8b56109e26fcd362c689e5571c6e8b0846190af7e
+
+Owner confirmation: The AES development team independently trained this model.
+The owner confirms the team has the rights to use and distribute it.
+
+Verified export metadata: Ultralytics YOLOv8n-pose, author field Ultralytics,
+exporter version 8.4.60, AGPL-3.0 License (https://ultralytics.com/license).
+The upstream exporter populates the author and license fields.
+
+GNU Affero General Public License, version 3:
+./agpl-3.0.txt
+
+Upstream Ultralytics source and original notices:
+https://github.com/ultralytics/ultralytics/tree/af47b4ba67a9122e106d5e9529c6bf42d3220c67
+
+The upstream source link identifies the exporter version. For this release
+candidate the model-specific Corresponding Source has not been verified.
+See the AES Scanner distribution record:
+https://github.com/Waraku1/speedcubing-evaluator/blob/feat/aes-10-product-usability/docs/scanner-distribution.md

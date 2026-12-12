@@ -2,6 +2,8 @@
 
 The integration starts at `d73111ce1df565c9ff7702ea06a321e13c303afe`, with AES-09L and AES-08S as its two feature inputs. The Vercel deployment opt-out for the integration branch remains in place.
 
+This record describes the AES-09C build. AES-10 documents the subsequent owner authorization and AGPL publication requirements. [AES-10 Scanner distribution](../../scanner-distribution.md)
+
 ## Public build policy
 
 Leave `AES_SERVER_COMPUTATION` and `AES_SCANNER_DISTRIBUTION` unset for the public local-first build. Evaluate, Solver and the Library run browser computation and personal storage locally. Manual entry is available from the Scanner's legacy URL. Public research page routes return HTTP 404. The guided demo stays available from Evaluate and Help.
