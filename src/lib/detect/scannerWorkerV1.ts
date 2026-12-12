@@ -89,12 +89,13 @@ async function handleMessage(message: ScannerWorkerInboundV1): Promise<void> {
     );
     if (message.generation !== activeGeneration) return;
     const durationMs = performance.now() - startedAt;
-    if (result === null) {
+    if (typeof result === "string") {
       send({
         type: "NO_DETECTION",
         generation: message.generation,
         requestId: message.requestId,
         durationMs,
+        cause: result,
       });
     } else {
       send({

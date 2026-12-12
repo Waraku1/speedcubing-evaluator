@@ -1,29 +1,38 @@
+import Image from "next/image";
 import Link from "next/link";
 import { Text } from "@/components/i18n/Locale";
 import { WorkbenchHeader } from "@/components/workbench/WorkbenchHeader";
 import { getAuthUserV1 } from "@/lib/auth/getAuthUserV1";
 import { scannerAvailable } from "@/lib/release/scannerAsset";
-import { helpSections, helpTitleKeys, helpVersion } from "@/lib/i18n/help";
+import type { QuickTopic } from "@/components/help/QuickGuide";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "製品ガイド | AES" };
+export const metadata = {title:"Product Guide | AES"};
+
+const topics: readonly {id:QuickTopic; title:string; image?:string; width?:number; height?:number}[] = [
+  {id:"input",title:"Cube Input",image:"input",width:1000,height:750},
+  {id:"scanner",title:"Scanner Capture and Review",image:"scanner",width:1000,height:750},
+  {id:"search",title:"Full Solve and Stage Search",image:"search",width:1000,height:750},
+  {id:"comparison",title:"Candidate Comparison",image:"comparison",width:1000,height:750},
+  {id:"playback",title:"Playback",image:"playback",width:1000,height:750},
+  {id:"library",title:"Library and Backups",image:"library",width:1000,height:750},
+];
 
 export default async function Help() {
-  const sections = helpSections.filter(section => scannerAvailable || section.id !== "scanner");
+  const visible = topics.filter(topic => scannerAvailable || topic.id !== "scanner");
   return <>
-    <a href="#guide-main" className="skip-link"><Text id="page.help" /></a>
+    <a href="#guide-main" className="skip-link">Product Guide</a>
     <WorkbenchHeader authUser={await getAuthUserV1()} callbackUrl="/help" />
-    <main className="app-main help-guide" id="guide-main" data-help-version={helpVersion} tabIndex={-1}>
-      <h1 id="guide-title"><Text id="page.help" /></h1>
-      <p><Text id="guide.intro" /></p>
-      <nav aria-label="AES">
-        <Link href="/demo"><Text id="page.demo" /></Link>
-      </nav>
-      <nav aria-labelledby="guide-title">{sections.map(section =>
-        <a key={section.id} href={`#${section.id}`}><Text id={helpTitleKeys[section.id]} /></a>)}</nav>
-      {sections.map(section => <section key={section.id} id={section.id}>
-        <h2><Text id={helpTitleKeys[section.id]} /></h2>
-        {section.items.map(id => <p key={id}><Text id={id} /></p>)}
+    <main className="app-main help-guide" id="guide-main" tabIndex={-1}>
+      <h1>Product Guide</h1>
+      <nav aria-label="Guide topics">{visible.map(({id,title}) => <a key={id} href={`#${id}`}>{title}</a>)}
+        <Link href="/demo">Guided Demo</Link></nav>
+      {visible.map(({id,title,image,width,height}) => <section key={id} id={id}>
+        <h2>{title}</h2>
+        <p><Text id={`product.guide.${id}`} /></p>
+        {id === "scanner" && <p><Text id="product.guideScannerFixture" /></p>}
+        {image && <Image src={`/guide/${image}.png`} width={width} height={height} alt=""
+          unoptimized style={{maxWidth:"100%",height:"auto",border:"1px solid var(--ui-border)"}} />}
       </section>)}
     </main>
   </>;

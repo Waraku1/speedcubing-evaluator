@@ -1,9 +1,9 @@
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { NextConfig } from "next";
 import { SCANNER_MODEL_V1 } from "./src/lib/release/scannerAsset";
+import { verifyScannerModel } from "./src/lib/release/scannerAssetVerification";
 
 function scannerRelease() {
   const enabled = process.env.AES_SCANNER_DISTRIBUTION === "1";
@@ -16,11 +16,10 @@ function scannerRelease() {
     throw new Error("Public ONNX files are excluded unless an approved Scanner build stages only its pinned model.");
   }
   if (enabled) {
-    const model = readFileSync(join(publicDir, expected));
-    if (model.length !== SCANNER_MODEL_V1.bytes ||
-        createHash("sha256").update(model).digest("hex") !== SCANNER_MODEL_V1.sha256) {
-      throw new Error("The staged Scanner model does not match the pinned asset.");
+    if (!models.includes(expected)) {
+      throw new Error("The pinned Scanner model is missing. Stage it with pnpm scanner:stage.");
     }
+    verifyScannerModel(readFileSync(join(publicDir, expected)));
   }
   return enabled ? "1" : "0";
 }

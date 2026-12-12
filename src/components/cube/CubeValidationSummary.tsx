@@ -53,8 +53,9 @@ export const CubeValidationSummary = forwardRef<
   );
 });
 
-export function DraftValidationMessage({ validation }: { validation: LocalCubeValidationV1 }) {
+export function DraftValidationMessage({ validation, browser = false }: { validation: LocalCubeValidationV1; browser?: boolean }) {
   if (validation.state === "EMPTY") return <Text id="validation.emptyMessage" />;
   if (validation.state === "INCOMPLETE") return <Text id="validation.missing" values={{ n: validation.unknownCount }} />;
-  return <Text id={validation.state === "READY" ? "validation.ready" : "validation.invalid"} />;
+  if (validation.state === "READY") return <Text id={browser ? "product.browserDraftReady" : "validation.ready"} />;
+  return <Text id="validation.invalid" />;
 }

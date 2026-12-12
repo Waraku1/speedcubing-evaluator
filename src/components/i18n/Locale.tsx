@@ -22,7 +22,7 @@ function routeTitle(path: string): MessageKey {
   if (path.startsWith("/logs")) return "page.procedures";
   if (path.startsWith("/demo")) return "page.demo";
   if (path.startsWith("/help")) return "page.help";
-  return "page.evaluate";
+  return path === "/evaluate" ? "page.evaluate" : "page.solver";
 }
 
 export function LocaleProvider({ initial, children }: { initial: Language; children: ReactNode }) {
@@ -38,7 +38,7 @@ export function LocaleProvider({ initial, children }: { initial: Language; child
   useEffect(() => {
     const updateTitle = () => {
       const key = pathname.startsWith("/library") && location.hash.startsWith("#practice:") ? "page.trainer" : routeTitle(pathname);
-      document.title = `${t(key)} | AES`;
+      document.title = `${t(key)} · AES`;
     };
     updateTitle();
     window.addEventListener("hashchange", updateTitle);

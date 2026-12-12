@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { CubeNet } from "@/components/cube/CubeNet";
 import { MethodExecutionControls, executionSettingsLabel, useMethodExecution } from "@/components/experimental-execution/MethodExecution";
@@ -29,13 +31,18 @@ import { SubstepResults } from "./substep-results";
 import { goalWorkerClient } from "./goalWorkerClient";
 import { useSearchBudget } from "./useSearchBudget";
 import { productBudgetMilliseconds } from "@/lib/cfop-solver/timeBudget";
+import { GOALS } from "@/lib/goal-search/registry";
+import { beginScannerReturn, consumeSolverScan, type SolverView } from "@/lib/ui/scannerReturn";
+import { scannerAvailable } from "@/lib/release/scannerAsset";
+import { QuickGuide } from "@/components/help/QuickGuide";
+import { AlgorithmAnalysis } from "./AlgorithmAnalysis";
 import { recordSearch } from "@/lib/local-library/storage";
 import "./solver.css";
 
 // Compatible with the original Evaluator and scanner transfers.
 const DETECTED_SCAN_STORAGE_KEY = "detectedCubeFaceletsV1";
 type SolverMode = WorkbenchMode | SearchStage;
-const INITIAL_INPUT = { facelets: SOLVED_STATE, basis: "canonical", down: "D", front: "F", entry: "scramble", scramble: "", edited: false } as const satisfies InputDraft;
+const INITIAL_INPUT = { facelets: SOLVED_STATE, basis: "canonical", down: "D", front: "F", entry: "editor", scramble: "", edited: false } as const satisfies InputDraft;
 const INITIAL_FIXED = {
   roux: { ...INITIAL_INPUT, stage: "first-block", slot: "FR", strategy: "shortest", depth: "standard" },
   zz: { ...INITIAL_INPUT, stage: "eo", slot: "FR", strategy: "shortest", depth: "standard" },
@@ -43,6 +50,9 @@ const INITIAL_FIXED = {
 
 export default function SolverPage() {
   const { t: localize } = useLocale();
+  const router = useRouter();
+  const [view,setView] = useState<SolverView>("full");
+  const ingested = useRef(false);
   const [method, setMethod] = useState<SolverMethod>("cfop");
   const [draft, setDraft] = useState<InputDraft>(INITIAL_INPUT);
   const [fixed, setFixed] = useState<Record<"roux" | "zz", FixedDraft>>(INITIAL_FIXED);
@@ -108,6 +118,7 @@ export default function SolverPage() {
     const loaded = loadExample(example);
     reset();
     setTransferError("");
+    setView("stage");
     setMethod(loaded.method);
     setRevision(value => value + 1);
     const execution = executions[loaded.method];
@@ -127,7 +138,49 @@ export default function SolverPage() {
   }
 
   useEffect(() => {
+    if (ingested.current) return;
+    ingested.current = true;
     const query = new URLSearchParams(window.location.search);
+    if (query.get("view") === "analysis") setView("analysis");
+    try {
+      const imported = consumeSolverScan(sessionStorage,query.get("scan"));
+      if (imported) {
+        const context = imported.context;
+        const input = {facelets:imported.draft.join(""), basis:"canonical", entry:"editor", scramble:"", edited:true} as const;
+        if (context) {
+          setView(context.view);
+          setMethod(context.method);
+          setGoal(context.goal);
+          if (context.method === "cfop") {
+            setDraft({...input, down:context.down, front:context.front});
+            const stage = (["complete","partial","f2l","oll","pll"] as const).find(item => item === context.stage);
+            setMode(stage ?? "complete");
+            setSlot(context.slot); setDepth(context.depth); setStrategy(context.strategy);
+            setExtraTurns(context.extra); setSlices(context.slices ?? true); setWide(context.wide ?? false); setRotations(context.rotations ?? false);
+          } else {
+            const method = context.method;
+            const stage = GOALS.find(item => item.method === method && item.id === context.stage);
+            if (stage) setFixed(current => ({...current,[method]:{...input,down:context.down,front:context.front,
+              stage:stage.id,slot:context.slot,strategy:context.strategy,depth:context.depth,extra:context.extra}}));
+          }
+        } else {
+          setDraft(current => ({...current,...input}));
+        }
+        requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('[data-testid="cube-net-editor"] [data-sticker-editable]')?.focus());
+        if (query.has("scan")) {
+          query.delete("scan");
+          window.history.replaceState(window.history.state,"",query.size ? `/solver?${query}` : "/solver");
+        }
+        return;
+      }
+      if (query.has("scan")) {
+        setError(localize("product.scanExpired"));
+        return;
+      }
+    } catch {
+      setError(localize("product.scanExpired"));
+      return;
+    }
     const example = findExample(query.get("example") ?? "");
     if (example) { applyExample(example, false); return; }
     const linked = query.get("facelets");
@@ -261,14 +314,39 @@ export default function SolverPage() {
       return { state, frameColors, classification: classifyCfopCase(state, mode, slot) };
     } catch { return null; }
   }, [inputIssue, mode, trimmed, down, front, slot]);
-  const toolbar = <SolverExamples current={examples[method] ?? ""} onLoad={example => applyExample(example, true)}
-    methodSelector={<div className="solver-method"><label><Text id="ui.method" /><select aria-label={localize("ui.methodAria")} value={method} onChange={event => {
-      const value = event.target.value;
-      if (value === "cfop" || value === "roux" || value === "zz") {
-        reset(); setTransferError(""); setMethod(value);
-      }
-    }}><option value="cfop">CFOP</option><option value="roux">Roux</option><option value="zz">ZZ</option></select></label></div>} />;
-  const transfer = <><TransferInput key={method} method={method} onTransfer={transferFrom} disabled={method === "cfop" && loading} />
+  function chooseView(next: SolverView) {
+    if (view === next) return;
+    reset();
+    setView(next);
+    if (next !== "stage") setMethod("cfop");
+    setMode(next === "stage" ? "f2l" : "complete");
+  }
+  function openScanner() {
+    try {
+      const current = method === "cfop" ? draft : fixed[method];
+      const options = method === "cfop" ? {stage:mode,slot,strategy,depth,extra:extraTurns,slices,wide,rotations} : fixed[method];
+      router.push(beginScannerReturn(sessionStorage, {method,view,goal,down:current.down,front:current.front,
+        stage:options.stage,slot:options.slot,strategy:options.strategy,depth:options.depth,extra:options.extra,slices,wide,rotations}));
+    } catch { setTransferError(localize("product.scanExpired")); }
+  }
+  const toolbar = <>
+    <div role="group" aria-label="Solver mode" className="solver-modes">
+      {([["full","Full Solve"],["stage","Stage Search"],["analysis","Algorithm Analysis"]] as const).map(([id,label]) =>
+        <button key={id} type="button" aria-pressed={view === id} onClick={() => chooseView(id)}>{label}</button>)}
+    </div>
+    {view === "stage" && <SolverExamples current={examples[method] ?? ""} onLoad={example => applyExample(example, true)}
+      methodSelector={<div className="solver-method"><label>Method<select aria-label={localize("ui.methodAria")} value={method} onChange={event => {
+        const value = event.target.value;
+        if (value === "cfop" || value === "roux" || value === "zz") {
+          reset(); setTransferError(""); setMethod(value);
+        }
+      }}><option value="cfop">CFOP</option><option value="roux">Roux</option><option value="zz">ZZ</option></select></label></div>} />}
+  </>;
+  const entryTools = <div className="solver-entry-tools">
+    {scannerAvailable && <button type="button" onClick={openScanner} disabled={loading}>Scan cube</button>}
+    <QuickGuide topic="input" />
+  </div>;
+  const transfer = <>{entryTools}<TransferInput key={method} method={method} onTransfer={transferFrom} disabled={method === "cfop" && loading} />
     {transferError && <p role="alert" className="error-message">{transferError}</p>}</>;
   if (method !== "cfop") return <MethodSolver key={`${method}/${revision}`} method={method} draft={fixed[method]} execution={executions[method]}
     setDraft={change => {
@@ -277,7 +355,7 @@ export default function SolverPage() {
     }} toolbar={toolbar} transfer={transfer} />;
 
   return <main className="app-main solver-shell" id="solver-main" tabIndex={-1}>
-    <header className="solver-header"><div><h1 lang="en">CFOP Solver</h1><p><Text id="ui.solverIntro" /></p></div></header>
+    <header className="solver-header"><div><h1 lang="en">Solver</h1><Link href="/demo">Guided Demo</Link></div></header>
     {toolbar}
     <div className="solver-layout">
       <section className="solver-left" aria-label={localize("ui.inputAndSearch")}>
@@ -285,13 +363,14 @@ export default function SolverPage() {
           if (commit) { reset(); setExamples(current => ({ ...current, cfop: undefined })); }
           setDraft(current => ({ ...current, ...change }));
         }} />
-        {transfer}
-        <form className="solver-panel input-panel" onSubmit={submit}>
-          <div className="panel-heading"><h2><Text id="ui.goalAndSearch" /></h2></div>
+        {view === "stage" ? transfer : entryTools}
+        {view !== "analysis" && <form className="solver-panel input-panel" onSubmit={submit}>
+          <div className="panel-heading"><h2><Text id="ui.goalAndSearch" /></h2><QuickGuide topic="search" /></div>
           <fieldset className="solver-inputs" disabled={loading}>
             <legend className="sr-only"><Text id="ui.goalSettings" /></legend>
             <div className="choice-row stage-choices" role="group" aria-label={localize("ui.solveMode")}>
-              {([["complete", "Full Solve · 完全解"], ["partial", "部分解"], ["f2l", "F2L"], ["oll", "OLL"], ["pll", "PLL"]] as const).map(([value]) =>
+              {([["complete", "Full Solve"], ["partial", "Partial Solve"], ["f2l", "F2L"], ["oll", "OLL"], ["pll", "PLL"]] as const)
+                .filter(([value]) => view === "full" ? value === "complete" || value === "partial" : value !== "complete" && value !== "partial").map(([value]) =>
                 <label key={value}><input type="radio" name="mode" value={value} checked={mode === value}
                   onChange={() => { reset(); setMode(value); setExamples(current => ({ ...current, cfop: undefined })); }} /> {localize(`copy.mode.${value}`)}</label>)}
             </div>
@@ -333,18 +412,21 @@ export default function SolverPage() {
           </div>
           {loading && !substep && <p role="status" data-testid="solver-loading">{isSubstep ? <Text id="ui.searching" /> : <Text id="ui.solving" />}</p>}
           {error && <p role="alert" className="error-message">{error}</p>}
-        </form>
-        {inputCase && <section className="solver-panel">
+        </form>}
+        {transferError && view !== "stage" && <p role="alert">{transferError}</p>}
+        {view === "analysis" && error && <p role="alert">{error}</p>}
+        {inputCase && view === "stage" && <section className="solver-panel">
           <h2><Text id="case.input" /></h2>
           <CaseDetail state={inputCase.state} frame={inputCase.frameColors} classification={inputCase.classification} />
         </section>}
-        {!result && <section className="solver-panel state-panel">
+        {!result && draft.entry !== "editor" && <section className="solver-panel state-panel">
           <div className="panel-heading"><h2><Text id="ui.inputState" /></h2><p><Text id="ui.inputCube" /></p></div>
           <CubeNet state={trimmed.padEnd(54, "?").slice(0, 54)} /><p className="state-code">{trimmed}</p>
         </section>}
       </section>
       <section className="solver-right" aria-label={localize("ui.solveResults")}>
-        {!result && !substep && <div className="solver-panel empty-panel"><h2><Text id="ui.solveResults" /></h2><p>{loading ? <Text id="ui.searching" /> : <Text id="ui.selectAndSolve" />}</p></div>}
+        {view === "analysis" && <AlgorithmAnalysis facelets={trimmed} />}
+        {view !== "analysis" && !result && !substep && <div className="solver-panel empty-panel"><h2><Text id="ui.solveResults" /></h2><p>{loading ? <Text id="ui.searching" /> : <Text id="ui.selectAndSolve" />}</p></div>}
         {substep && <SubstepResults result={substep} selected={chosen?.algorithm ?? null}
           rows={analyzed.rows} model={cfopExecution.model} reclassified={analyzed.reclassified} pending={analyzed.pending}
           activeProfile={summary} scope={proofScope} budget={budget}

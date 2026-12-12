@@ -8,7 +8,7 @@ import type { SubstepCandidate } from "@/lib/cfop-solver/substep-types";
 export type SaveCandidate = (candidate: SubstepCandidate) => Promise<{ entry: { id: string }; duplicate: boolean }>;
 
 export function CandidateActions({ candidate, save, fixedFrame, select, selected }: {
-  candidate: SubstepCandidate; save: SaveCandidate; fixedFrame?: boolean;
+  candidate: SubstepCandidate; save?: SaveCandidate; fixedFrame?: boolean;
   select?: () => void; selected?: boolean;
 }) {
   const { t: localize } = useLocale();
@@ -17,12 +17,13 @@ export function CandidateActions({ candidate, save, fixedFrame, select, selected
   async function copy() {
     try {
       await navigator.clipboard.writeText(candidate.algorithm);
-      setFeedback({ text: "手順をコピーしました。" });
+      setFeedback({ text: localize("product.copyOk") });
     } catch {
-      setFeedback({ text: "自動コピーできませんでした。手順を選択してコピーしてください。", error: true });
+      setFeedback({ text: localize("product.copyFailed"), error: true });
     }
   }
   async function store() {
+    if (!save) return;
     setSaving(true);
     try {
       const { entry, duplicate } = await save(candidate);
@@ -38,7 +39,7 @@ export function CandidateActions({ candidate, save, fixedFrame, select, selected
     <div className="candidate-actions">
       {select && <button type="button" onClick={select} aria-pressed={selected}><Text id="ui.playAnalyse" /></button>}
       <button type="button" onClick={() => void copy()} aria-label={`${candidate.algorithm} をコピー`}><Text id="ui.copy" /></button>
-      <button type="button" aria-label={localize("ui.saveAlgorithmAria")} onClick={() => void store()} disabled={saving}><Text id="ui.save" /></button>
+      {save && <button type="button" aria-label={localize("ui.saveAlgorithmAria")} onClick={() => void store()} disabled={saving}><Text id="ui.save" /></button>}
     </div>
     {feedback && <p className="candidate-feedback" role={feedback.error ? "alert" : "status"}>
       {feedback.text} {key && <>

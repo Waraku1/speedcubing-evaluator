@@ -6,7 +6,7 @@ import { getAuthUserV1 } from "@/lib/auth/getAuthUserV1";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "CFOP・Roux・ZZ Solver · AES",
+  title: "Solver · AES",
   description: "CFOP・Roux・ZZ の目標を指定し、検証済みの候補手順を比較できます。",
 };
 

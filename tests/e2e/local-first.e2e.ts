@@ -105,7 +105,7 @@ test("guest computation, migration, trainer, metadata, and portable backups are 
   await expect(page.getByTestId("complete-candidate")).toHaveCount(1);
   await expect(page.getByText("Verified goal CROSS",{exact:true})).toBeVisible();
 
-  await page.goto("/");
+  await page.goto("/evaluate");
   const handoff = serializeScannerDraftHandoffV1(createScannerDraftHandoffV1([...fixture] as CubeDraftTokenV1[]));
   await page.evaluate(({key,handoff}) => sessionStorage.setItem(key,handoff), {key:SCANNER_DRAFT_HANDOFF_STORAGE_KEY_V1,handoff});
   await page.reload();
@@ -180,7 +180,7 @@ test("uses one local search worker per active workflow and cancels extended expl
   await spare.close();
   await page.getByRole("button",{name:"日本語",exact:true}).click();
   await expect(page.getByTestId("current-step")).toContainText("1 /");
-  await page.getByRole("button",{name:"探索を中止",exact:true}).click({timeout:5_000});
+  await page.getByRole("button",{name:"Cancel search",exact:true}).click({timeout:5_000});
   await expect(page.getByTestId("substep-results").getByRole("status").first()).toContainText("探索を中止", {timeout:3_000});
   await expect(page.getByTestId("current-step")).toContainText("1 /");
   expect(workers).toBe(1);
@@ -217,7 +217,7 @@ test("Evaluate reaches the compatibility API only after opt-in", async ({page}) 
   page.on("request", request => {
     if (new URL(request.url()).pathname === "/api/evaluate") requests.push(request.method());
   });
-  await page.goto("/");
+  await page.goto("/evaluate");
   await english(page);
   await page.getByRole("button",{name:"Load solved example"}).click();
   const compatibility = page.getByRole("checkbox",{name:"Send this cube to the server in compatibility mode"});

@@ -123,6 +123,8 @@
   padding-inline: 5px;
 }
 
+.paletteVisual[data-token="N"] small { font-size: 10px; }
+
 .paletteVisual[data-token="N"] .paletteSwatch {
   border-style: dashed;
   background: var(--ui-subtle);
@@ -405,4 +407,35 @@ div.sticker {
   @container (min-width: 450px) {
     :global(.solver-shell) .viewToggle { display: inline-flex; align-items: center; justify-self: start; min-height: 44px; }
   }
+}
+
+.editor .viewToggle { display: inline-flex; justify-self: start; padding: 3px; gap: 2px; border: 1px solid var(--ui-border-strong); border-radius: 8px; }
+.editor .viewToggle button { min-height: 44px; min-width: 62px; border: 0; background: transparent; color: var(--ui-ink); }
+.editor .viewToggle button[aria-pressed="true"] { color: white; background: var(--ui-accent); }
+.faceSurround {
+  display: grid;
+  grid-template-areas: ". top ." "left grid right" ". bottom .";
+  grid-template-columns: auto max-content auto;
+  gap: 3px 8px;
+  justify-content: center;
+  align-items: center;
+}
+.faceSurround .faceGrid { grid-area: grid; }
+.neighborCenter { display: inline-flex; align-items: center; justify-content: center; gap: 3px; font-size: .75rem; font-weight: 650; }
+.neighborCenter[data-neighbor="top"] { grid-area: top; }
+.neighborCenter[data-neighbor="right"] { grid-area: right; }
+.neighborCenter[data-neighbor="bottom"] { grid-area: bottom; }
+.neighborCenter[data-neighbor="left"] { grid-area: left; }
+.neighborCenter i { border: 1px solid #687783; border-radius: 3px; width: 14px; height: 14px; }
+.editor .canonicalNet { display: grid; }
+.editor .canonicalNet .face { display: block; }
+@container (max-width: 627px) {
+  .editor .canonicalNet { grid-template-columns: repeat(4, minmax(0, max-content)); gap: 6px; }
+  .canonicalNet .faceGrid { grid-template-columns: repeat(3, var(--net-sticker)); gap: 2px; padding: 2px; }
+  .canonicalNet .sticker { width: var(--net-sticker); height: var(--net-sticker); }
+  .editor .canonicalNet { --net-sticker: clamp(25px, 7.1cqi, 41px); }
+}
+@container (max-width: 379px) {
+  .editor .canonicalNet { grid-template-areas: "up back" "left front" "down right"; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .editor .canonicalNet { --net-sticker: clamp(24px, 11cqi, 38px); }
 }

@@ -10,7 +10,7 @@ import type { MessageKey } from "@/lib/i18n/messages";
 import styles from "./workbench.module.css";
 import { scannerAvailable } from "@/lib/release/scannerAsset";
 
-const tools = [["/", "nav.evaluate"], ["/solver", "nav.solver"], ["/detect", "nav.scanner"], ["/library", "nav.library"]] as const;
+const tools = [["/solver", "nav.solver"], ["/detect", "nav.scanner"], ["/library", "nav.library"]] as const;
 export function WorkbenchHeader({ authUser, callbackUrl = "/" }: Readonly<{ authUser: AuthUserV1 | null; callbackUrl?: string }>) {
   const { t, language, setLanguage } = useLocale();
   // A scanner failure must not trap users behind an unfinished SPA transition.
@@ -25,7 +25,7 @@ export function WorkbenchHeader({ authUser, callbackUrl = "/" }: Readonly<{ auth
     window.location.assign(destination);
   }
   function navigation([href, label]: readonly [string, MessageKey]) {
-    const active = href === callbackUrl ||
+    const active = (href === "/solver" && callbackUrl === "/evaluate") || href === callbackUrl ||
       (href !== "/" && callbackUrl.startsWith(href + "/")) ||
       (href === "/library" && /^\/(saved|logs)(?:\/|$)/.test(callbackUrl));
     return <Link key={href} href={href} prefetch={href === "/detect" || callbackUrl === "/detect" ? false : undefined} onClick={callbackUrl === "/detect" && href !== "/detect" ? leaveScanner : undefined} aria-current={active ? "page" : undefined}>{t(label)}</Link>;

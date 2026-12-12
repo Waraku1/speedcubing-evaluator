@@ -1,4 +1,4 @@
-import { aggregateScannerSamplesV1 } from "./scannerAggregationV1";
+import { AUTOMATIC_CAPTURE_SAMPLES, capturePose, observePose, recentPoseSamples, type ScanSample } from "./scannerCaptureV1";
 import { scannerPointToDisplayPointV1 } from "./scannerDisplayV1";
 import {
   isScannerWorkerOutboundV1,
@@ -7,9 +7,7 @@ import {
   type ScannerWorkerOutboundV1,
 } from "./scannerMessagesV1";
 import {
-  validateAndMapPoseCaptureV1,
   type CanonicalPoseCaptureV1,
-  type RawPoseCaptureV1,
   type ScanPoseNumberV1,
 } from "./scanPoseV1";
 import type { CubeDraftTokenV1 } from "../ui/cubeDraftV1";
@@ -23,7 +21,7 @@ export const SCANNER_RUNTIME_LIMITS_V1 = Object.freeze({
   modelLoadTimeoutMs: 45_000,
   inferenceTimeoutMs: 2_000,
   cleanupReleaseBudgetMs: 750,
-  samplesPerPose: 5,
+  samplesPerPose: AUTOMATIC_CAPTURE_SAMPLES,
 });
 
 export type ScannerRuntimeStatusV1 =
@@ -67,6 +65,11 @@ export type ScannerInitializationDiagnosticV1 =
     }>
   | Readonly<{ stage: "MODEL_READY"; totalStartToModelReadyMs: number }>;
 
+export type ScanDiagnostics = Readonly<{
+  missing: number; confidence: number; geometry: number; centerMismatch: number; colorUncertain: number;
+  latency: number;
+}>;
+
 export type ScannerRuntimeCallbacksV1 = Readonly<{
   onStatus: (status: ScannerRuntimeStatusV1) => void;
   onFrame: (
@@ -74,7 +77,8 @@ export type ScannerRuntimeCallbacksV1 = Readonly<{
     points: readonly ScannerPointV1[]
   ) => void;
   onPoseProgress: (acceptedSamples: number, requiredSamples: number) => void;
-  onPoseGuidance: (message: string) => void;
+  onDiagnostics?: (diagnostics: ScanDiagnostics) => void;
+  onFacingMode?: (frontFacing: boolean) => void;
   onPoseAccepted: (
     pose: ScanPoseNumberV1,
     faces: CanonicalPoseCaptureV1<CubeDraftTokenV1>
@@ -102,10 +106,14 @@ export class ScannerRuntimeV1 {
   private inFlight = false;
   private activeRequestId = 0;
   private activePose: ScanPoseNumberV1 | null = null;
-  private samples: readonly CubeDraftTokenV1[][] = [];
+  private samples: ScanSample[] = [];
+  private poseEpoch = 0;
+  private requestPoseEpoch = 0;
+  private diagnostics = {missing:0, confidence:0, geometry:0, centerMismatch:0, colorUncertain:0, latency:0};
   private overlayColors: readonly CubeDraftTokenV1[] = [];
   private overlayPoints: readonly ScannerPointV1[] = [];
   private lastInferenceStart = -Infinity;
+  private lastVideoTime = -Infinity;
   private callbacks: ScannerRuntimeCallbacksV1 | null = null;
   private cleanupPromise: Promise<void> | null = null;
   private initializationStartedAt: number | null = null;
@@ -164,7 +172,10 @@ export class ScannerRuntimeV1 {
     this.canvas = canvas;
     this.callbacks = callbacks;
     this.metrics = this.emptyMetrics();
+    this.diagnostics = {missing:0, confidence:0, geometry:0, centerMismatch:0, colorUncertain:0, latency:0};
     this.initializationStartedAt = performance.now();
+    this.lastVideoTime = -Infinity;
+    this.lastInferenceStart = -Infinity;
     this.workerConstructedAt = null;
 
     if (
@@ -208,6 +219,7 @@ export class ScannerRuntimeV1 {
     }
 
     this.stream = stream;
+    callbacks.onFacingMode?.(stream.getTracks().find(track => track.kind === "video")?.getSettings?.().facingMode === "user");
     video.srcObject = stream;
     try {
       await video.play();
@@ -250,12 +262,25 @@ export class ScannerRuntimeV1 {
   }
 
   beginPose(pose: ScanPoseNumberV1): boolean {
-    if (!this.modelReady || this.worker === null || this.activePose !== null) {
-      return false;
-    }
+    if (!this.modelReady || this.worker === null) return false;
     this.activePose = pose;
+    this.poseEpoch++;
     this.samples = [];
+    this.overlayColors = [];
+    this.overlayPoints = [];
     this.callbacks?.onPoseProgress(0, SCANNER_RUNTIME_LIMITS_V1.samplesPerPose);
+    return true;
+  }
+
+  captureNow(): boolean {
+    const pose = this.activePose;
+    if (pose === null) return false;
+    const mapped = capturePose(pose, recentPoseSamples(this.samples, performance.now()));
+    this.activePose = null;
+    this.samples = [];
+    this.overlayColors = [];
+    this.overlayPoints = [];
+    this.callbacks?.onPoseAccepted(pose, mapped);
     return true;
   }
 
@@ -294,8 +319,8 @@ export class ScannerRuntimeV1 {
         if (this.inFlight) {
           this.metrics.busySkips += 1;
         } else if (
-          now - this.lastInferenceStart >=
-          SCANNER_RUNTIME_LIMITS_V1.minimumInferenceIntervalMs
+          video.currentTime !== this.lastVideoTime &&
+          now - this.lastInferenceStart >= SCANNER_RUNTIME_LIMITS_V1.minimumInferenceIntervalMs
         ) {
           void this.startInference(generation, sourceX, sourceY, size);
         }
@@ -350,12 +375,15 @@ export class ScannerRuntimeV1 {
 
     this.inFlight = true;
     this.lastInferenceStart = performance.now();
+    this.lastVideoTime = this.video.currentTime;
     this.metrics.inferenceStarted += 1;
     this.metrics.maximumConcurrentInference = Math.max(
       this.metrics.maximumConcurrentInference,
       this.inFlight ? 1 : 0
     );
     const requestId = ++this.activeRequestId;
+    const poseEpoch = this.poseEpoch;
+    this.requestPoseEpoch = poseEpoch;
 
     try {
       const bitmap = await createImageBitmap(
@@ -369,8 +397,9 @@ export class ScannerRuntimeV1 {
       if (
         generation !== this.generation ||
         this.worker === null ||
-        this.activePose === null
+        this.activePose === null || this.poseEpoch !== poseEpoch
       ) {
+        if (generation === this.generation) this.inFlight = false;
         bitmap.close();
         return;
       }
@@ -463,39 +492,32 @@ export class ScannerRuntimeV1 {
     this.inFlight = false;
     this.metrics.inferenceCompleted += 1;
     this.metrics.inferenceDurationsMs.push(message.durationMs);
-    if (message.type === "NO_DETECTION" || this.activePose === null) return;
+    if (this.metrics.inferenceDurationsMs.length > 32) this.metrics.inferenceDurationsMs.shift();
+    if (this.activePose === null || this.requestPoseEpoch !== this.poseEpoch) return;
 
-    this.callbacks?.onFrame(message.colors, message.points);
-    this.overlayColors = message.colors;
-    this.overlayPoints = message.points;
-    this.samples = [...this.samples, [...message.colors]];
-    this.callbacks?.onPoseProgress(
-      this.samples.length,
-      SCANNER_RUNTIME_LIMITS_V1.samplesPerPose
-    );
-    if (this.samples.length < SCANNER_RUNTIME_LIMITS_V1.samplesPerPose) return;
-
-    const aggregated = aggregateScannerSamplesV1(this.samples);
-    const raw: RawPoseCaptureV1<CubeDraftTokenV1> = Object.freeze({
-      top: Object.freeze(aggregated.slice(0, 9)),
-      left: Object.freeze(aggregated.slice(9, 18)),
-      right: Object.freeze(aggregated.slice(18, 27)),
-    });
-    const pose = this.activePose;
-    const mapped = validateAndMapPoseCaptureV1(pose, raw);
-    if (!mapped.ok) {
-      this.samples = [];
-      this.callbacks?.onPoseProgress(0, SCANNER_RUNTIME_LIMITS_V1.samplesPerPose);
-      this.callbacks?.onPoseGuidance(mapped.reason);
-      return;
+    this.diagnostics.latency = Math.round(message.durationMs);
+    const now = performance.now();
+    this.samples = recentPoseSamples(this.samples, now);
+    if (message.type === "NO_DETECTION") {
+      this.countDiagnostic(message.cause ?? "missing");
+    } else {
+      this.callbacks?.onFrame(message.colors, message.points);
+      this.overlayColors = message.colors;
+      this.overlayPoints = message.points;
+      const observed = observePose(this.activePose, message.colors);
+      if (observed === "accepted") this.samples = recentPoseSamples([...this.samples,{at:this.lastInferenceStart,colors:message.colors}], now);
+      else this.countDiagnostic(observed);
+      if (observed === "accepted" && message.colors.includes("N")) this.countDiagnostic("colorUncertain");
     }
-
-    this.activePose = null;
-    this.samples = [];
-    this.overlayColors = [];
-    this.overlayPoints = [];
-    this.callbacks?.onPoseAccepted(pose, mapped.faces);
+    this.callbacks?.onDiagnostics?.({...this.diagnostics});
+    this.callbacks?.onPoseProgress(this.samples.length, SCANNER_RUNTIME_LIMITS_V1.samplesPerPose);
+    if (this.samples.length >= SCANNER_RUNTIME_LIMITS_V1.samplesPerPose &&
+        Object.keys(capturePose(this.activePose, this.samples)).length === 3) this.captureNow();
   };
+
+  private countDiagnostic(reason: Exclude<keyof ScanDiagnostics, "latency">) {
+    this.diagnostics[reason] = Math.min(9999,this.diagnostics[reason] + 1);
+  }
 
   private handleWorkerTransportError = (event: Event): void => {
     if (event.currentTarget !== this.worker) return;

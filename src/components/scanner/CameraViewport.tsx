@@ -1,4 +1,4 @@
-import { Text } from "@/components/i18n/Locale";
+import { Text, useLocale } from "@/components/i18n/Locale";
 import type { RefObject } from "react";
 
 import type { ScanPoseNumberV1 } from "../../lib/detect/scanPoseV1";
@@ -9,6 +9,8 @@ type CameraViewportProps = Readonly<{
   videoRef: RefObject<HTMLVideoElement | null>;
   pose: ScanPoseNumberV1;
   active: boolean;
+  mirrored: boolean;
+  onMirror(value: boolean): void;
 }>;
 
 const GUIDES = Object.freeze({
@@ -21,8 +23,11 @@ export function CameraViewport({
   videoRef,
   pose,
   active,
+  mirrored,
+  onMirror,
 }: CameraViewportProps) {
   const guide = GUIDES[pose];
+  const {t} = useLocale();
 
   return (
     <section aria-labelledby="camera-heading" className={styles.cameraPanel}>
@@ -33,7 +38,9 @@ export function CameraViewport({
         </div>
         <span className={styles.localBadge}><Text id="ui.localProcessing" /></span>
       </div>
-      <p className={styles.cameraInstruction}><Text id="ui.cameraHold" /></p>
+      <p className={styles.cameraInstruction}><Text id="product.cameraHold" /></p>
+      <label className={styles.mirrorToggle}><input type="checkbox" checked={mirrored}
+        onChange={event => onMirror(event.target.checked)} /> Mirror view</label>
       <div className={styles.viewport} data-active={active}>
         <video
           aria-hidden="true"
@@ -44,14 +51,15 @@ export function CameraViewport({
           ref={videoRef}
         />
         <canvas
-          aria-label="Non-mirrored live camera preview with detected sticker markers"
+          aria-label={t(mirrored ? "product.mirroredPreview" : "product.cameraPreview")}
+          data-mirrored={mirrored}
           className={styles.previewCanvas}
           ref={canvasRef}
           role="img"
         />
         <span className={`${styles.guide} ${styles.guideTop}`}>{guide.top}</span>
-        <span className={`${styles.guide} ${styles.guideLeft}`}>{guide.left}</span>
-        <span className={`${styles.guide} ${styles.guideRight}`}>{guide.right}</span>
+        <span className={`${styles.guide} ${styles.guideLeft}`}>{mirrored ? guide.right : guide.left}</span>
+        <span className={`${styles.guide} ${styles.guideRight}`}>{mirrored ? guide.left : guide.right}</span>
       </div>
     </section>
   );

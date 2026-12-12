@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 
 import {
   CUBE_DRAFT_FACES_V1,
@@ -13,6 +13,7 @@ import {
 } from "../../lib/ui/cubeDraftV1";
 import { useLocale } from "@/components/i18n/Locale";
 import type { Translate } from "@/lib/i18n/messages";
+import { adjacentFaceCenters, stickerColors } from "@/lib/ui/spatialPlayback";
 import styles from "./cube.module.css";
 
 type CubeNetEditorProps = Readonly<{
@@ -52,12 +53,25 @@ export function CubeNetEditor({
   onSelectToken,
   onActivateSticker,
   onEditSticker,
-  canonicalNet = false,
+  canonicalNet = true,
   reviewMode = false,
   paletteName = "sticker-palette",
 }: CubeNetEditorProps) {
   const { t } = useLocale();
   const [net, setNet] = useState(canonicalNet);
+  useEffect(() => {
+    const pending = requestAnimationFrame(() => {
+      try {
+        const saved = localStorage.getItem("aes-editor-view-v1");
+        if (saved === "face" || saved === "net") setNet(saved === "net");
+      } catch { /* browser storage is optional */ }
+    });
+    return () => cancelAnimationFrame(pending);
+  }, []);
+  function chooseView(next: boolean) {
+    setNet(next);
+    try { localStorage.setItem("aes-editor-view-v1", next ? "net" : "face"); } catch { /* current view remains usable */ }
+  }
   const stickerRefs = useRef<Record<number, HTMLButtonElement | null>>({});
   const activeFace = faceForStickerIndexV1(activeStickerIndex);
 
@@ -208,9 +222,10 @@ export function CubeNetEditor({
         ))}
       </div>
 
-      <button type="button" className={styles.viewToggle} aria-pressed={net} onClick={() => setNet(!net)}>
-        {t(net ? "editor.single" : "editor.net")}
-      </button>
+      <div className={styles.viewToggle} role="group" aria-label={t("product.editorView")}>
+        <button type="button" aria-pressed={net} onClick={() => chooseView(true)}>Net</button>
+        <button type="button" aria-pressed={!net} onClick={() => chooseView(false)}>Face</button>
+      </div>
       <div
         className={`${styles.cubeNet} ${net ? styles.canonicalNet : ""}`}
         data-testid="cube-net-editor"
@@ -226,7 +241,13 @@ export function CubeNetEditor({
             <h3>
               <span>{face}</span> {t(`color.${face}`)}
             </h3>
-            <div className={styles.faceGrid}>
+            <div className={!net ? styles.faceSurround : undefined}>
+              {!net && activeFace === face && Object.entries(adjacentFaceCenters(face)).map(([edge,neighbor]) => {
+                const label = `${t(`product.edge.${edge as "top" | "right" | "bottom" | "left"}`)} · ${t(`color.${neighbor}`)} (${neighbor})`;
+                return <span key={edge} className={styles.neighborCenter} data-neighbor={edge} data-face={neighbor}
+                  role="img" aria-label={label} title={label}><i aria-hidden="true" style={{background:stickerColors[neighbor]}} />{neighbor}</span>;
+              })}
+              <div className={styles.faceGrid}>
               {Array.from({ length: 9 }, (_, withinFace) => {
                 const index = faceIndex * 9 + withinFace;
                 const token = draft[index];
@@ -291,6 +312,7 @@ export function CubeNetEditor({
                   </button>
                 );
               })}
+              </div>
             </div>
           </section>
         ))}
