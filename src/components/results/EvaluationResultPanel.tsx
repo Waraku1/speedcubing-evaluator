@@ -85,7 +85,8 @@ export const EvaluationResultPanel = forwardRef<
       <div className={styles.solutionGrid}>
         <VerifiedSolutionPanel
           facelets={facelets}
-          showSaveProcedure={snapshot === undefined && !localRecord}
+          liveSource={snapshot !== undefined || localRecord ? undefined
+            : result.requestId.startsWith("browser-evaluate-") ? "browser" : "server-compatibility"}
           solution={result.solution}
           solverDurationMs={result.timings.solverDurationMs}
         />

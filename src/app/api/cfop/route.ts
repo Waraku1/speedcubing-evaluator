@@ -3,9 +3,11 @@ import {
   createCFOPPostHandlerV1,
 } from "../../../lib/integration/cfopRouteV1";
 
+import { serverComputationEnabled } from "../../../lib/release/serverComputation";
+
 export const runtime = "nodejs";
 
-export const POST = createCFOPPostHandlerV1();
+export const POST = createCFOPPostHandlerV1(undefined, undefined, serverComputationEnabled);
 
 const methodNotAllowed = createCFOPMethodNotAllowedHandlerV1();
 

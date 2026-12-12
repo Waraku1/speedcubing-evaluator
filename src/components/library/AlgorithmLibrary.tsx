@@ -204,7 +204,8 @@ export function AlgorithmLibrary() {
 
   const visibleRecords = (snapshot?.records ?? []).filter(record =>
     (typeFilter === "all" || record.kind === typeFilter) &&
-    (methodFilter === "all" || methodFilter === "cfop" && record.kind === "solution" && record.cfop || methodFilter === "evaluate" && record.kind === "analysis") &&
+    (methodFilter === "all" || methodFilter === "cfop" && record.kind === "solution" && record.cfop ||
+      methodFilter === "evaluate" && (record.kind === "analysis" || !record.cfop && record.origin !== "account-copy")) &&
     (filter === "all" || record.kind === "solution" && record.goal === filter) &&
     (!tag || metadata[record.id]?.tags.includes(tag)) &&
     [record.name, metadata[record.id]?.name, metadata[record.id]?.notes, record.kind === "solution" ? record.moves.join(" ") : ""]
@@ -223,12 +224,19 @@ export function AlgorithmLibrary() {
     <header className="library-heading">
       <div>
         <h1><Text id="ui.library" /></h1>
-        <p className="library-muted"><Text id="ui.libraryIntro" /></p>
-        <p className="library-muted"><Text id="ui.libraryBackupNote" />{" "}<Link href="/saved"><Text id="ui.savedAnalyses" /></Link>{" "}<Text id="ui.libraryAnd" />{" "}<Link href="/logs"><Text id="ui.procedureLogs" /></Link>{" "}<Text id="ui.librarySeparate" /></p>
+        <p className="library-muted"><Text id="release.libraryIntro" /></p>
       </div>
       {!practicing && <Link href="/solver"><Text id="ui.discover" /></Link>}
     </header>
 
+    {!practicing && <details className="library-panel library-cloud">
+      <summary><Text id="release.cloudRecords" /></summary>
+      <p><Text id="release.cloudNote" /></p>
+      <nav aria-label={localize("release.cloudRecords")} className="library-actions">
+        <Link href="/saved" prefetch={false}><Text id="ui.savedAnalyses" /></Link>
+        <Link href="/logs" prefetch={false}><Text id="ui.procedureLogs" /></Link>
+      </nav>
+    </details>}
     {feedback && <p className={feedback.error ? "library-error" : "library-message"} role={feedback.error ? "alert" : "status"}>{feedback.text}</p>}
     {readError ? <p className="library-error" role="alert"><Text id="ui.libraryStorageError" /></p>
     : entries === null ? <p role="status"><Text id="ui.libraryLoading" /></p>
@@ -322,7 +330,9 @@ export function AlgorithmLibrary() {
           </li>)}
           {visibleRecords.map(record => <li key={record.id} data-selected={record.id === selection?.id}>
             <div className="library-row-title"><h3>{metadata[record.id]?.name ?? record.name}</h3>
-              <span className="library-status"><Text id={record.kind === "solution" ? "local.solutions" : "local.analyses"} /></span></div>
+              <span className="library-status"><Text id={record.kind === "analysis" ? "local.analyses"
+                : record.goal === "pll" ? "release.fullSolution" : "release.partialSolution"} /></span></div>
+            {record.origin === "account-copy" && <p><Text id="local.accountCopy" /></p>}
             {record.kind === "solution" && <p>{record.goal.toUpperCase()} · {record.moves.length} HTM</p>}
             {metadata[record.id]?.tags.length ? <p>{metadata[record.id].tags.join(" · ")}</p> : null}
             <div className="library-actions">
@@ -336,7 +346,7 @@ export function AlgorithmLibrary() {
             <p>{new Date(item.at).toLocaleString()} · {item.status} · {(item.elapsedMs / 1000).toFixed(2)} s</p>
             <p><Text id="local.historyCount" values={{ n: item.verifiedCount }} />{item.provenLength === undefined ? null : ` · ${localize("copy.status.length", {n: item.provenLength})}`}</p>
           </li>)}
-        </ul> : <p className="library-empty">{allEntries.length ? <Text id="ui.noMatchingAlgorithms" /> : <Text id="ui.libraryEmpty" />}</p>}
+        </ul> : <p className="library-empty">{(allEntries.length || snapshot?.records.length || snapshot?.history.length) ? <Text id="release.noMatchingRecords" /> : <Text id="ui.libraryEmpty" />}</p>}
       </section>
       {selectedRecord && <LocalRecordDetail key={selectedRecord.id} record={selectedRecord} metadata={metadata[selectedRecord.id]} onBack={close} />}
       {selected && <div>

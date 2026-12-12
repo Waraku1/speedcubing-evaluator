@@ -14,11 +14,9 @@ import {
 } from "./scanPoseV1";
 import type { CubeDraftTokenV1 } from "../ui/cubeDraftV1";
 
-export const SCANNER_MODEL_V1 = Object.freeze({
-  url: "/models/cube_pose.284726d2638cc8ba.onnx",
-  sha256: "284726d2638cc8ba56dbcdb8b56109e26fcd362c689e5571c6e8b0846190af7e",
-  bytes: 12_770_043,
-});
+import { SCANNER_MODEL_V1 } from "../release/scannerAsset";
+
+export { SCANNER_MODEL_V1 } from "../release/scannerAsset";
 
 export const SCANNER_RUNTIME_LIMITS_V1 = Object.freeze({
   minimumInferenceIntervalMs: 125,

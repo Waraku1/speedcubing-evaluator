@@ -20,6 +20,9 @@ import {
   type CFOPAlternativesOperationV1,
 } from "../../lib/ui/cfopAlternativesCube";
 import { requestLocalCFOP, requestLocalAlternatives } from "@/lib/local-compute/cfopClient";
+import { canonicalCandidate } from "@/app/solver/cfop-playback";
+import { LocalSave } from "@/components/library/LocalSave";
+import { newSolutionRecord } from "@/lib/local-library/records";
 import { SaveProcedureControls } from "../procedures/SaveProcedureControls";
 import styles from "./results.module.css";
 
@@ -176,13 +179,15 @@ function AlternativesComparison({
             <p className={styles.strategyLabel}><Text id="ui.candidate" />{" "}{alternative.ordinal}{" "}<Text id="ui.generationStrategy" />{" "}{STRATEGY_LABELS[alternative.strategy]}
             </p>
             <AlternativePhaseView alternative={alternative} view={view} />
-            {view === "FULL" ? (
+            {view === "FULL" && <>
+              <LocalSave label="release.localSolution" create={() =>
+                newSolutionRecord(facelets, "pll", alternative.solution.moves, `CFOP candidate ${alternative.ordinal}`, "browser", alternative)} />
               <SaveProcedureControls
                 facelets={facelets}
                 moves={alternative.solution.moves}
                 suggestedLabel={`CFOP candidate ${alternative.ordinal}`}
               />
-            ) : null}
+            </>}
           </article>
         ))}
       </div>
@@ -491,6 +496,8 @@ export function HumanStyleSolutionPanel({ facelets }: HumanStyleSolutionPanelPro
         <div className={styles.cfopResult} data-testid="cfop-result">
           <h4 ref={resultRef} tabIndex={-1}><Text id="ui.verifiedCfopPhases" /></h4>
           <CFOPResultContent requestId={committed?.requestId} result={result} />
+          <LocalSave label="release.localSolution" create={() =>
+            newSolutionRecord(facelets, "pll", result.solution.moves, "Human-style CFOP solution", "browser", canonicalCandidate(result))} />
           <SaveProcedureControls
             facelets={facelets}
             moves={result.solution.moves}

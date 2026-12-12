@@ -8,11 +8,9 @@ import { useLocale } from "../i18n/Locale";
 import type { AuthUserV1 } from "../../lib/auth/authV1";
 import type { MessageKey } from "@/lib/i18n/messages";
 import styles from "./workbench.module.css";
+import { scannerAvailable } from "@/lib/release/scannerAsset";
 
 const tools = [["/", "nav.evaluate"], ["/solver", "nav.solver"], ["/detect", "nav.scanner"], ["/library", "nav.library"]] as const;
-const research = [["/research", "nav.research"], ["/demo", "nav.demo"]] as const;
-const account = [["/saved", "nav.saved"], ["/logs", "nav.procedures"]] as const;
-
 export function WorkbenchHeader({ authUser, callbackUrl = "/" }: Readonly<{ authUser: AuthUserV1 | null; callbackUrl?: string }>) {
   const { t, language, setLanguage } = useLocale();
   // A scanner failure must not trap users behind an unfinished SPA transition.
@@ -27,7 +25,9 @@ export function WorkbenchHeader({ authUser, callbackUrl = "/" }: Readonly<{ auth
     window.location.assign(destination);
   }
   function navigation([href, label]: readonly [string, MessageKey]) {
-    const active = href === callbackUrl || (href !== "/" && callbackUrl.startsWith(href + "/"));
+    const active = href === callbackUrl ||
+      (href !== "/" && callbackUrl.startsWith(href + "/")) ||
+      (href === "/library" && /^\/(saved|logs)(?:\/|$)/.test(callbackUrl));
     return <Link key={href} href={href} prefetch={href === "/detect" || callbackUrl === "/detect" ? false : undefined} onClick={callbackUrl === "/detect" && href !== "/detect" ? leaveScanner : undefined} aria-current={active ? "page" : undefined}>{t(label)}</Link>;
   }
   return <header className={styles.header}>
@@ -36,9 +36,7 @@ export function WorkbenchHeader({ authUser, callbackUrl = "/" }: Readonly<{ auth
         <Link aria-label={t("nav.home")} className={styles.pageTitle} href="/" prefetch={callbackUrl === "/detect" ? false : undefined} onClick={callbackUrl === "/detect" ? leaveScanner : undefined}>AES</Link>
       </div>
       <nav aria-label={t("nav.primary")} className={styles.primaryNav}>
-        <div className={styles.toolLinks}>{tools.map(navigation)}</div>
-        <div className={styles.researchLinks}>{research.map(navigation)}</div>
-        <div className={styles.recordLinks}>{account.map(navigation)}</div>
+        {tools.filter(([href]) => href !== "/detect" || scannerAvailable).map(navigation)}
       </nav>
       <div className={styles.accountRow}>
         <div role="group" aria-label={t("nav.language")} className={styles.languages}>

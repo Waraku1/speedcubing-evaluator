@@ -13,8 +13,8 @@ const LocaleContext = createContext<LocaleValue>({
 });
 
 function routeTitle(path: string): MessageKey {
-  if (path.startsWith("/research/benchmarks")) return "page.benchmarks";
-  if (path.startsWith("/research")) return "page.research";
+  if (path === "/privacy") return "release.privacy";
+  if (path === "/licenses") return "release.licenses";
   if (path.startsWith("/solver")) return "page.solver";
   if (path.startsWith("/detect")) return "page.scanner";
   if (path.startsWith("/library")) return "page.library";

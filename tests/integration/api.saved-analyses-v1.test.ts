@@ -126,10 +126,12 @@ describe("Saved Analysis V1 authenticated API", () => {
   function dependencies() {
     return {
       authenticate: async () => currentUser,
+      canCompute: () => true,
       repositoryFactory: () => repository,
       serviceFactory: (storage: SavedAnalysisRepositoryV1) =>
         new SavedAnalysisServiceV1({
           repository: storage,
+          canCompute: () => true,
           evaluateApi: {
             execute: async (request) => {
               try {

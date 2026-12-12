@@ -39,10 +39,9 @@ async function loadInput(page: Page, notation: string) {
 test("switches languages in all routes and keeps the editor inside its panel", async ({ page }, info) => {
   test.setTimeout(85_000);
   const routes = [
-    ["/", "Beyond the shortest solution."], ["/solver", "CFOP Solver"], ["/detect", "Scanner"],
+    ["/", "Evaluate"], ["/solver", "CFOP Solver"], ["/detect", "Scanner"],
     ["/library", "Algorithm Library"], ["/saved", "Sign in to view saved analyses"],
-    ["/logs", "Sign in to view saved procedures"], ["/research", "Beyond the shortest solution"],
-    ["/research/benchmarks", "Benchmark results"], ["/demo", /Find, compare.*replay candidates/], ["/help", "Product guide"],
+    ["/logs", "Sign in to view saved procedures"], ["/demo", "Guided demo"], ["/help", "Product guide"],
   ] as const;
   for (const [path, title] of routes) {
     await page.goto(path);

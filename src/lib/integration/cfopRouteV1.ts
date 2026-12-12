@@ -160,12 +160,14 @@ async function parseRequest(request: NextRequest): Promise<CFOPRequestV1> {
 
 export function createCFOPPostHandlerV1(
   service: CFOPServicePortV1 = cfopServiceV1,
-  requestIdFactory: CFOPRequestIdFactoryV1 = createCFOPRequestIdV1
+  requestIdFactory: CFOPRequestIdFactoryV1 = createCFOPRequestIdV1,
+  canCompute: () => boolean = () => true,
 ): (request: NextRequest) => Promise<NextResponse> {
   return async (request: NextRequest): Promise<NextResponse> => {
     const requestId = requestIdFactory();
 
     try {
+      if (!canCompute()) throw new CFOPV1Error("SERVER_COMPUTATION_DISABLED");
       const parsed = await parseRequest(request);
       const result = service.execute(parsed, { signal: request.signal });
       const response: CFOPApiSuccessV1 = {

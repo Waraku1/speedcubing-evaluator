@@ -46,6 +46,7 @@ async function installScannerMocks(
     const scannerWindow = window as typeof window & {
       __scannerEvidence: ScannerEvidence;
       __releaseScannerDispose(): void;
+      __releaseScannerModel(): void;
     };
     const evidence: ScannerEvidence = {
       getUserMediaCalls: 0,
@@ -324,7 +325,10 @@ async function installScannerMocks(
             generation,
             workerStartedToSessionCreateStartMs: 4,
           });
-          if (mockOptions.workerMode === "hold-model") return;
+          if (mockOptions.workerMode === "hold-model") {
+            scannerWindow.__releaseScannerModel = () => this.emit({ type: "MODEL_READY", generation });
+            return;
+          }
           nativeSetTimeout(() => {
             if (mockOptions.workerMode === "model-failure") {
               this.emit({
@@ -569,6 +573,9 @@ async function completeTwoPoseScan(page: Page): Promise<void> {
 }
 
 test.describe("C5R scanner acceptance contract", () => {
+  test.beforeEach(async ({context, baseURL}) => {
+    if (baseURL) await context.addCookies([{name:"aes-language", value:"en", url:baseURL}]);
+  });
   test("SC-01 Explicit Start / SC-02 Permission denied / SC-14 Manual fallback / PB-05", async ({
     page,
   }) => {
@@ -678,6 +685,15 @@ test.describe("C5R scanner acceptance contract", () => {
             workerTerminations: 1, workerDisposals: 0, trackStops: 1,
           });
         }
+        await page.evaluate(() => {
+          const view = window as typeof window & {
+            __releaseScannerModel(): void; __scannerEvidence: ScannerEvidence;
+          };
+          window.addEventListener("aes:scanner-exit", () => {
+            view.__releaseScannerModel();
+            sessionStorage.setItem("scanner-exit-evidence", JSON.stringify(view.__scannerEvidence));
+          }, {once: true});
+        });
         // Native navigation must be attempted even if the old worker will
         // never acknowledge a DISPOSE message.
         const navigation = page.waitForRequest(request =>
@@ -687,6 +703,15 @@ test.describe("C5R scanner acceptance contract", () => {
         await navigation;
         await expect(page).toHaveURL(url => url.pathname === destination);
         await expect(page.locator("main")).toBeVisible();
+        const exit = await page.evaluate(() => ({
+          evidence: JSON.parse(sessionStorage.getItem("scanner-exit-evidence") ?? "{}"),
+          handoff: sessionStorage.getItem("hca.scannerDraft.v1"),
+        }));
+        expect(exit.evidence).toMatchObject({
+          trackStops: 1, activeTracks: 0, activeWorkers: 0, workerTerminations: 1,
+          workerDisposals: 0, activeScannerTimers: 0, activeAnimationFrames: 0, storageWrites: 0,
+        });
+        expect(exit.handoff).toBeNull();
       });
     }
   }
@@ -936,6 +961,22 @@ test.describe("C5R scanner acceptance contract", () => {
     );
   });
 
+  test("Scanner departure discards a reviewed handoff waiting for worker cleanup", async ({page}) => {
+    await installScannerMocks(page, {delayDispose: true});
+    await page.goto("/detect");
+    await completeTwoPoseScan(page);
+    await page.getByRole("button", {name:"Use reviewed draft in evaluator"}).click();
+    await expect(page.locator("[data-handoff-busy]")).toHaveAttribute("data-handoff-busy","true");
+    await page.evaluate(() => {
+      window.addEventListener("aes:scanner-exit", () => {
+        (window as typeof window & {__releaseScannerDispose(): void}).__releaseScannerDispose();
+      }, {once: true});
+    });
+    await page.locator('header nav a[href="/solver"]').click();
+    await expect(page).toHaveURL(/\/solver$/);
+    expect(await page.evaluate(() => sessionStorage.getItem("hca.scannerDraft.v1"))).toBeNull();
+  });
+
   test("SC-13 Draft handoff storage failure preserves reviewed draft without navigation", async ({
     page,
   }) => {
@@ -959,7 +1000,27 @@ test.describe("C5R scanner acceptance contract", () => {
     });
   });
 
-  test("SC-17 Real-model smoke loads the audited model and WASM session", async ({
+  test("Scanner exits during a stalled model request", async ({page}) => {
+    await installCameraOnlyMock(page);
+    let release!: () => void;
+    const stalled = new Promise<void>(resolve => { release = resolve; });
+    await page.route("**/models/*.onnx", async route => {
+      await stalled;
+      await route.abort().catch(() => undefined);
+    });
+    await page.goto("/detect");
+    const modelRequest = page.waitForRequest("**/models/*.onnx");
+    await page.getByRole("button",{name:"Start camera"}).click();
+    await modelRequest;
+    await expect(page.locator('[data-scanner-state="MODEL_LOADING"]')).toBeVisible();
+    try {
+      await page.locator('header nav a[href="/solver"]').click();
+      await expect(page).toHaveURL(/\/solver$/);
+      await expect(page.getByRole("heading",{name:"CFOP Solver"})).toBeVisible();
+    } finally { release(); }
+  });
+
+  test("SC-17 Real-model smoke loads the pinned model and WASM session", async ({
     page,
   }) => {
     test.setTimeout(50_000);

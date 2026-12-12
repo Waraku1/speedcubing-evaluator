@@ -43,3 +43,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Approved Scanner builds stage the pinned model locally.
+/public/models/*.onnx

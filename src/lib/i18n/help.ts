@@ -27,7 +27,6 @@ export function helpForPath(path: string): readonly HelpTopic[] {
   if (path.startsWith("/detect")) return ["scanner", "input"];
   if (path.startsWith("/library")) return ["library", "playback", "storage"];
   if (path.startsWith("/saved") || path.startsWith("/logs")) return ["storage"];
-  if (path.startsWith("/research")) return ["models", "comparison"];
   if (path.startsWith("/demo")) return ["quick-start", "playback"];
   return ["quick-start", "input", "storage"];
 }

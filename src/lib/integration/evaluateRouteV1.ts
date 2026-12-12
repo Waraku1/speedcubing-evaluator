@@ -190,12 +190,14 @@ async function parseRequest(request: NextRequest): Promise<EvaluateRequestV1> {
 
 export function createEvaluatePostHandlerV1(
   service: EvaluateServicePortV1 = atomicDemandStopServiceV1,
-  requestIdFactory: RequestIdFactoryV1 = createServerRequestIdV1
+  requestIdFactory: RequestIdFactoryV1 = createServerRequestIdV1,
+  canCompute: () => boolean = () => true,
 ): (request: NextRequest) => Promise<NextResponse> {
   return async (request: NextRequest): Promise<NextResponse> => {
     const requestId = requestIdFactory();
 
     try {
+      if (!canCompute()) throw new EvaluateV1Error("SERVER_COMPUTATION_DISABLED");
       const parsed = await parseRequest(request);
       const result = await service.execute(parsed, {
         signal: request.signal,

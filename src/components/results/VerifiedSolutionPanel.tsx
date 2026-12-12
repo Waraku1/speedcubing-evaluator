@@ -1,20 +1,22 @@
 import { Text } from "@/components/i18n/Locale";
 import type { UiSolutionV1 } from "../../lib/ui/evaluateUiTypesV1";
 
+import { LocalSave } from "@/components/library/LocalSave";
+import { newSolutionRecord } from "@/lib/local-library/records";
 import { SaveProcedureControls } from "../procedures/SaveProcedureControls";
 import { ResultDisclosure } from "./ResultDisclosure";
 import styles from "./results.module.css";
 
 type VerifiedSolutionPanelProps = Readonly<{
   facelets: string;
-  showSaveProcedure: boolean;
+  liveSource?: "browser" | "server-compatibility";
   solution: UiSolutionV1;
   solverDurationMs: number;
 }>;
 
 export function VerifiedSolutionPanel({
   facelets,
-  showSaveProcedure,
+  liveSource,
   solution,
   solverDurationMs,
 }: VerifiedSolutionPanelProps) {
@@ -58,13 +60,11 @@ export function VerifiedSolutionPanel({
         </div>
       </dl>
 
-      {showSaveProcedure ? (
-        <SaveProcedureControls
-          facelets={facelets}
-          moves={solution.moves}
-          suggestedLabel="Verified solution"
-        />
-      ) : null}
+      {liveSource && <>
+        <LocalSave label="release.localSolution" create={() =>
+          newSolutionRecord(facelets, "pll", solution.moves, "Verified solution", liveSource)} />
+        <SaveProcedureControls facelets={facelets} moves={solution.moves} suggestedLabel="Verified solution" />
+      </>}
 
       <ResultDisclosure label="solution technical details">
         <dl className={styles.technicalList}>

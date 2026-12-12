@@ -1,5 +1,29 @@
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import type { NextConfig } from "next";
+import { SCANNER_MODEL_V1 } from "./src/lib/release/scannerAsset";
+
+function scannerRelease() {
+  const enabled = process.env.AES_SCANNER_DISTRIBUTION === "1";
+  const publicDir = join(process.cwd(), "public");
+  const models = readdirSync(publicDir, {recursive: true, encoding: "utf8"})
+    .map(path => path.replaceAll("\\", "/"))
+    .filter(path => /\.onnx(?:[._-]|$)/i.test(path));
+  const expected = SCANNER_MODEL_V1.url.slice(1);
+  if (models.some(path => !enabled || path !== expected)) {
+    throw new Error("Public ONNX files are excluded unless an approved Scanner build stages only its pinned model.");
+  }
+  if (enabled) {
+    const model = readFileSync(join(publicDir, expected));
+    if (model.length !== SCANNER_MODEL_V1.bytes ||
+        createHash("sha256").update(model).digest("hex") !== SCANNER_MODEL_V1.sha256) {
+      throw new Error("The staged Scanner model does not match the pinned asset.");
+    }
+  }
+  return enabled ? "1" : "0";
+}
 
 function sourceCommit() {
   const supplied = process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.GIT_COMMIT_SHA;
@@ -10,7 +34,10 @@ function sourceCommit() {
 
 const nextConfig: NextConfig = {
   /* config options here */
-  env: { NEXT_PUBLIC_AES_BUILD_COMMIT: sourceCommit() },
+  env: {
+    NEXT_PUBLIC_AES_BUILD_COMMIT: sourceCommit(),
+    NEXT_PUBLIC_AES_SCANNER_ENABLED: scannerRelease(),
+  },
   reactCompiler: false,
   serverExternalPackages: ["cubejs"],
 };

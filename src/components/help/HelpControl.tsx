@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { useLocale } from "@/components/i18n/Locale";
+import { scannerAvailable } from "@/lib/release/scannerAsset";
 import { helpForPath, helpSections, helpTitleKeys } from "@/lib/i18n/help";
 import "./help.css";
 
@@ -40,7 +41,7 @@ export function HelpControl({ path }: { path: string }) {
     };
   }, [open]);
 
-  const sections = helpForPath(path).map(topic => helpSections.find(section => section.id === topic)!);
+  const sections = helpForPath(path).filter(topic => scannerAvailable || topic !== "scanner").map(topic => helpSections.find(section => section.id === topic)!);
   return <>
     <button ref={button} className="header-help" type="button" aria-label={t("guide.open")}
       aria-expanded={open} aria-controls={dialogId} onClick={() => setOpen(value => !value)}>{t("nav.help")}</button>
