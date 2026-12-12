@@ -1088,7 +1088,7 @@ test.describe("C5R scanner acceptance contract", () => {
     try {
       await page.locator('header nav a[href="/solver"]').click();
       await expect(page).toHaveURL(/\/solver$/);
-      await expect(page.getByRole("heading",{name:"Solver"})).toBeVisible();
+      await expect(page.getByRole("heading",{name:"Solver",exact:true})).toBeVisible();
     } finally { release(); }
   });
 

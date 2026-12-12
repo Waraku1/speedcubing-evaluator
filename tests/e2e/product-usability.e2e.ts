@@ -39,7 +39,9 @@ test("unifies navigation and keeps English headings and the editor in both local
   await expect(page.getByRole("button",{name:"Run evaluation",exact:true})).toBeVisible();
   await page.goto("/help");
   await expect(page.getByRole("heading",{name:"Product Guide",exact:true})).toBeVisible();
-  expect(await page.locator('img[src^="/guide/"]').count()).toBeGreaterThanOrEqual(5);
+  const gallery = await page.locator('img[src^="/guide/"]').evaluateAll(images => images.map(image => image.getAttribute("src")!));
+  expect(gallery.length).toBeGreaterThanOrEqual(5);
+  for (const source of gallery) expect((await page.request.get(source)).status()).toBe(200);
 });
 
 test("Full Solve and Partial Solve replay locally and preserve the 3D controls", async ({page}) => {
@@ -77,6 +79,20 @@ test("analyzes entered algorithms and weights complete vectors without losing pl
   const table = page.getByRole("table",{name:"Retained candidates"});
   await expect(table).toBeVisible();
   await expect(table.getByText("UNKNOWN",{exact:true}).first()).toBeVisible();
+  const sort = page.getByRole("combobox",{name:"Sort by",exact:true});
+  const direction = page.getByRole("combobox",{name:"Direction",exact:true});
+  const metrics = await sort.locator("option").evaluateAll(options => options.map(option => (option as HTMLOptionElement).value));
+  for (const [index,metric] of metrics.entries()) {
+    await sort.selectOption(metric);
+    for (const order of ["ascending","descending"]) {
+      await direction.selectOption(order);
+      const cells = await table.locator(`tbody tr > td:nth-child(${index + 2})`).allTextContents();
+      const values = cells.filter(value => value !== "UNKNOWN").map(Number);
+      expect(values).toEqual([...values].sort((a,b) => order === "ascending" ? a - b : b - a));
+      expect(cells.slice(values.length)).toEqual(cells.slice(values.length).map(() => "UNKNOWN"));
+    }
+  }
+  await sort.selectOption("turnCount");
   await page.getByRole("combobox",{name:"Direction",exact:true}).selectOption("descending");
   await expect(table.getByRole("rowheader").first()).toHaveText("R U R'");
   await table.getByRole("row").filter({has:page.getByText("R U R'",{exact:true})}).getByRole("button",{name:"Replay and analyse"}).click();
@@ -94,6 +110,8 @@ test("analyzes entered algorithms and weights complete vectors without losing pl
   await expect(page.getByRole("heading",{name:"Algorithm Analysis",exact:true})).toBeVisible();
   await expect(page.getByTestId("current-step")).toContainText("1 /");
   await page.getByRole("button",{name:"English",exact:true}).click();
+  await page.setViewportSize({width:320,height:800});
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await page.getByRole("button",{name:"Run evaluation",exact:true}).click();
   const report = page.getByTestId("result-shell");
   await expect(report.getByRole("heading",{name:"Domain Demand",exact:true})).toBeVisible({timeout:30_000});
