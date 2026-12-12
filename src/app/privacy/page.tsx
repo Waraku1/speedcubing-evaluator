@@ -1,6 +1,6 @@
 import { Text } from "@/components/i18n/Locale";
 import { NoticePage } from "@/components/notices/NoticePage";
-import { scannerAvailable } from "@/lib/release/scannerAsset";
+import { scannerAvailable, scannerModelBundled } from "@/lib/release/scannerAsset";
 import { serverComputationEnabled } from "@/lib/release/serverComputation";
 
 export const metadata = { title: "プライバシー | AES" };
@@ -19,5 +19,6 @@ export default function PrivacyPage() {
 
     <h2><Text id="nav.scanner" /></h2>
     <p><Text id={scannerAvailable ? "privacy.scannerEnabled" : "release.scannerUnavailable"} /></p>
+    {scannerAvailable && !scannerModelBundled && <p><Text id="release.scannerLocalModel" /></p>}
   </NoticePage>;
 }
