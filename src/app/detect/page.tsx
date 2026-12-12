@@ -1,5 +1,7 @@
 import { Text } from "@/components/i18n/Locale";
 import type { Metadata } from "next";
+import Link from "next/link";
+import { scannerAvailable } from "@/lib/release/scannerAsset";
 
 import { ScannerController } from "../../components/scanner/ScannerController";
 import { WorkbenchHeader } from "../../components/workbench/WorkbenchHeader";
@@ -9,7 +11,7 @@ import styles from "../../components/scanner/scanner.module.css";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Scanner · AES",
-  description: "カメラで 2 つの持ち方を撮影し、すべてのステッカーを確認してから下書きを使用します。",
+  description: "AES Scanner",
 };
 
 export default async function DetectPage() {
@@ -20,9 +22,9 @@ export default async function DetectPage() {
     <main className="app-main" id="scanner-main" tabIndex={-1}>
       <header className={styles.pageIntro}>
         <h1><Text id="ui.scanner" /></h1>
-        <p><Text id="ui.scanIntro" /></p>
+        <p><Text id={scannerAvailable ? "ui.scanIntro" : "release.scannerUnavailable"} /></p>
       </header>
-      <div><ScannerController /></div>
+      {scannerAvailable ? <ScannerController /> : <Link href="/"><Text id="ui.manualEntryLink" /></Link>}
     </main>
   </>;
 }

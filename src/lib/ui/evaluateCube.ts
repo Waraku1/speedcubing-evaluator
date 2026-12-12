@@ -48,6 +48,7 @@ const SERVER_ERROR_CONTRACT: Readonly<
   METHOD_NOT_ALLOWED: { stage: "REQUEST", retryable: false },
   INVALID_CUBE_STATE: { stage: "VALIDATION", retryable: false },
   UNSOLVABLE_CUBE: { stage: "VALIDATION", retryable: false },
+  SERVER_COMPUTATION_DISABLED: { stage: "REQUEST", retryable: false },
   SOLVER_UNAVAILABLE: { stage: "SOLVER", retryable: true },
   SOLVER_TIMEOUT: { stage: "SOLVER", retryable: true },
   SOLUTION_VERIFICATION_FAILED: { stage: "VERIFICATION", retryable: true },
@@ -79,6 +80,12 @@ const PUBLIC_ERROR_PRESENTATIONS: Readonly<
       "The server determined that this sticker arrangement is not a physically solvable 3x3x3 cube.",
     retryable: false,
     focus: "CUBE_VALIDATION",
+  },
+  SERVER_COMPUTATION_DISABLED: {
+    title: "Server computation disabled",
+    explanation: "Use the browser workbench.",
+    retryable: false,
+    focus: "ERROR_SUMMARY",
   },
   SOLVER_UNAVAILABLE: {
     title: "Solver unavailable",

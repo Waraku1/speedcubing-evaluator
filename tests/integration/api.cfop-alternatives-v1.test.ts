@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as routeModule from "../../src/app/api/cfop/alternatives/route";
 import { GET, POST } from "../../src/app/api/cfop/alternatives/route";
@@ -74,6 +74,9 @@ async function errorBody(response: Response): Promise<CFOPAlternativesApiErrorV1
 function handlerFor(service: CFOPAlternativesServiceV1) {
   return createCFOPAlternativesPostHandlerV1(service, () => REQUEST_ID);
 }
+
+beforeEach(() => { vi.stubEnv("AES_SERVER_COMPUTATION", "1"); });
+afterEach(() => { vi.unstubAllEnvs(); });
 
 describe("POST /api/cfop/alternatives", () => {
   it("exports only supported App Router symbols", () => {

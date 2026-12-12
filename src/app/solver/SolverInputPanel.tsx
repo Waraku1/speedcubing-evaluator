@@ -9,6 +9,7 @@ import { CubeNetEditor } from "@/components/cube/CubeNetEditor";
 import { assertPhysicallySolvableCubeFaceletsV1 } from "@/lib/cube/cubeFaceletValidationV1";
 import { centerKey } from "@/lib/goal-search/physical";
 import { validateCubeDraftV1, updateCubeDraftTokenV1, type CubeDraftTokenV1 } from "@/lib/ui/cubeDraftV1";
+import { scannerAvailable } from "@/lib/release/scannerAsset";
 import { generateScramble, type SolverInput, type SolverMethod } from "@/lib/ui/solverInput";
 
 export type InputMode = "scramble" | "editor" | "scanner" | "facelets";
@@ -48,7 +49,7 @@ export function SolverInputPanel({ method, draft, onChange, disabled }: {
     <div className="panel-heading"><h2 id="solver-input-title"><Text id="ui.cubeInput" /></h2><p><Text id="ui.basisPrefix" />{" "}{basisLabel}</p></div>
     <fieldset className="solver-inputs" disabled={disabled}>
       <legend className="sr-only"><Text id="ui.inputMode" /></legend>
-      <div className="input-modes">{modes.map(([id]) => <label key={id}>
+      <div className="input-modes">{modes.filter(([id]) => id !== "scanner" || scannerAvailable || draft.entry === id).map(([id]) => <label key={id}>
         <input type="radio" name="solver-input-mode" value={id} checked={draft.entry === id} onChange={() => {
           setError(""); setPreview(null); onChange({ entry: id });
         }} /><span>{localize(`copy.input.${id}`)}</span>
@@ -91,7 +92,7 @@ export function SolverInputPanel({ method, draft, onChange, disabled }: {
       </div>)}
       {draft.entry === "scanner" && <div className="solver-note">
         <p><Text id="ui.scannerHandoff" /></p>
-        <Link href="/detect" prefetch={false}><Text id="ui.openScanner" /></Link>
+        {scannerAvailable && <Link href="/detect" prefetch={false}><Text id="ui.openScanner" /></Link>}
       </div>}
       {draft.entry === "facelets" && <>
         <label><span><Text id="ui.facelets" /></span><textarea data-testid="state-string-input" rows={3} spellCheck={false}

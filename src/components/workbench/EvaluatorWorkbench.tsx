@@ -18,6 +18,7 @@ import {
   createInitialWorkbenchStateV1,
   workbenchReducerV1,
 } from "../../lib/ui/workbenchStateV1";
+import { scannerAvailable } from "@/lib/release/scannerAsset";
 import { recordSearch } from "@/lib/local-library/storage";
 import { evaluateLocally } from "@/lib/local-compute/evaluateClient";
 import { consumeScannerDraftHandoffV1 } from "../../lib/ui/scannerDraftHandoffV1";
@@ -33,7 +34,7 @@ type ActiveOperation = Readonly<{
   operation: EvaluateCubeOperationV1;
 }>;
 
-export function EvaluatorWorkbench() {
+export function EvaluatorWorkbench({ allowServerComputation }: { allowServerComputation: boolean }) {
   const { t: localize } = useLocale();
   const [state, dispatch] = useReducer(
     workbenchReducerV1,
@@ -133,7 +134,7 @@ export function EvaluatorWorkbench() {
     epochRef.current = epoch;
     const started = performance.now();
     const facelets = serializeCubeDraftV1(state.draft);
-    const operation = serverMode ? evaluateCube({facelets}) : evaluateLocally(facelets);
+    const operation = allowServerComputation && serverMode ? evaluateCube({facelets}) : evaluateLocally(facelets);
     operationRef.current = { epoch, operation };
     dispatch({ type: "BEGIN_SUBMIT", epoch });
 
@@ -218,25 +219,23 @@ export function EvaluatorWorkbench() {
         validationRef={validationRef}
         />
 
-        <section aria-labelledby="acquisition-heading" className={styles.acquisitionPanel}>
+        {scannerAvailable && <section aria-labelledby="acquisition-heading" className={styles.acquisitionPanel}>
           <div>
-            <p className={styles.stepLabel}><Text id="ui.optionalInput" /></p>
             <h2 id="acquisition-heading"><Text id="ui.cameraDraft" /></h2>
             <p><Text id="ui.cameraDraftNote" /></p>
           </div>
           <Link className={styles.scannerLink} href="/detect" prefetch={false}><Text id="ui.openCamera" /></Link>
-        </section>
+        </section>}
 
         <section aria-labelledby="submit-heading" className={styles.actionPanel}>
-        <div className={styles.sectionHeading}>
-          <div>
-            <p className={styles.stepLabel}><Text id="ui.stepTwo" /></p>
-            <h2 id="submit-heading"><Text id={serverMode ? "ui.serverAnalysis" : "local.analysisHeading"} /></h2>
-          </div>
-        </div>
-        <p className={styles.sectionIntro}><Text id={serverMode ? "ui.serverAnalysisNote" : "local.analysisIntro"} /></p>
-        <label><input type="checkbox" disabled={submitting} checked={serverMode}
-          onChange={event => setServerMode(event.target.checked)} /> <Text id="local.serverCompatibility" /></label>
+        <h2 className={styles.sectionHeading} id="submit-heading">
+          <Text id={serverMode ? "ui.serverAnalysis" : "local.analysisHeading"} />
+        </h2>
+        {allowServerComputation ? <>
+          <p className={styles.sectionIntro}><Text id={serverMode ? "ui.serverAnalysisNote" : "local.analysisIntro"} /></p>
+          <label><input type="checkbox" disabled={submitting} checked={serverMode}
+            onChange={event => setServerMode(event.target.checked)} /> <Text id="local.serverCompatibility" /></label>
+        </> : <p className={styles.sectionIntro}><Text id="release.computeDisabled" /></p>}
 
         <div className={styles.utilityActions}>
           {ready && !submitting && (
@@ -355,9 +354,9 @@ export function EvaluatorWorkbench() {
             return newAnalysisRecord(serializeCubeDraftV1(state.draft), evaluationDocument(result), "DomainDemandV1",
               result.requestId.startsWith("browser-") ? "browser" : "server-compatibility");
           }} />
-          <details><summary><Text id="local.saveAccount" /></summary>
+          {allowServerComputation && <details><summary><Text id="local.saveAccount" /></summary>
             <SaveAnalysisControls facelets={serializeCubeDraftV1(state.draft)} />
-          </details>
+          </details>}
         </div>
       ) : null}
     </div>

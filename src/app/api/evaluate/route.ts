@@ -3,9 +3,11 @@ import {
   createMethodNotAllowedHandlerV1,
 } from "../../../lib/integration/evaluateRouteV1";
 
+import { serverComputationEnabled } from "../../../lib/release/serverComputation";
+
 export const runtime = "nodejs";
 
-export const POST = createEvaluatePostHandlerV1();
+export const POST = createEvaluatePostHandlerV1(undefined, undefined, serverComputationEnabled);
 
 const methodNotAllowed = createMethodNotAllowedHandlerV1();
 

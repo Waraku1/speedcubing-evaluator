@@ -212,6 +212,7 @@ test("cloud record routes still require account access", async ({page, request})
 });
 
 test("Evaluate reaches the compatibility API only after opt-in", async ({page}) => {
+  test.skip(process.env.AES_EXPECT_COMPATIBILITY !== "1", "Requires a server started with AES_SERVER_COMPUTATION=1.");
   const requests: string[] = [];
   page.on("request", request => {
     if (new URL(request.url()).pathname === "/api/evaluate") requests.push(request.method());

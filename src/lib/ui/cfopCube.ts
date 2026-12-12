@@ -25,6 +25,7 @@ const SERVER_ERROR_CONTRACT: Readonly<
   UNSUPPORTED_INPUT_MODE: { stage: "VALIDATION", retryable: false },
   INVALID_CUBE_STATE: { stage: "VALIDATION", retryable: false },
   UNSOLVABLE_CUBE: { stage: "VALIDATION", retryable: false },
+  SERVER_COMPUTATION_DISABLED: { stage: "REQUEST", retryable: false },
   CFOP_UNAVAILABLE: { stage: "CFOP", retryable: true },
   CFOP_VERIFICATION_FAILED: { stage: "VERIFICATION", retryable: true },
   INTERNAL_FAILURE: { stage: "INTERNAL", retryable: false },
@@ -84,6 +85,11 @@ const ERROR_PRESENTATIONS: Readonly<
   UNSOLVABLE_CUBE: {
     title: "Cube state is not solvable",
     explanation: "The facelets do not describe a physically solvable 3x3x3 cube.",
+    retryable: false,
+  },
+  SERVER_COMPUTATION_DISABLED: {
+    title: "Server computation disabled",
+    explanation: "Use the browser workbench.",
     retryable: false,
   },
   CFOP_UNAVAILABLE: {

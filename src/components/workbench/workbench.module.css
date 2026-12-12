@@ -14,8 +14,6 @@
   gap: 24px;
 }
 
-.eyebrow,
-.stepLabel,
 .errorCode {
   margin: 0 0 4px;
   color: var(--ui-accent);
@@ -39,17 +37,11 @@
 
 .brandBlock { flex: none; }
 
-.primaryNav, .toolLinks, .researchLinks, .recordLinks {
+.primaryNav {
   display: flex;
   min-width: 0;
   align-items: center;
   gap: 4px;
-}
-
-.researchLinks, .recordLinks {
-  border-inline-start: 1px solid #617582;
-  margin-inline-start: 8px;
-  padding-inline-start: 12px;
 }
 
 .primaryNav a {
@@ -83,8 +75,6 @@
   --ui-subtle: #334956;
   --ui-border-strong: #8ea4b4;
 }
-
-.accountLabel { color: var(--ui-muted); font-size: 12px; font-weight: 700; }
 
 .workbench {
   display: grid;
@@ -154,27 +144,9 @@
 }
 
 .sectionHeading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.sectionHeading h2 {
   margin: 0;
   font-size: 20px;
   line-height: 1.3;
-}
-
-.manualBadge {
-  flex: none;
-  padding: 5px 9px;
-  border: 1px solid var(--ui-border);
-  border-radius: 999px;
-  background: var(--ui-subtle);
-  color: var(--ui-muted);
-  font-size: 12px;
-  font-weight: 700;
 }
 
 .sectionIntro {
@@ -303,7 +275,7 @@
   margin-top: 12px;
 }
 
-@media (max-width: 1050px) {
+@media (max-width: 760px) {
   .headerInner { flex-wrap: wrap; padding: 8px 24px; gap: 2px 16px; }
   .primaryNav { order: 3; width: 100%; flex-wrap: wrap; }
   .accountRow { margin-left: auto; }
@@ -311,10 +283,8 @@
 
 @media (max-width: 479px) {
   .headerInner { padding: 8px 16px; }
-  .accountLabel { display: none; }
   .primaryNav { gap: 0 4px; font-size: .875rem; }
   .primaryNav a { padding-inline: 8px; }
-  .researchLinks, .recordLinks { margin-inline-start: 0; padding-inline-start: 0; border-inline-start: 0; }
 
   .inputPanel,
   .actionPanel,
@@ -346,11 +316,23 @@
 .languages button:first-child { border-radius: 6px 0 0 6px; }
 .languages button:last-child { border-radius: 0 6px 6px 0; }
 .languages button[aria-pressed="true"] { color: #172b36; background: #d6edf4; }
-@media (min-width: 1051px) {
+@media (min-width: 761px) {
   .headerInner { gap: 12px; }
   .primaryNav a { padding-inline: 8px; }
 }
 @media (max-width: 479px) {
   .headerInner { column-gap: 5px; }
   .accountRow { gap: 5px; }
+}
+
+
+@media (min-width: 1024px) {
+  .inputComposition {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(290px, 33%);
+    align-items: start;
+  }
+  .inputPanel { border-bottom: 0; }
+  .actionPanel { border-inline-start: 1px solid var(--ui-border); }
+  .acquisitionPanel { grid-column: 1 / -1; grid-row: 2; border-top: 1px solid var(--ui-border); border-bottom: 0; }
 }

@@ -2,7 +2,6 @@
 import { Text } from "@/components/i18n/Locale";
 
 import Link from "next/link";
-import { signIn } from "next-auth/react";
 import { useId, useState } from "react";
 
 import type { MoveV1 } from "../../types/solver-v1";
@@ -39,21 +38,7 @@ export function SaveProcedureControls({
   const [error, setError] = useState<string | null>(null);
   const characterCount = Array.from(label.trim()).length;
 
-  if (!authenticated) {
-    return (
-      <div className={styles.saveControl} data-testid="save-procedure-control">
-        <p className={styles.saveTitle}><Text id="ui.saveProcedure" /></p>
-        <p className={styles.saveCopy}><Text id="ui.procedureSignIn" /></p>
-        <div className={styles.actions}>
-          <button
-            className={styles.secondaryButton}
-            onClick={() => void signIn("github", { callbackUrl: "/" })}
-            type="button"
-          ><Text id="ui.signInSaveProcedure" /></button>
-        </div>
-      </div>
-    );
-  }
+  if (!authenticated) return null;
 
   async function save(): Promise<void> {
     if (status === "SAVING" || characterCount > 120) return;
@@ -84,8 +69,8 @@ export function SaveProcedureControls({
   }
 
   return (
-    <div className={styles.saveControl} data-testid="save-procedure-control">
-      <p className={styles.saveTitle}><Text id="ui.saveProcedure" /></p>
+    <details className={styles.saveControl} data-testid="save-procedure-control">
+      <summary><Text id="release.saveCloudProcedure" /></summary>
       <p className={styles.saveCopy}><Text id="ui.procedureMetrics" /></p>
       <label className={styles.field} htmlFor={labelId}><Text id="ui.optionalLabel" /><input
           aria-describedby={`${labelId}-count`}
@@ -123,6 +108,6 @@ export function SaveProcedureControls({
           </p>
         ) : null}
       </div>
-    </div>
+    </details>
   );
 }
