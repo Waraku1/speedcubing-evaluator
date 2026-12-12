@@ -5,7 +5,7 @@ import { useLocale } from "@/components/i18n/Locale";
 import type { CubeFace, ExecutionMove } from "@/lib/cube/executionNotation";
 import { coloredStickers, spatialTurn, stickerColors } from "@/lib/ui/spatialPlayback";
 
-const neutral = { pitch: -26, yaw: -33 };
+const neutral = { pitch: -25, yaw: -34 };
 const faceRotation = { U: "rotateX(90deg)", D: "rotateX(-90deg)", F: "", B: "rotateY(180deg)", R: "rotateY(90deg)", L: "rotateY(-90deg)" };
 const cssAxes = ["rotateX", "rotateY", "rotateZ"];
 
@@ -56,6 +56,8 @@ export default function SpatialCube({ state, frame, move, duration, label, posit
       </div>
     </div>
     <div className="playback-toolbar"><small id={instructions}>{t("playback.orbit")}</small>
+      <button type="button" onClick={() => rotate(-90,0)} aria-label={t("execution.left")}>↶</button>
+      <button type="button" onClick={() => rotate(90,0)} aria-label={t("execution.right")}>↷</button>
       <button type="button" onClick={() => setCamera(neutral)}>{t("playback.camera")}</button></div>
   </div>;
 }

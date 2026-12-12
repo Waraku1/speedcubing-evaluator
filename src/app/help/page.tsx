@@ -10,12 +10,16 @@ export const dynamic = "force-dynamic";
 export const metadata = {title:"Product Guide | AES"};
 
 const topics: readonly {id:QuickTopic; title:string; image?:string; width?:number; height?:number}[] = [
-  {id:"input",title:"Cube Input",image:"input",width:1000,height:750},
+  {id:"net",title:"Net Editor",image:"net",width:624,height:733},
+  {id:"input",title:"Face Editor",image:"input",width:478,height:490},
   {id:"scanner",title:"Scanner Capture and Review",image:"scanner",width:1000,height:750},
-  {id:"search",title:"Full Solve and Stage Search",image:"search",width:1000,height:750},
-  {id:"comparison",title:"Candidate Comparison",image:"comparison",width:1000,height:750},
-  {id:"playback",title:"Playback",image:"playback",width:1000,height:750},
-  {id:"library",title:"Library and Backups",image:"library",width:1000,height:750},
+  {id:"search",title:"Full Solve and Stage Search",image:"search",width:672,height:574},
+  {id:"comparison",title:"Candidate Comparison",image:"comparison",width:525,height:815},
+  {id:"execution",title:"Execution Variants",image:"execution",width:476,height:749},
+  {id:"segments",title:"Segment Practice",image:"segments",width:476,height:405},
+  {id:"inspection",title:"2D Inspection",image:"inspection",width:476,height:680},
+  {id:"playback",title:"3D Playback",image:"playback",width:476,height:630},
+  {id:"library",title:"Library and Backups",image:"library",width:1216,height:750},
 ];
 
 export default async function Help() {
@@ -25,7 +29,7 @@ export default async function Help() {
     <WorkbenchHeader authUser={await getAuthUserV1()} callbackUrl="/help" />
     <main className="app-main help-guide" id="guide-main" tabIndex={-1}>
       <h1>Product Guide</h1>
-      <nav aria-label="Guide topics">{visible.map(({id,title}) => <a key={id} href={`#${id}`}>{title}</a>)}
+      <nav aria-labelledby="guide-topics"><span id="guide-topics" className="sr-only"><Text id="execution.guideTopics" /></span>{visible.map(({id,title}) => <a key={id} href={`#${id}`}>{title}</a>)}
         <Link href="/demo">Guided Demo</Link></nav>
       {visible.map(({id,title,image,width,height}) => <section key={id} id={id}>
         <h2>{title}</h2>

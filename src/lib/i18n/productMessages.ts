@@ -356,7 +356,7 @@ export const productMessages = {
   "ui.saveThisAnalysis": ["この分析を保存", "Save this analysis"],
   "ui.saving": ["保存中…", "Saving…"],
   "ui.savingProcedure": ["手順を保存中…", "Saving procedure…"],
-  "ui.scanIntro": ["2 つの持ち方でキューブを撮影します。読み取りは端末内で行い、全ステッカーを確認したあと Evaluate に戻ります。", "Capture the cube from two holds. Scanning happens on your device. Review every sticker before opening the draft in Solver."],
+  "ui.scanIntro": ["2 つの持ち方でキューブを撮影します。読み取りは端末内で行い、全ステッカーを確認したあと Solver に移ります。", "Capture the cube from two holds. Scanning happens on your device. Review every sticker before opening the draft in Solver."],
   "ui.scanner": ["スキャナー", "Scanner"],
   "ui.scannerHandoff": ["2 つの持ち方で撮影し、全ステッカーを確認します。Evaluate に戻ったらキューブを Solver に転送できます。", "Scan two holds and review all stickers. Back in Evaluate, send the cube to Solver."],
   "ui.scannerLink": ["Scanner →", "Scanner →"],

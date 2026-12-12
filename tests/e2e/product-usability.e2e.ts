@@ -54,6 +54,12 @@ test("Full Solve and Partial Solve replay locally and preserve the 3D controls",
   await expect(solve).toBeEnabled({timeout:35_000});
   const solution = (await page.getByTestId("moves-display").innerText()).trim();
   expect(applyMoves(fixture,solution.split(" ") as Move[])).toBe(SOLVED_STATE);
+  await expect(page.getByRole("button",{name:"3D",exact:true})).toHaveAttribute("aria-pressed","true");
+  await expect(page.getByTestId("spatial-cube").locator("[data-color]")).toHaveCount(54);
+  await expect(page.locator("[data-playback-group]").first()).toBeVisible();
+  await expect(page.locator("[data-playback-group] .playback-tokens button")).toHaveCount(solution.split(/\s+/).length);
+  await page.getByRole("button",{name:"2D",exact:true}).click();
+  await expect(page.getByRole("button",{name:"2D",exact:true})).toHaveAttribute("aria-pressed","true");
   await page.getByRole("button",{name:"3D",exact:true}).click();
   await expect(page.getByTestId("spatial-cube").locator("[data-color]")).toHaveCount(54);
   await page.getByRole("button",{name:"Last",exact:true}).click();
@@ -148,5 +154,123 @@ test("keeps progressive selection pinned and runs the existing Roux and ZZ goals
     await expect(page.getByTestId("method-proof")).toContainText("Proven shortest",{timeout:35_000});
     await expect(results.getByRole("table",{name:"Retained candidates"})).toBeVisible();
   }
+  expect(blocked).toEqual([]);
+});
+
+test("verified Y variants retain playback, trace boundaries and segment practice across reload",async ({page,browser},info) => {
+  test.setTimeout(75000);
+  const blocked = await localOnly(page);
+  await page.goto(`/solver?facelets=${fixture}`);
+  await page.getByRole("button",{name:"English",exact:true}).click();
+  await page.getByRole("button",{name:/^Solve ·/}).click();
+  await expect(page.getByTestId("complete-candidate")).toHaveCount(4,{timeout:35000});
+  await expect(page.getByTestId("execution-variant")).toHaveCount(0);
+  const original = await page.getByTestId("moves-display").innerText();
+  await page.getByRole("button",{name:"Generate Y variants"}).click();
+  await expect(page.getByTestId("moves-display")).toHaveText(original);
+  await expect(page.getByTestId("execution-variant")).toHaveCount(4);
+  await page.getByTestId("execution-variant").first().click();
+  const selected = page.locator('.execution-table tr[data-selected="true"]');
+  await expect(selected).toContainText("UNKNOWN");
+  const rotation = page.locator('[data-rotation="true"]').first();
+  await rotation.click();
+  const global = Number(await rotation.getAttribute("data-global"));
+  const notation = (await page.getByTestId("moves-display").innerText()).split(" ");
+  const groups = await page.locator("[data-playback-group]").evaluateAll(nodes => nodes.map(node =>
+    [...node.querySelectorAll("button")].map(button => [button.textContent, Number(button.dataset.global), Number(button.dataset.local)])));
+  let index = 0;
+  for (const group of groups) for (const [offset,action] of group.entries()) {
+    expect(action).toEqual([notation[index],index+1,offset+1]);
+    index++;
+  }
+  expect(index).toBe(notation.length);
+  const state = Cube.fromString(fixture).move(notation.slice(0,global).join(" ")).asString();
+  await expect(page.getByTestId("playback-facelets")).toHaveText(state);
+  await page.getByLabel("Comparison model").selectOption("stateful");
+  await page.locator(".selected-analysis > summary").click();
+  await expect(page.locator(".selected-analysis .execution-trace")).toBeVisible();
+  await page.getByLabel("Sort complete candidates").selectOption("pareto");
+  await expect(page.locator(".execution-table tbody")).toContainText("Front");
+  await page.getByLabel("Sort complete candidates").selectOption("preference");
+  await page.getByLabel("Turns",{exact:true}).fill("2");
+  await page.getByLabel("Complete candidate direction").selectOption("descending");
+  await page.getByRole("button",{name:"日本語"}).click();
+  await expect(page.getByTestId("playback-facelets")).toHaveText(state);
+  await page.getByRole("button",{name:"English",exact:true}).click();
+  await page.getByRole("button",{name:"Last",exact:true}).click();
+  await expect(page.getByTestId("playback-facelets")).toHaveText(SOLVED_STATE);
+  const segment = page.getByTestId("cfop-segment").filter({hasText:/F2L B[LR]/}).filter({has:page.getByText("Save segment")}).first();
+  await segment.getByRole("button",{name:"Go to start"}).click();
+  await expect(segment.getByText("Continuous",{exact:true})).toBeVisible();
+  await expect(segment.getByText("Isolated",{exact:true})).toBeVisible();
+  const initial = await page.getByTestId("playback-facelets").innerText();
+  const moves = await segment.locator(".all-moves").innerText();
+  await segment.getByRole("button",{name:"Play segment"}).click();
+  await expect(page.getByTestId("playback-facelets")).toHaveText(Cube.fromString(initial).move(moves).asString(),{timeout:15000});
+  await expect(page.getByRole("button",{name:"Play",exact:true})).toBeVisible();
+  await segment.getByRole("button",{name:"Save segment"}).click();
+  await segment.getByRole("link",{name:"Open in Library"}).click();
+  await expect(page.getByRole("heading",{name:/Segment practice/})).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId("playback-facelets")).toHaveText(initial);
+  await page.getByRole("button",{name:"Last",exact:true}).click();
+  await expect(page.getByTestId("playback-facelets")).toHaveText(Cube.fromString(initial).move(moves).asString());
+  await page.getByRole("button",{name:"日本語"}).click();
+  await expect(page.getByTestId("playback-facelets")).toHaveText(Cube.fromString(initial).move(moves).asString());
+  await page.getByRole("button",{name:"English",exact:true}).click();
+  await page.getByText("Backup and restore",{exact:true}).click();
+  const download = page.waitForEvent("download");
+  await page.getByRole("button",{name:"Export local Library backup"}).click();
+  const file = info.outputPath("segment.json");
+  await (await download).saveAs(file);
+  const fresh = await browser.newContext();
+  try {
+    const restored = await fresh.newPage();
+    const remote = await localOnly(restored);
+    await restored.goto(new URL("/library",page.url()).href);
+    await restored.getByRole("button",{name:"English",exact:true}).click();
+    await restored.getByText("Backup and restore",{exact:true}).click();
+    await restored.locator('input[type="file"]').setInputFiles(file);
+    await expect(restored.getByText(/Added 1; kept 0/)).toBeVisible();
+    await restored.goto(page.url());
+    await expect(restored.getByTestId("playback-facelets")).toHaveText(initial);
+    expect(remote).toEqual([]);
+  } finally { await fresh.close(); }
+  expect(blocked).toEqual([]);
+});
+
+test("54 tokens replay exactly in 3D with reduced motion and switch to a net without CSS 3D", async ({page}) => {
+  const blocked = await localOnly(page);
+  const tokens = [..."URFDLBMESxyz", ...[..."URFDLB"].map(face => face + "w")]
+    .flatMap(base => ["","'","2"].map(suffix => base + suffix));
+  await page.emulateMedia({reducedMotion:"reduce"});
+  async function compare() {
+    await page.goto(`/solver?facelets=${fixture}`);
+    await page.getByRole("button",{name:"English",exact:true}).click();
+    await page.getByRole("button",{name:"Algorithm Analysis",exact:true}).click();
+    await page.getByLabel("Algorithms",{exact:true}).fill(tokens.join(" "));
+    await page.getByRole("button",{name:"Compare algorithms",exact:true}).click();
+  }
+  await compare();
+  const buttons = page.locator(".playback-tokens button");
+  await expect(buttons).toHaveCount(54);
+  const cube = Cube.fromString(fixture);
+  const stickers = page.locator(".verified-playback [data-index][data-color]");
+  await expect(stickers).toHaveCount(54);
+  for (const [index,token] of tokens.entries()) {
+    await buttons.nth(index).click();
+    cube.move(token[1] === "w" ? token[0].toLowerCase() + token.slice(2) : token);
+    await expect(page.getByTestId("playback-facelets")).toHaveText(cube.asString());
+    expect(await stickers.evaluateAll(nodes => nodes.map(node => node.getAttribute("data-color")).join(""))).toBe(cube.asString());
+  }
+  await page.addInitScript(() => {
+    const supports = CSS.supports.bind(CSS);
+    CSS.supports = (key:string,value?:string) => value === "preserve-3d" ? false
+      : value === undefined ? supports(key) : supports(key,value);
+  });
+  await compare();
+  await expect(page.locator(".verified-playback .cube-net i")).toHaveCount(54);
+  await page.getByRole("button",{name:"Last",exact:true}).click();
+  await expect(page.getByTestId("playback-facelets")).toHaveText(cube.asString());
   expect(blocked).toEqual([]);
 });

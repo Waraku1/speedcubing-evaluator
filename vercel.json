@@ -4,7 +4,8 @@
     "deploymentEnabled": {
       "fix/aes-scanner-navigation-recovery": false,
       "feat/aes-09c-release-integration": false,
-      "feat/aes-10-product-usability": false
+      "feat/aes-10-product-usability": false,
+      "feat/aes-11-execution-experience": false
     }
   }
 }

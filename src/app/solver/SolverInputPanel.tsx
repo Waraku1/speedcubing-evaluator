@@ -37,9 +37,9 @@ export function SolverInputPanel({ method, draft, onChange, disabled }: {
       setPreview(generateScramble(draft.scramble, draft, method));
       setPreviewFrame(frameKey);
       setError("");
-    } catch (cause) {
+    } catch {
       setPreview(null);
-      setError(cause instanceof Error ? cause.message : "スクランブルを確認してください。");
+      setError("execution.scramble");
     }
   }
 
@@ -104,7 +104,7 @@ export function SolverInputPanel({ method, draft, onChange, disabled }: {
         }}><option value="canonical"><Text id="ui.canonicalBasis" /></option><option value="spatial"><Text id="ui.spatialBasis" /></option></select>
       </label>}
     </fieldset>
-    {error && <p role="alert" className="error-message" data-testid="scramble-error">{error}</p>}
+    {error && <p role="alert" className="error-message" data-testid="scramble-error">{localize("execution.scramble")}</p>}
   </section>;
 }
 

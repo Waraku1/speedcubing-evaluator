@@ -16,7 +16,8 @@ import {
   type CanonicalPoseCaptureV1,
   type ScanPoseNumberV1,
 } from "../../lib/detect/scanPoseV1";
-import { reviewCapture } from "@/lib/detect/scannerCaptureV1";
+import { COLORS } from "../cube/CubeNet";
+import { capturePose, lifetimeMs, reviewCapture, type RecognizedSnapshot } from "@/lib/detect/scannerCaptureV1";
 import { scannerReturnPath, scannerReturnStorageKey } from "@/lib/ui/scannerReturn";
 import type { CubeDraftTokenV1, CubeDraftV1 } from "../../lib/ui/cubeDraftV1";
 import {
@@ -63,6 +64,18 @@ export function ScannerController({ returnId }: { returnId?: string }) {
   const [handoffBusy, setHandoffBusy] = useState(false);
   const [mirrored, setMirrored] = useState(false);
   const [diagnostics,setDiagnostics] = useState<ScanDiagnostics>();
+  const [mismatches,setMismatches] = useState<ScanPoseNumberV1[]>([]);
+  const [automatic, setAutomatic] = useState(false);
+  const [snapshot, setSnapshot] = useState<RecognizedSnapshot>();
+  const [expired, setExpired] = useState<RecognizedSnapshot>();
+  const [confirmed, setConfirmed] = useState(false);
+  useEffect(() => {
+    if (!snapshot) return;
+    const timer = setTimeout(() => setExpired(snapshot), Math.max(0, snapshot.at + lifetimeMs - performance.now()));
+    return () => clearTimeout(timer);
+  }, [snapshot]);
+  const stale = snapshot && snapshot === expired;
+  const displayed = stale ? undefined : snapshot;
   const [storageError, setStorageError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -93,8 +106,10 @@ export function ScannerController({ returnId }: { returnId?: string }) {
     if (leavingRef.current || videoRef.current === null || canvasRef.current === null) return;
     if (retake) delete captures.current[retake];
     else captures.current = {};
+    setMismatches(previous => retake ? previous.filter(pose => pose !== retake) : []);
     nextPoseRef.current = retake ?? 1;
     setNextPose(retake ?? 1);
+    setSnapshot(undefined);
     setDiagnostics(undefined);
     setReviewDraft(null);
     setAcceptedSamples(0);
@@ -116,6 +131,10 @@ export function ScannerController({ returnId }: { returnId?: string }) {
         }
       },
       onFrame: () => undefined,
+      onSnapshot: next => {
+        setSnapshot(next);
+        if (next.mismatch) setMismatches(previous => previous.includes(next.pose) ? previous : [...previous,next.pose]);
+      },
       onPoseProgress: (count) => setAcceptedSamples(count),
       onDiagnostics: setDiagnostics,
       onFacingMode: setMirrored,
@@ -148,7 +167,10 @@ export function ScannerController({ returnId }: { returnId?: string }) {
 
   function beginPose(): void {
     const pose = nextPoseRef.current;
-    if (!runtime().beginPose(pose)) return;
+    if (!runtime().beginPose(pose, automatic)) return;
+    setSnapshot(undefined);
+    setConfirmed(false);
+    setMismatches(previous => previous.filter(item => item !== pose));
     setAcceptedSamples(0);
     setState(pose === 1 ? "SCANNING_POSE_1" : "SCANNING_POSE_2");
     setMessage(
@@ -160,8 +182,9 @@ export function ScannerController({ returnId }: { returnId?: string }) {
 
   function finishReview(): void {
     finishing.current = true;
-    runtimeRef.current?.captureNow();
+    const accepted = runtimeRef.current?.captureNow(displayed);
     finishing.current = false;
+    if (isCapturing && !accepted) return;
     setReviewDraft(reviewCapture(captures.current));
     setState("REVIEW");
     setMessage("copy.reviewReady");
@@ -243,6 +266,7 @@ export function ScannerController({ returnId }: { returnId?: string }) {
       {state === "REVIEW" && reviewDraft !== null ? (
         <ScanReview
           busy={handoffBusy}
+          mismatch={mismatches.length > 0}
           initialDraft={reviewDraft}
           onCancel={cancelScanner}
           onUseDraft={useReviewedDraft}
@@ -259,9 +283,33 @@ export function ScannerController({ returnId }: { returnId?: string }) {
             onMirror={setMirrored}
             videoRef={videoRef}
           />
+          {canCapture && <label className={styles.auto}>
+            <input type="checkbox" checked={automatic} onChange={event => setAutomatic(event.target.checked)} />
+            Auto capture · 3
+          </label>}
+          {isCapturing && <section className={styles.snapshot} data-frame={displayed?.frame}
+            data-at={displayed?.at} data-generation={displayed?.generation} data-pose={nextPose}>
+            <h2>Pose {nextPose} · {automatic ? "Consensus" : "Snapshot"}</h2>
+            <div className={styles.faces}>
+              {Object.entries(displayed?.faces ?? capturePose(nextPose, [])).map(([face, tokens]) =>
+                <div key={face}><strong>{face}</strong><div className={styles.tiles} data-face={face} data-colors={tokens.join("")}>
+                  {tokens.map((color,index) => <span key={index} data-center={index === 4}
+                    style={{background:COLORS[color]}} aria-label={face + (index + 1) + " " + color}>
+                    {color === "N" ? "?" : index === 4 ? <b>{face}</b> : null}</span>)}
+                </div></div>)}
+            </div>
+            <p><Text id="scan.assigned" /> {displayed?.observedCenters ?? "—"}</p>
+            {stale && <p role="alert"><Text id="scan.expired" /></p>}
+            {!snapshot && <p><Text id="scan.none" /></p>}
+            {displayed?.mismatch && <label className={styles.auto}>
+              <input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />
+              <Text id="scan.confirm" />
+            </label>}
+          </section>}
           <ScannerStatus
             acceptedSamples={acceptedSamples}
             message={display(message)}
+            automatic={automatic}
             requiredSamples={SCANNER_RUNTIME_LIMITS_V1.samplesPerPose}
             diagnostics={diagnostics}
             state={state}
@@ -276,7 +324,7 @@ export function ScannerController({ returnId }: { returnId?: string }) {
               </button>
             ) : null}
             {isCapturing && <>
-              <button type="button" className={styles.primaryButton} onClick={() => runtimeRef.current?.captureNow()}>Capture now</button>
+              <button type="button" className={styles.primaryButton} onClick={() => runtimeRef.current?.captureNow(displayed)}>Capture now</button>
               <button type="button" className={styles.secondaryButton} onClick={beginPose}>Retake pose</button>
             </>}
             {state !== "CANCELLED" &&

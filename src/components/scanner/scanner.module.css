@@ -294,3 +294,19 @@
 
 .previewCanvas[data-mirrored="true"] { transform: scaleX(-1); }
 .mirrorToggle { display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; }
+
+.snapshot {background:white;border-radius:var(--radius-panel);padding:16px;}
+.snapshot h2 {font-size:1.1rem;}
+.auto {display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer;}
+.auto input {width:20px;height:20px;flex:none;}
+.faces {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;max-width:390px;margin:8px auto 16px;text-align:center;}
+.tiles {display:grid;grid-template-columns:repeat(3,1fr);gap:2px;background:#192333;padding:3px;border-radius:8px;}
+.tiles span {display:grid;place-items:center;aspect-ratio:1;border-radius:4px;color:white;}
+.tiles b {background:#17212b;color:white;border-radius:50%;width:1.5em;font-size:.8rem;}
+.scanner:has(.snapshot) .actions {position:sticky;bottom:0;background:var(--ui-canvas);padding-block:10px;z-index:2;}
+@media(min-width:850px) {
+ .scanner:has(.snapshot) {grid-template-columns:1.25fr 1fr;align-items:start;}
+ .scanner:has(.snapshot) .navigation {grid-column:1/-1;}
+ .scanner:has(.snapshot) .cameraPanel {grid-row:2/5;}
+ .scanner:has(.snapshot) .actions {grid-column:2;}
+}

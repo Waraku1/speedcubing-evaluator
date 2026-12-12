@@ -1,5 +1,6 @@
 "use client";
 
+import { CubePreview } from "@/components/playback/VerifiedPlayback";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -174,11 +175,11 @@ export default function SolverPage() {
         return;
       }
       if (query.has("scan")) {
-        setError(localize("product.scanExpired"));
+        setError("product.scanExpired");
         return;
       }
     } catch {
-      setError(localize("product.scanExpired"));
+      setError("product.scanExpired");
       return;
     }
     const example = findExample(query.get("example") ?? "");
@@ -191,7 +192,7 @@ export default function SolverPage() {
       assertPhysicallySolvableCubeFaceletsV1(transferred);
       setDraft(current => ({ ...current, facelets: transferred, entry: "facelets", edited: true }));
     } catch {
-      setError("転送されたキューブ状態を読み込めませんでした。入力を確認してください。");
+      setError("execution.input");
     }
     // A route handoff is consumed once. Draft changes never reload it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -208,7 +209,7 @@ export default function SolverPage() {
       else setFixed(current => ({ ...current, [method]: { ...current[method], ...updated } }));
       setRevision(value => value + 1);
     } catch {
-      setTransferError("コピー元が完全で物理的に有効なキューブであることを確認してください。");
+      setTransferError("execution.input");
     }
   }
 
@@ -327,7 +328,7 @@ export default function SolverPage() {
       const options = method === "cfop" ? {stage:mode,slot,strategy,depth,extra:extraTurns,slices,wide,rotations} : fixed[method];
       router.push(beginScannerReturn(sessionStorage, {method,view,goal,down:current.down,front:current.front,
         stage:options.stage,slot:options.slot,strategy:options.strategy,depth:options.depth,extra:options.extra,slices,wide,rotations}));
-    } catch { setTransferError(localize("product.scanExpired")); }
+    } catch { setTransferError("product.scanExpired"); }
   }
   const toolbar = <>
     <div role="group" aria-label="Solver mode" className="solver-modes">
@@ -347,7 +348,7 @@ export default function SolverPage() {
     <QuickGuide topic="input" />
   </div>;
   const transfer = <>{entryTools}<TransferInput key={method} method={method} onTransfer={transferFrom} disabled={method === "cfop" && loading} />
-    {transferError && <p role="alert" className="error-message">{transferError}</p>}</>;
+    {transferError && <p role="alert" className="error-message">{localize(transferError === "product.scanExpired" ? transferError : "execution.input")}</p>}</>;
   if (method !== "cfop") return <MethodSolver key={`${method}/${revision}`} method={method} draft={fixed[method]} execution={executions[method]}
     setDraft={change => {
       setFixed(current => ({ ...current, [method]: { ...current[method], ...change } }));
@@ -364,6 +365,19 @@ export default function SolverPage() {
           setDraft(current => ({ ...current, ...change }));
         }} />
         {view === "stage" ? transfer : entryTools}
+        {transferError && view !== "stage" && <p role="alert">{localize(transferError === "product.scanExpired" ? transferError : "execution.input")}</p>}
+        {view === "analysis" && error && <p role="alert">{localize(error === "product.scanExpired" || error === "execution.input" ? error : "execution.failure")}</p>}
+        {inputCase && view === "stage" && <section className="solver-panel">
+          <h2><Text id="case.input" /></h2>
+          <CaseDetail state={inputCase.state} frame={inputCase.frameColors} classification={inputCase.classification} />
+        </section>}
+        {!result && draft.entry !== "editor" && <section className="solver-panel state-panel">
+          <div className="panel-heading"><h2><Text id="ui.inputState" /></h2><p><Text id="ui.inputCube" /></p></div>
+          <CubeNet state={trimmed.padEnd(54, "?").slice(0, 54)} /><p className="state-code">{trimmed}</p>
+        </section>}
+      </section>
+      <section className="solver-right" aria-label={localize("ui.solveResults")}>
+        {view === "analysis" && <AlgorithmAnalysis facelets={trimmed} />}
         {view !== "analysis" && <form className="solver-panel input-panel" onSubmit={submit}>
           <div className="panel-heading"><h2><Text id="ui.goalAndSearch" /></h2><QuickGuide topic="search" /></div>
           <fieldset className="solver-inputs" disabled={loading}>
@@ -411,22 +425,12 @@ export default function SolverPage() {
             }}>{cancelling ? <Text id="ui.cancelling" /> : <Text id="ui.cancelSearch" />}</button>}
           </div>
           {loading && !substep && <p role="status" data-testid="solver-loading">{isSubstep ? <Text id="ui.searching" /> : <Text id="ui.solving" />}</p>}
-          {error && <p role="alert" className="error-message">{error}</p>}
+          {error && <p role="alert" className="error-message">{localize(error === "product.scanExpired" || error === "execution.input" ? error : "execution.failure")}</p>}
         </form>}
-        {transferError && view !== "stage" && <p role="alert">{transferError}</p>}
-        {view === "analysis" && error && <p role="alert">{error}</p>}
-        {inputCase && view === "stage" && <section className="solver-panel">
-          <h2><Text id="case.input" /></h2>
-          <CaseDetail state={inputCase.state} frame={inputCase.frameColors} classification={inputCase.classification} />
+        {view !== "analysis" && !result && !substep && !inputIssue && <section className="solver-panel preview-panel">
+          <div className="panel-heading"><h2>3D Preview</h2><span>CFOP · {isSubstep ? down : "D"} / {isSubstep ? front : "F"}</span></div>
+          <CubePreview state={trimmed} label={localize("ui.inputState")} />
         </section>}
-        {!result && draft.entry !== "editor" && <section className="solver-panel state-panel">
-          <div className="panel-heading"><h2><Text id="ui.inputState" /></h2><p><Text id="ui.inputCube" /></p></div>
-          <CubeNet state={trimmed.padEnd(54, "?").slice(0, 54)} /><p className="state-code">{trimmed}</p>
-        </section>}
-      </section>
-      <section className="solver-right" aria-label={localize("ui.solveResults")}>
-        {view === "analysis" && <AlgorithmAnalysis facelets={trimmed} />}
-        {view !== "analysis" && !result && !substep && <div className="solver-panel empty-panel"><h2><Text id="ui.solveResults" /></h2><p>{loading ? <Text id="ui.searching" /> : <Text id="ui.selectAndSolve" />}</p></div>}
         {substep && <SubstepResults result={substep} selected={chosen?.algorithm ?? null}
           rows={analyzed.rows} model={cfopExecution.model} reclassified={analyzed.reclassified} pending={analyzed.pending}
           activeProfile={summary} scope={proofScope} budget={budget}
@@ -436,7 +440,7 @@ export default function SolverPage() {
         {shownCandidate && frame && <SelectedCandidate candidate={shownCandidate} frame={frame}
           goal={`CFOP ${mode.toUpperCase()}${mode === "f2l" ? ` · ${slot}` : ""}`}
           profile={settings.profile} position={position} seek={setPosition} save={save}
-          next={canContinue ? { label: "Continue CFOP · 次へ", action: continueCfop } : undefined} />}
+          next={canContinue ? { label: "Continue CFOP", action: continueCfop } : undefined} />}
         {result && <CompletePlayback result={result} />}
       </section>
     </div>

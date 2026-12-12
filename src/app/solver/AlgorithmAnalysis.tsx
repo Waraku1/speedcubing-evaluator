@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { Text } from "@/components/i18n/Locale";
+import { Text, useLocale } from "@/components/i18n/Locale";
 import { useMethodExecution, MethodExecutionControls, executionSettingsLabel } from "@/components/experimental-execution/MethodExecution";
 import { EvaluationResultPanel } from "@/components/results/EvaluationResultPanel";
 import { LocalSave } from "@/components/library/LocalSave";
@@ -20,6 +20,7 @@ import { useRetainedAnalysis } from "./retained-analysis";
 import { QuickGuide } from "@/components/help/QuickGuide";
 
 export function AlgorithmAnalysis({facelets}: {facelets: string}) {
+  const { t } = useLocale();
   const execution = useMethodExecution();
   const [notation,setNotation] = useState("");
   const [captured,setCaptured] = useState<ReturnType<typeof analyze>>();
@@ -82,7 +83,7 @@ export function AlgorithmAnalysis({facelets}: {facelets: string}) {
     </form>
     {captured && captured.input !== facelets && <p role="status"><Text id="product.analysisSnapshot" /></p>}
     {captured && <SubstepResults result={captured.result} rows={data.rows} selected={selected ?? null} model={execution.model}
-      reclassified={false} activeProfile={executionSettingsLabel(settings.profile,settings.sliceDemand)} scope="Entered sequences on the same starting cube"
+      reclassified={false} activeProfile={executionSettingsLabel(settings.profile,settings.sliceDemand)} scope={t("execution.entered")}
       budget={0} analysisOnly fixedFrame onSelect={candidate => { setSelected(candidate.algorithm); seek(0); focusCandidatePanel(); }} />}
     {chosen && captured && <SelectedCandidate key={chosen.candidate.algorithm} candidate={{...chosen.candidate,analysis:chosen.analysis}}
       frame={captured.frame} profile={execution.profile} position={position} seek={seek} fixedFrame />}

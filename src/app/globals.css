@@ -1,15 +1,15 @@
 @import "tailwindcss";
 
 :root {
-  --ui-canvas: #f4f5f6;
+  --ui-canvas: #f5f6f8;
   --ui-surface: #ffffff;
-  --ui-subtle: #f1f2f3;
-  --ui-ink: #202a33;
-  --ui-muted: #59636d;
-  --ui-border: #d2d7dc;
-  --ui-border-strong: #8d969e;
-  --ui-accent: #253542;
-  --ui-accent-hover: #17242e;
+  --ui-subtle: #eef1f5;
+  --ui-ink: #151c29;
+  --ui-muted: #506074;
+  --ui-border: #dce1e8;
+  --ui-border-strong: #8491a2;
+  --ui-accent: #234dc2;
+  --ui-accent-hover: #172e77;
   --ui-focus: #005fcc;
   --ui-error: #9b2c2c;
   --ui-warning: #7a4b00;
@@ -21,9 +21,9 @@
   --space-6: 24px;
   --space-8: 32px;
   --space-12: 48px;
-  --radius-control: 6px;
+  --radius-control: 9px;
   --radius-card: 8px;
-  --radius-panel: 10px;
+  --radius-panel: 16px;
   --content-max: 1280px;
   --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Consolas, monospace;
@@ -46,8 +46,8 @@ body {
   background: var(--ui-canvas);
   color: var(--ui-ink);
   font-family: var(--font-sans);
-  font-size: 14px;
-  line-height: 1.45;
+  font-size: 15px;
+  line-height: 1.52;
 }
 
 button,
@@ -171,9 +171,9 @@ a:focus-visible,
 }
 
 :root {
-  --ui-graphite: #17242e;
-  --ui-analysis: #2c658d;
-  --ui-analysis-background: #edf4f9;
+  --ui-graphite: #172e77;
+  --ui-analysis: #244bb4;
+  --ui-analysis-background: #edf2ff;
   --ui-verified: #206347;
   --ui-verified-background: #e8f3ed;
 }
@@ -208,3 +208,24 @@ a:focus-visible,
 .demo-examples li { padding: var(--space-3) 0; border-top: 1px solid var(--ui-border); }
 .demo-examples h2 { margin: 0; font-size: 1.1rem; }
 .demo-examples a { display: inline-flex; min-height: 44px; align-items: center; }
+
+body { font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
+.app-main :is(h1,h2,h3) { text-wrap: balance; letter-spacing: -.025em; font-weight: 680; }
+.app-main :is(button,select,input,textarea) { accent-color: var(--ui-accent); max-width: 100%; }
+.app-main :is(button,select,summary) { touch-action: manipulation; }
+.app-main :where(button,select) { min-height: 44px; }
+body :is(button,summary,a,input,select,textarea,[tabindex]):focus-visible {
+  outline: 3px solid var(--ui-focus); outline-offset: 3px;
+}
+.app-main button:not(:disabled):active { transform: translateY(1px); }
+.app-main button:not(:disabled):hover { box-shadow: inset 0 0 0 1px var(--ui-accent); }
+.app-main code { overflow-wrap:anywhere; font-variant-ligatures:none; }
+.site-footer { gap: 24px; font-size: .875rem; color: var(--ui-muted); }
+.app-main :is(.library-panel,.solver-panel,.solver-toolbar) { border-color: transparent; box-shadow: 0 2px 5px #172e5710; }
+.app-main .library-list li[data-selected=true] { box-shadow: inset 3px 0 var(--ui-accent); background: var(--ui-analysis-background); }
+.app-main .library-filters { padding-block: 16px; border-block: 1px solid var(--ui-border); }
+.app-main .library-list li { padding-block: 18px; }
+.app-main .library-status { border-radius: 0; background: none; color: var(--ui-muted); }
+.app-main .library-notation { font-size: 1.08rem; }
+.app-main .library-heading h1, .app-main .evaluate-heading h1, .app-main .pageIntro h1 { font-size: clamp(1.7rem,3vw,2.15rem); }
+.app-main .library-panel button[aria-pressed=true] {color:white;background:var(--ui-accent);}

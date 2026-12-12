@@ -58,15 +58,14 @@ const pose2Solved = Object.freeze({
 });
 
 describe("C5 scanner geometry and color consistency", () => {
-  it("GC-01 validates physical centers before canonical center mapping", () => {
+  it("GC-01 assigns centers independently of observed stickers", () => {
     const first = validateAndMapPoseCaptureV1(1, pose1Solved);
     const second = validateAndMapPoseCaptureV1(2, pose2Solved);
 
     expect(first).toMatchObject({ ok: true });
     expect(second).toMatchObject({ ok: true });
-    expect(validateAndMapPoseCaptureV1(1, { ...pose1Solved, right: Array(9).fill("R") })).toEqual({
-      ok: false,
-      reason: "Expected the B center in the right guide.",
+    expect(validateAndMapPoseCaptureV1(1, { ...pose1Solved, right: Array(9).fill("R") })).toMatchObject({
+      ok: true, faces: { B: [..."RRRRBRRRR"] },
     });
   });
 
