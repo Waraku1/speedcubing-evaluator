@@ -12,7 +12,7 @@ The reviewed repository history did not provide model-specific training or expor
 
 ## AGPL-3.0 and publication
 
-The candidate follows the upstream AGPL notice for the model. Independently training the model does not resolve obligations attached to upstream code, any inherited weights, or other covered parts. The release candidate includes the model attribution and the complete AGPL-3.0 text. The shipped text is byte-identical to the GNU and pinned Ultralytics license files. The Scanner-enabled `/licenses` page links both notices and retains the separate ONNX Runtime notices. [Scanner model notice](../public/third-party-notices/scanner-model.txt) · [Shipped AGPL-3.0 text](../public/third-party-notices/agpl-3.0.txt) · [Pinned upstream license](https://github.com/ultralytics/ultralytics/blob/af47b4ba67a9122e106d5e9529c6bf42d3220c67/LICENSE)
+The candidate follows the upstream AGPL notice for the model. Independently training the model does not resolve obligations attached to upstream code, any inherited weights, or other covered parts. The release candidate includes the model attribution and complete AGPL-3.0 text, including the Free Software Foundation copyright notice for the license itself. The shipped text is byte-identical to the GNU and pinned Ultralytics license files. The Scanner-enabled `/licenses` page links both notices and retains the separate ONNX Runtime MIT license with Microsoft’s copyright notice and the runtime’s third-party notices. [Scanner model notice](../public/third-party-notices/scanner-model.txt) · [Shipped AGPL-3.0 text](../public/third-party-notices/agpl-3.0.txt) · [Pinned upstream license](https://github.com/ultralytics/ultralytics/blob/af47b4ba67a9122e106d5e9529c6bf42d3220c67/LICENSE) · [ONNX Runtime MIT license](../public/third-party-notices/onnxruntime.txt)
 
 | Provision | Before publishing an AGPL-covered Scanner artifact |
 | --- | --- |
@@ -33,3 +33,9 @@ pnpm scanner:stage
 AES_SCANNER_DISTRIBUTION=1 pnpm build
 AES_SCANNER_DISTRIBUTION=1 pnpm start --hostname 127.0.0.1 --port 3011
 ```
+
+## Candidate verification
+
+Both production Webpack builds ran from `5dcda064179d43f8508da0555ba4dc13f84db90b` on localhost. Type-check, targeted lint and 29 focused unit and integration tests passed. The staging and build checks refused a missing model, a wrong-sized model, a same-size model with a different digest, and a default build with the verified model present.
+
+The model-disabled build passed six Chromium checks and returned HTTP 404 for the ONNX. The Scanner-enabled build served the exact 12,770,043 bytes, exposed Scanner navigation and linked the independently verified license and attribution. Fourteen Scanner Chromium checks passed in the first run, including the real ONNX and WASM startup with a synthetic camera. One inference timing assertion missed its threshold during concurrent browser runs and passed when rerun on its own. Both builds returned 404 for `cube_image.png` and 503 for the disabled computation APIs. The run did not measure recognition accuracy with a physical camera.
