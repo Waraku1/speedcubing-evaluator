@@ -57,7 +57,17 @@ test("the default release refuses server compute and omits the scanner model and
     if (/\.onnx|\.wasm|\/models\//.test(new URL(req.url()).pathname)) assets.push(req.url());
   });
   await page.goto("/detect");
-  await expect(page.getByText("This build has no camera model.",{exact:false})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Scanner",exact:true})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Local model",exact:true})).toBeVisible();
+  const start = page.getByRole("button",{name:"Start camera",exact:true});
+  await expect(start).toBeDisabled();
+  const input = page.locator('input[type="file"]');
+  await input.setInputFiles({name:"invalid.onnx",mimeType:"application/octet-stream",buffer:Buffer.alloc(8)});
+  await expect(page.locator('[data-model-status="invalid"]')).toBeVisible();
+  await expect(start).toBeDisabled();
+  await input.setInputFiles({name:"wrong-digest.onnx",mimeType:"application/octet-stream",buffer:Buffer.alloc(12_770_043)});
+  await expect(page.locator('[data-model-status="invalid"]')).toBeVisible();
+  await expect(start).toBeDisabled();
   await expect(page.getByRole("button",{name:"Start camera",exact:true})).toHaveCount(0);
   expect(assets).toEqual([]);
   expect((await request.get("/third-party-notices/aes.txt")).status()).toBe(200);
