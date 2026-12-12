@@ -1,3 +1,4 @@
+import { coverageAnalysis, isCoverage } from "@/lib/experimental-execution/coverage";
 import { resolveEngineBudget } from "./timeBudget";
 import { visitDepth } from "../goal-search/ida";
 import { MODEL_21 } from "../experimental-execution/v2_1/contracts";
@@ -77,7 +78,7 @@ export function* searchSubstepSteps(
     ? Math.max(0, Math.min(4, Math.trunc(request.extraTurns)))
     : DEFAULT_EXTRA_TURNS[request.depth];
   const executionProfile = multi ? request.executionProfile : undefined;
-  const budgetScopedExecution = executionProfile?.model === MODEL_V2 || executionProfile?.model === MODEL_21;
+  const budgetScopedExecution = isCoverage(executionProfile) || executionProfile?.model === MODEL_V2 || executionProfile?.model === MODEL_21;
   const experimental = multi && !executionProfile && request.experimentalSliceDemand === true;
   const frame = { down: request.down, front: request.front, colors: frameColors };
   const legacyIdentity = legacyComparisonIdentity(frame, experimental);
@@ -128,13 +129,15 @@ export function* searchSubstepSteps(
     return {
       ...executionCounts(replay.moves), moves: replay.moves, playback: replay.playback,
       algorithm: replay.moves.join(" "), auf, analysis: analyzeSubstep(replay.moves, profile),
-      ...(executionProfile?.model === MODEL_21 ? { execution21: analyzeExecution21(replay, frame, executionProfile) }
+      ...(isCoverage(executionProfile) ? {coveragePoint:coverageAnalysis(replay,frame,executionProfile).point}
+        : executionProfile?.model === MODEL_21 ? { execution21: analyzeExecution21(replay, frame, executionProfile) }
         : executionProfile?.model === MODEL_V2 ? { executionV2: analyzeExecutionV2(replay, frame, executionProfile) }
         : executionProfile ? { execution: analyzeExecutionV1(replay, frame, executionProfile) } : {}),
     };
   }
 
   function unscopedPoint(candidate: SubstepCandidate) {
+    if (candidate.coveragePoint !== undefined) return candidate.coveragePoint;
     if (candidate.execution21) return executionComparisonPoint21(candidate.turnCount, candidate.execution21);
     if (candidate.executionV2) return executionComparisonPointV2(candidate.turnCount, candidate.executionV2);
     return candidate.execution ? executionComparisonPoint(candidate.turnCount, candidate.execution) :

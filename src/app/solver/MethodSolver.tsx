@@ -150,7 +150,7 @@ export function MethodSolver({ method, draft, setDraft, execution, toolbar, tran
   } : undefined;
   const save = (candidate: SubstepCandidate) => {
     if (!result) throw new Error("探索結果を選択してください。");
-    return saveIndexedAlgorithm(true, JSON.stringify(searched?.profile ?? { model: "legacy", sliceDemand: searched?.sliceDemand }), storage => saveMethodCandidate(storage, input, result, candidate));
+    return saveIndexedAlgorithm(true, JSON.stringify(settings.profile ?? { model: "legacy", sliceDemand: settings.sliceDemand }), storage => saveMethodCandidate(storage, input, result, candidate));
   };
   const chosenRow = analyzed.rows.find(row => row.candidate.algorithm === chosen?.algorithm);
   const shownCandidate = chosen && chosenRow ? { ...chosen, analysis: chosenRow.analysis } : chosen;

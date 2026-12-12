@@ -75,8 +75,8 @@ export function ReferenceEstimates({ moves, sliceDemand }: { moves: readonly Exe
   </div>;
 }
 
-export function AlgorithmDetail({ entry, onSave, onPractice, onBack }: {
-  entry: LibraryAlgorithm;
+export function AlgorithmDetail({ savedModel, entry, onSave, onPractice, onBack }: {
+  savedModel?:string; entry: LibraryAlgorithm;
   onSave: (name: string, notes: string, status: LearningStatus) => Promise<boolean>;
   onPractice: () => void;
   onBack: () => void;
@@ -106,8 +106,8 @@ export function AlgorithmDetail({ entry, onSave, onPractice, onBack }: {
     <Frame entry={entry} />
     <PracticeStats progress={entry.progress} full />
     <AlgorithmPlayback entry={entry} states={playback} moves={moves} />
-    {"goal" in entry ? <MethodReanalysis entry={entry} moves={moves} playback={playback} /> : <>
-      <ReferenceEstimates moves={moves} />
+    <MethodReanalysis savedModel={savedModel} entry={entry} moves={moves} playback={playback} />
+    {!("goal" in entry) && <>
       <ExecutionResearch entry={entry} moves={moves} playback={playback} />
     </>}
     <form className="library-section library-edit" onSubmit={save}>
@@ -122,11 +122,12 @@ export function AlgorithmDetail({ entry, onSave, onPractice, onBack }: {
   </section>;
 }
 
-function MethodReanalysis({ entry, moves, playback }: {
-  entry: Extract<LibraryAlgorithm, { goal: unknown }>; moves: readonly ExecutionMove[]; playback: readonly string[];
+function MethodReanalysis({ savedModel, entry, moves, playback }: {
+  savedModel?:string;
+  entry: LibraryAlgorithm; moves: readonly ExecutionMove[]; playback: readonly string[];
 }) {
   const { t: localize } = useLocale();
-  const options = useMethodExecution();
+  const options = useMethodExecution(savedModel);
   const frame = useMemo(() => ({ down: entry.down, front: entry.front, colors: entry.frameColors }), [entry]);
   const replay = useMemo(() => ({ moves, playback }), [moves, playback]);
   return <details className="library-section">

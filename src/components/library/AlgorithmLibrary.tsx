@@ -356,7 +356,7 @@ export function AlgorithmLibrary() {
           <RecordMetadata onlyTags key={entryKey(selected)} id={entryKey(selected)} name={selected.name} notes={selected.notes}
             metadata={metadata[entryKey(selected)]} />
         </details>
-        <AlgorithmDetail
+        <AlgorithmDetail savedModel={metadata[entryKey(selected)]?.model}
         key={entryKey(selected)}
         entry={selected}
         onBack={close}

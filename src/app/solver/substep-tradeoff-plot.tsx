@@ -11,6 +11,7 @@ import type { CandidateAnalysis, SubstepCandidate } from "@/lib/cfop-solver/subs
 export type CandidateRow = {
   candidate: SubstepCandidate;
   analysis: CandidateAnalysis;
+  values?: (number|null)[];
   point: ComparisonPoint | null;
   execution?: ExperimentalSummaryV1;
   executionV2?: SummaryV2;
