@@ -221,7 +221,6 @@ export function EvaluatorWorkbench({ allowServerComputation }: { allowServerComp
 
         {scannerAvailable && <section aria-labelledby="acquisition-heading" className={styles.acquisitionPanel}>
           <div>
-            <p className={styles.stepLabel}><Text id="ui.optionalInput" /></p>
             <h2 id="acquisition-heading"><Text id="ui.cameraDraft" /></h2>
             <p><Text id="ui.cameraDraftNote" /></p>
           </div>
@@ -229,17 +228,14 @@ export function EvaluatorWorkbench({ allowServerComputation }: { allowServerComp
         </section>}
 
         <section aria-labelledby="submit-heading" className={styles.actionPanel}>
-        <div className={styles.sectionHeading}>
-          <div>
-            <p className={styles.stepLabel}><Text id="ui.stepTwo" /></p>
-            <h2 id="submit-heading"><Text id={serverMode ? "ui.serverAnalysis" : "local.analysisHeading"} /></h2>
-          </div>
-        </div>
-        <p className={styles.sectionIntro}><Text id={serverMode ? "ui.serverAnalysisNote" : "local.analysisIntro"} /></p>
-        {allowServerComputation
-          ? <label><input type="checkbox" disabled={submitting} checked={serverMode}
-              onChange={event => setServerMode(event.target.checked)} /> <Text id="local.serverCompatibility" /></label>
-          : <p className={styles.sectionIntro}><Text id="release.computeDisabled" /></p>}
+        <h2 className={styles.sectionHeading} id="submit-heading">
+          <Text id={serverMode ? "ui.serverAnalysis" : "local.analysisHeading"} />
+        </h2>
+        {allowServerComputation ? <>
+          <p className={styles.sectionIntro}><Text id={serverMode ? "ui.serverAnalysisNote" : "local.analysisIntro"} /></p>
+          <label><input type="checkbox" disabled={submitting} checked={serverMode}
+            onChange={event => setServerMode(event.target.checked)} /> <Text id="local.serverCompatibility" /></label>
+        </> : <p className={styles.sectionIntro}><Text id="release.computeDisabled" /></p>}
 
         <div className={styles.utilityActions}>
           {ready && !submitting && (

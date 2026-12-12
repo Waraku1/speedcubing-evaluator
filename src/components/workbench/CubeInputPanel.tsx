@@ -37,13 +37,7 @@ export function CubeInputPanel({
 }: CubeInputPanelProps) {
   return (
     <section aria-labelledby="cube-input-heading" className={styles.inputPanel}>
-      <div className={styles.sectionHeading}>
-        <div>
-          <p className={styles.stepLabel}><Text id="ui.stepOne" /></p>
-          <h2 id="cube-input-heading"><Text id="ui.enterState" /></h2>
-        </div>
-        <span className={styles.manualBadge}><Text id="ui.manual" /></span>
-      </div>
+      <h2 className={styles.sectionHeading} id="cube-input-heading"><Text id="ui.enterState" /></h2>
       <p className={styles.sectionIntro}><Text id="ui.manualHelp" /></p>
       <CubeNetEditor
         activeStickerIndex={activeStickerIndex}
