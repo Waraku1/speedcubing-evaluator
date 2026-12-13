@@ -7,7 +7,9 @@
       "feat/aes-10-product-usability": false,
       "feat/aes-11-execution-experience": false,
       "feat/aes-12-reference-coverage": false,
-      "feat/aes-scanner-local-model": false
+      "feat/aes-scanner-local-model": false,
+      "preview/aes-scanner-team-only": false
     }
-  }
+  },
+  "buildCommand": "bash scripts/build-scanner-team-preview.sh"
 }
