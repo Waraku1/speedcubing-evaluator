@@ -1,6 +1,6 @@
 import { Text } from "@/components/i18n/Locale";
 import { NoticePage } from "@/components/notices/NoticePage";
-import { scannerAvailable } from "@/lib/release/scannerAsset";
+import { scannerAvailable, scannerModelBundled } from "@/lib/release/scannerAsset";
 
 export const metadata = { title: "ライセンス | AES" };
 
@@ -21,7 +21,7 @@ export default function LicensesPage() {
         <li><a href="/third-party-notices/onnxruntime-third-party.txt" lang="en">ONNX Runtime third-party notices</a></li>
       </>}
     </ul>
-    {scannerAvailable ? <section aria-labelledby="scanner-model-license">
+    {scannerModelBundled ? <section aria-labelledby="scanner-model-license">
       <h2 id="scanner-model-license">Scanner Model</h2>
       <p><Text id="licenses.modelProvenance" /></p>
       <ul>

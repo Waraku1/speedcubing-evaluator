@@ -2,7 +2,7 @@ import { Text } from "@/components/i18n/Locale";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { validScannerReturnId } from "@/lib/ui/scannerReturn";
-import { scannerAvailable } from "@/lib/release/scannerAsset";
+import { scannerAvailable, scannerModelBundled } from "@/lib/release/scannerAsset";
 
 import { ScannerController } from "../../components/scanner/ScannerController";
 import { WorkbenchHeader } from "../../components/workbench/WorkbenchHeader";
@@ -23,8 +23,8 @@ export default async function DetectPage({searchParams}: {searchParams:Promise<{
     <WorkbenchHeader authUser={authUser} callbackUrl="/detect" />
     <main className="app-main" id="scanner-main" tabIndex={-1}>
       <header className={styles.pageIntro}>
-        <h1><Text id="ui.scanner" /></h1>
-        <p><Text id={scannerAvailable ? "ui.scanIntro" : "release.scannerUnavailable"} /></p>
+        <h1>Scanner</h1>
+        <p><Text id={scannerModelBundled ? "ui.scanIntro" : scannerAvailable ? "release.scannerLocalModel" : "release.scannerUnavailable"} /></p>
       </header>
       {scannerAvailable ? <ScannerController returnId={validScannerReturnId(scan) ? scan : undefined} /> : <Link href="/"><Text id="ui.manualEntryLink" /></Link>}
     </main>

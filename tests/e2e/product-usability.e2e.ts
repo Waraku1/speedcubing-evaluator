@@ -17,7 +17,7 @@ test("unifies navigation and keeps English headings and the editor in both local
   await page.setViewportSize({width:390,height:844});
   await page.goto("/");
   await expect(page).toHaveURL(/\/solver$/);
-  await expect(page.locator("header nav a")).toHaveText(["Solver","Library"]);
+  await expect(page.locator("header nav a")).toHaveText(["Solver","Scanner","Library"]);
   await expect(page.getByRole("heading",{name:"Solver",exact:true})).toBeVisible();
   await expect(page).toHaveTitle(/^Solver [·|] AES$/);
   await expect(page.locator("[data-sticker-editable]")).toHaveCount(48);

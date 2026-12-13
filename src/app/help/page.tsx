@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Text } from "@/components/i18n/Locale";
 import { WorkbenchHeader } from "@/components/workbench/WorkbenchHeader";
 import { getAuthUserV1 } from "@/lib/auth/getAuthUserV1";
-import { scannerAvailable } from "@/lib/release/scannerAsset";
+import { scannerAvailable, scannerModelBundled } from "@/lib/release/scannerAsset";
 import type { QuickTopic } from "@/components/help/QuickGuide";
 
 export const dynamic = "force-dynamic";
@@ -35,7 +35,10 @@ export default async function Help() {
         <h2>{title}</h2>
         <p><Text id={`product.guide.${id}`} /></p>
         {(id === "comparison" || id === "execution") && <p><Text id="cost.guide" /></p>}
-        {id === "scanner" && <p><Text id="product.guideScannerFixture" /></p>}
+        {id === "scanner" && <>
+          {!scannerModelBundled && <p><Text id="release.scannerLocalModel" /></p>}
+          <p><Text id="product.guideScannerFixture" /></p>
+        </>}
         {image && <Image src={`/guide/${image}.png`} width={width} height={height} alt=""
           unoptimized style={{maxWidth:"100%",height:"auto",border:"1px solid var(--ui-border)"}} />}
       </section>)}

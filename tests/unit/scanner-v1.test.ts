@@ -233,6 +233,9 @@ describe("C5 scanner handoff and runtime bounds", () => {
         modelUrl: "/cube_pose.onnx",
       })
     ).toBe(false);
+    expect(isScannerWorkerInboundV1({type:"LOAD_MODEL", generation:1, modelBytes:new ArrayBuffer(12_770_043)})).toBe(true);
+    expect(isScannerWorkerInboundV1({type:"LOAD_MODEL", generation:1, modelBytes:new ArrayBuffer(8)})).toBe(false);
+    expect(isScannerWorkerInboundV1({type:"LOAD_MODEL", generation:1, modelBytes:new ArrayBuffer(12_770_043), modelUrl:"/models/cube_pose.284726d2638cc8ba.onnx"})).toBe(false);
     expect(
       isScannerWorkerOutboundV1({
         type: "MODEL_READY",

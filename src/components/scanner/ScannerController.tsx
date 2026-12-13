@@ -1,6 +1,7 @@
 "use client";
 import { isMessageKey } from "@/lib/i18n/messages";
 import { QuickGuide } from "@/components/help/QuickGuide";
+import { scannerModelBundled, SCANNER_MODEL_V1, verifyLocalScannerModel } from "@/lib/release/scannerAsset";
 import { Text, useLocale } from "@/components/i18n/Locale";
 
 import Link from "next/link";
@@ -69,6 +70,26 @@ export function ScannerController({ returnId }: { returnId?: string }) {
   const [snapshot, setSnapshot] = useState<RecognizedSnapshot>();
   const [expired, setExpired] = useState<RecognizedSnapshot>();
   const [confirmed, setConfirmed] = useState(false);
+  const [localModel, setLocalModel] = useState<ArrayBuffer>();
+  const [modelStatus, setModelStatus] = useState<"empty"|"checking"|"ready"|"invalid">("empty");
+  const modelRequest = useRef(0);
+
+  async function chooseModel(file?: File): Promise<void> {
+    const request = ++modelRequest.current;
+    setLocalModel(undefined);
+    if (!file) { setModelStatus("empty"); return; }
+    setModelStatus("checking");
+    try {
+      if (file.size !== SCANNER_MODEL_V1.bytes) throw new Error("size");
+      const bytes = await file.arrayBuffer();
+      if (!(await verifyLocalScannerModel(bytes))) throw new Error("digest");
+      if (request !== modelRequest.current || leavingRef.current) return;
+      setLocalModel(bytes);
+      setModelStatus("ready");
+    } catch {
+      if (request === modelRequest.current && !leavingRef.current) setModelStatus("invalid");
+    }
+  }
   useEffect(() => {
     if (!snapshot) return;
     const timer = setTimeout(() => setExpired(snapshot), Math.max(0, snapshot.at + lifetimeMs - performance.now()));
@@ -82,6 +103,7 @@ export function ScannerController({ returnId }: { returnId?: string }) {
     leavingRef.current = false;
     const leave = () => {
       leavingRef.current = true;
+      modelRequest.current++;
       void runtimeRef.current?.cleanup();
     };
     window.addEventListener("aes:scanner-exit", leave);
@@ -103,7 +125,7 @@ export function ScannerController({ returnId }: { returnId?: string }) {
   }
 
   function startScanner(retake?: ScanPoseNumberV1): void {
-    if (leavingRef.current || videoRef.current === null || canvasRef.current === null) return;
+    if (leavingRef.current || videoRef.current === null || canvasRef.current === null || (!scannerModelBundled && !localModel)) return;
     if (retake) delete captures.current[retake];
     else captures.current = {};
     setMismatches(previous => retake ? previous.filter(pose => pose !== retake) : []);
@@ -162,7 +184,7 @@ export function ScannerController({ returnId }: { returnId?: string }) {
           JSON.stringify(diagnostic)
         );
       },
-    });
+    }, scannerModelBundled ? undefined : localModel);
   }
 
   function beginPose(): void {
@@ -259,8 +281,19 @@ export function ScannerController({ returnId }: { returnId?: string }) {
         <QuickGuide topic="scanner" />
       </nav>
 
+      {!scannerModelBundled && ["IDLE","ERROR","CANCELLED"].includes(state) && (
+        <section className={styles.launcher} aria-labelledby="local-model-title">
+          <h2 id="local-model-title">Local model</h2>
+          <p><Text id="release.scannerLocalModel" /></p>
+          <label className={styles.modelFile}>
+            <span><Text id="scan.chooseModel" /></span>
+            <input type="file" accept=".onnx" onChange={event => void chooseModel(event.currentTarget.files?.[0])} />
+          </label>
+          <p role="status" data-model-status={modelStatus}><Text id={`scan.model.${modelStatus}`} /></p>
+        </section>
+      )}
       {state === "IDLE" ? (
-        <ScannerLauncher disabled={false} onStart={() => startScanner()} />
+        <ScannerLauncher disabled={!scannerModelBundled && !localModel} onStart={() => startScanner()} />
       ) : null}
 
       {state === "REVIEW" && reviewDraft !== null ? (
@@ -333,6 +366,7 @@ export function ScannerController({ returnId }: { returnId?: string }) {
               <button
                 className={styles.primaryButton}
                 onClick={() => startScanner()}
+                disabled={!scannerModelBundled && !localModel}
                 ref={retryRef}
                 type="button"
               ><Text id="ui.retryCamera" /></button>

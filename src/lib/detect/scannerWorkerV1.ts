@@ -2,6 +2,7 @@
 
 import * as ort from "onnxruntime-web/wasm";
 import { runScannerInferenceV1 } from "./visionOnnx";
+import { verifyLocalScannerModel } from "../release/scannerAsset";
 import {
   isScannerWorkerInboundV1,
   type ScannerWorkerInboundV1,
@@ -41,10 +42,16 @@ async function handleMessage(message: ScannerWorkerInboundV1): Promise<void> {
         workerStartedToSessionCreateStartMs:
           sessionCreateStartedAt - workerStartedAt,
       });
-      const loaded = await ort.InferenceSession.create(message.modelUrl, {
+      const options: ort.InferenceSession.SessionOptions = {
         executionProviders: ["wasm"],
         graphOptimizationLevel: "all",
-      });
+      };
+      if ("modelBytes" in message && !(await verifyLocalScannerModel(message.modelBytes))) {
+        throw new Error("Unverified local model");
+      }
+      const loaded = "modelBytes" in message
+        ? await ort.InferenceSession.create(new Uint8Array(message.modelBytes), options)
+        : await ort.InferenceSession.create(message.modelUrl, options);
       const sessionCreateDurationMs = performance.now() - sessionCreateStartedAt;
       if (activeGeneration !== message.generation) {
         await loaded.release();
