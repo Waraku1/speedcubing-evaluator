@@ -194,8 +194,9 @@ describe("Procedure Logger V1 UI client", () => {
     expect(authenticatedSave).not.toContain("Saving procedure");
 
     const detail = createElement(ProcedureLogDetailContent, { procedure: procedure() });
-    const english = renderToStaticMarkup(createElement(LocaleProvider, { initial: "en", children: detail }));
-    const japanese = renderToStaticMarkup(createElement(LocaleProvider, { initial: "ja", children: detail }));
+    const TestLocale = LocaleProvider as FunctionComponent<{ initial: "en" | "ja" }>;
+    const english = renderToStaticMarkup(createElement(TestLocale, { initial: "en" }, detail));
+    const japanese = renderToStaticMarkup(createElement(TestLocale, { initial: "ja" }, detail));
     expect(english).toContain("stored verified procedure");
     expect(english).toContain("does not re-run the solver or evaluator");
     expect(japanese).toContain("この画面では Solver や評価を再実行しません。");
