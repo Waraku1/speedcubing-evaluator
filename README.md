@@ -34,3 +34,7 @@ OAuth configuration is external to the source tree. The GitHub provider requires
 Saved Analysis V1 uses PostgreSQL through `@neondatabase/serverless` and requires `DATABASE_URL` only when a saved-analysis API is called. A missing or unavailable database fails those APIs closed without affecting anonymous evaluation, CFOP, or scanning. The application does not connect to or migrate a database during module import, build, or startup.
 
 Apply [`migrations/0001_saved_analysis_v1.sql`](migrations/0001_saved_analysis_v1.sql) explicitly to the intended database before accepting the saved workflow. Apply it only once per new database branch. The migration creates only `saved_analyses` and its owner-scoped pagination and lookup indexes.
+
+## Licensing — SR-02 candidate
+
+The combined release candidate adopts GNU AGPL-3.0-only. Existing MIT grants and notices remain in [LICENSES/MIT.txt](LICENSES/MIT.txt). See [historical Scanner provenance and publication gate](docs/legal/SR02_HISTORICAL_SCANNER.md). The default build must not distribute the historical ONNX; this branch is not a release approval.

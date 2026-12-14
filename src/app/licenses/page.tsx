@@ -10,9 +10,17 @@ const notices = [
 ] as const;
 
 export default function LicensesPage() {
+  const commit = process.env.NEXT_PUBLIC_AES_BUILD_COMMIT ?? "";
+  const exactSource = /^[a-f0-9]{40}$/i.test(commit) ? `https://github.com/Waraku1/speedcubing-evaluator/tree/${commit}` : null;
   return <NoticePage path="/licenses">
     <p><Text id="licenses.project" /></p>
-    <p><a href="/third-party-notices/aes.txt" lang="en">AES LICENSE</a></p>
+    <p><a href="/third-party-notices/agpl-3.0.txt" lang="en">AES — GNU AGPL v3.0</a></p>
+    <p><a href="/third-party-notices/aes.txt" lang="en">Original AES MIT notice</a></p>
+    <section aria-labelledby="aes-source">
+      <h2 id="aes-source">ソースコード / Source code</h2>
+      {exactSource ? <p><a href={exactSource}>このビルドのアプリケーションソース / Application source for this build</a></p> : <p>このビルドのコミットは未確認です。 / Build commit unavailable.</p>}
+      {exactSource && <p><a href={`${exactSource.replace("/tree/", "/blob/")}/docs/legal/SR02_HISTORICAL_SCANNER.md`}>モデルの出典・対応ソースの状況 / Model provenance and source status</a></p>}
+    </section>
     <h2><Text id="licenses.dependencies" /></h2>
     <ul>
       {notices.map(([name, file]) => <li key={file}><a href={`/third-party-notices/${file}.txt`} lang="en">{name}</a></li>)}
