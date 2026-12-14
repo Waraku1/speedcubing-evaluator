@@ -21,7 +21,7 @@ function scannerRelease() {
   }
   if (enabled) {
     if (!models.includes(expected)) {
-      throw new Error("The pinned Scanner model is missing. Stage it with pnpm scanner:stage.");
+      throw new Error("The pinned Scanner model is missing. Stage a lawfully obtained local file with pnpm scanner:stage <local-model-file>.");
     }
     verifyScannerModel(readFileSync(join(publicDir, expected)));
   }

@@ -26,10 +26,10 @@ Model-specific Corresponding Source and the scope of the required notices and so
 
 Use separate worktrees of the same revision, install dependencies with the pinned lockfile, and leave `AES_SERVER_COMPUTATION` unset. In a clean worktree, `pnpm build` with `AES_SCANNER_DISTRIBUTION` unset produces the default model-disabled build. The default build refuses staged public ONNX files.
 
-In the local Scanner-enabled worktree, stage the exact historical model, then set the flag at build and startup. The staging command verifies the length and SHA-256 before writing. With a shallow clone, retrieve the pinned historical commit or pass the path to a local copy of the authorized artifact as `pnpm scanner:stage /path/to/cube_pose.284726d2638cc8ba.onnx`. The model is ignored by Git and the enabled build checks its identity again.
+The competition release ships without the Scanner model. For isolated local verification, obtain the model through an authorized channel and pass the path to your local file. Staging reads that file, checks its length and SHA-256, and verifies any existing staged file before reuse. Hosted builds reject model bundling while publication is deferred.
 
 ```sh
-pnpm scanner:stage
+pnpm scanner:stage /path/to/lawfully-obtained-model.onnx
 AES_SCANNER_DISTRIBUTION=1 pnpm build
 AES_SCANNER_DISTRIBUTION=1 pnpm start --hostname 127.0.0.1 --port 3011
 ```
