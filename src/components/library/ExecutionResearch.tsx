@@ -1,4 +1,5 @@
 "use client";
+import { Text, useLocale } from "@/components/i18n/Locale";
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { ExecutionProfileControls, ExecutionTracePanel, executionProfileLabel } from "@/components/experimental-execution/ExecutionModelPanel";
@@ -28,7 +29,7 @@ export function ExecutionResearch({ entry, moves, playback }: {
 }) {
   const [opened, setOpened] = useState(false);
   return <details className="library-section" onToggle={event => { if (event.currentTarget.open) setOpened(true); }}>
-    <summary>Experimental execution and research observations</summary>
+    <summary><Text id="ui.experimentalResearch" /></summary>
     {opened && <ResearchContent entry={entry} moves={moves} playback={playback} />}
   </details>;
 }
@@ -36,6 +37,7 @@ export function ExecutionResearch({ entry, moves, playback }: {
 function ResearchContent({ entry, moves, playback }: {
   entry: SavedAlgorithm; moves: readonly ExecutionMove[]; playback: readonly string[];
 }) {
+  const {t} = useLocale();
   const [model, setModel] = useState<"v1" | "v2" | "v2.1">("v1");
   const [profileV21, setProfileV21] = useState(() => profile21());
   const [observations21, setObservations21] = useState<ResearchObservation21[]>([]);
@@ -45,7 +47,7 @@ function ResearchContent({ entry, moves, playback }: {
   const [observationsV2, setObservationsV2] = useState<ResearchObservationV2[]>([]);
   const [profile, setProfile] = useState(() => executionProfileV1());
   const [observations, setObservations] = useState<ResearchObservationV1[]>([]);
-  const [message, setMessage] = useState<{ text: string; error?: true } | null>(null);
+  const [message, setMessage] = useState<{ text: "execution.researchRead" | "execution.researchSave" | "execution.researchSaved"; error?: true } | null>(null);
   const [saving, setSaving] = useState(false);
   const { down, front, frameColors: colors } = entry;
   const analysis = useMemo(() => model !== "v1" ? null : analyzeExecutionV1({ moves, playback }, { down, front, colors }, profile, true),
@@ -64,7 +66,7 @@ function ResearchContent({ entry, moves, playback }: {
         else if (useV2) setObservationsV2(loadResearchV2(window.localStorage));
         else setObservations(loadResearchObservations(window.localStorage));
       }
-      catch { setMessage({ error: true, text: "Could not read local research observations." }); }
+      catch { setMessage({ error: true, text: "execution.researchRead" }); }
     }
     function refresh(event: StorageEvent) {
       if (event.key === storageKey || event.key === null) load();
@@ -96,10 +98,10 @@ function ResearchContent({ entry, moves, playback }: {
       else setObservations(await withLibraryStorage(storage => appendResearchObservation(storage, entry, profile, {
         ...common, preparationBreaks: optionalNumber(fields, "preparation"),
       })));
-      setMessage({ text: "Research observation saved." });
+      setMessage({ text: "execution.researchSaved" });
       form.reset();
-    } catch (error) {
-      setMessage({ error: true, text: error instanceof Error ? error.message : "Could not save the observation." });
+    } catch {
+      setMessage({ error: true, text: "execution.researchSave" });
     } finally {
       setSaving(false);
     }
@@ -110,7 +112,7 @@ function ResearchContent({ entry, moves, playback }: {
   const forEntry = records.filter(item => item.algorithm.id === entry.id && item.algorithm.algorithm === entry.algorithm);
 
   return <>
-    <label>Execution model<select value={model} disabled={saving} onChange={event => {
+    <label><Text id="ui.executionModel" /><select value={model} disabled={saving} onChange={event => {
       setMessage(null);
       const value = event.target.value;
       if (value === "v1" || value === "v2" || value === "v2.1") setModel(value);
@@ -127,25 +129,25 @@ function ResearchContent({ entry, moves, playback }: {
       <ExecutionTracePanel result={analysis} />
     </>}
     <form key={model} className="library-section library-edit" onSubmit={event => void save(event)}>
-      <h3>Record a research observation</h3>
-      <p className="library-muted">Optional browser-local notes and measurements. Enter counts only if you directly observed them. Times are self-reported and separate from Trainer statistics.</p>
-      <label>Execution technique notes<textarea name="notes" rows={2} maxLength={1500} /></label>
-      <label>Self-reported execution time (seconds)<input type="number" name="time" step="0.001" min="0.001" /></label>
-      <label>Observed grip changes<input type="number" name="grip" step="1" min="0" /></label>
-      {use21 && <label>Observed drive events<input type="number" name="drives" step="1" min="0" /></label>}
-      <label>{model !== "v1" ? "Observed preparation events" : "Observed preparation breaks"}<input type="number" name="preparation" step="1" min="0" /></label>
+      <h3><Text id="ui.researchObservation" /></h3>
+      <p className="library-muted"><Text id="ui.researchObservationNote" /></p>
+      <label><Text id="ui.techniqueNotes" /><textarea name="notes" rows={2} maxLength={1500} /></label>
+      <label><Text id="ui.selfReportedTime" /><input type="number" name="time" step="0.001" min="0.001" /></label>
+      <label><Text id="ui.observedRegrips" /><input type="number" name="grip" step="1" min="0" /></label>
+      {use21 && <label><Text id="ui.observedDrives" /><input type="number" name="drives" step="1" min="0" /></label>}
+      <label>{model !== "v1" ? <Text id="ui.observedPreparation" /> : <Text id="ui.observedBreaks" />}<input type="number" name="preparation" step="1" min="0" /></label>
       <button type="submit" disabled={saving}>Record research observation</button>
     </form>
-    {message && <p role={message.error ? "alert" : "status"}>{message.text}</p>}
+    {message && <p role={message.error ? "alert" : "status"}>{t(message.text)}</p>}
     {forEntry.length > 0 && <details>
-      <summary>Saved research observations ({forEntry.length})</summary>
+      <summary><Text id="ui.researchObsCount" />{forEntry.length})</summary>
       <ul>{[...forEntry].reverse().map(item => <li key={item.id}>
         {new Date(item.observedAt).toLocaleString()} · {"model" in item ? (item.model === MODEL_21 ? profileLabel21(item.profile) : profileLabelV2(item.profile)) : executionProfileLabel(item.profile)}
-        <p>Time: {item.executionTimeMs === null ? "Unknown" : `${item.executionTimeMs / 1000} s (self-reported)`}
-          {" · "}Observed grip changes: {item.gripChanges ?? "Unknown"}
-          {"driveEvents" in item && <> · Observed drive events: {item.driveEvents ?? "Unknown"}</>}
-          {" · "}{"model" in item ? "Observed preparation events" : "Observed preparation breaks"}: {
-            ("model" in item ? item.preparationEvents : item.preparationBreaks) ?? "Unknown"}
+        <p><Text id="ui.timeField" />{" "}{item.executionTimeMs === null ? <Text id="ui.unknownLabel" /> : t("execution.reported",{seconds:item.executionTimeMs / 1000})}
+          {" · "}<Text id="ui.regripsField" />{" "}{item.gripChanges ?? <Text id="ui.unknownLabel" />}
+          {"driveEvents" in item && <>{" "}<Text id="ui.driveField" />{" "}{item.driveEvents ?? <Text id="ui.unknownLabel" />}</>}
+          {" · "}{"model" in item ? <Text id="ui.observedPreparation" /> : <Text id="ui.observedBreaks" />}: {
+            ("model" in item ? item.preparationEvents : item.preparationBreaks) ?? <Text id="ui.unknownLabel" />}
         </p>
         {item.techniqueNotes && <p>{item.techniqueNotes}</p>}
       </li>)}</ul>

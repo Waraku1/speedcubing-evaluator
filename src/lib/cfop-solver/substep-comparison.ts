@@ -1,3 +1,4 @@
+import { isCoverage, type CoverageProfile } from "@/lib/experimental-execution/coverage";
 import { MODEL_21, identity21, type Profile21, type Summary21 } from "../experimental-execution/v2_1/contracts";
 import { CUBE_FACES } from "../cube/executionNotation";
 import { MODEL_V2, profileIdentityV2, type ProfileV2, type SummaryV2 } from "../experimental-execution/v2/contracts";
@@ -40,7 +41,8 @@ export function executionComparisonPoint21(turnCount: number, summary: Summary21
     objectives: [turnCount, driveEvents.value, gripChanges.value, rotationMagnitude.value, preparationEvents.value] };
 }
 
-export function executionProfileIdentity(profile: ExecutionProfileV1 | ProfileV2 | Profile21) {
+export function executionProfileIdentity(profile: ExecutionProfileV1 | ProfileV2 | Profile21 | CoverageProfile) {
+  if (isCoverage(profile)) return profile.model;
   if (profile.model === MODEL_21) return identity21(profile);
   return profile.model === MODEL_V2 ? profileIdentityV2(profile) : profileIdentityV1(profile);
 }

@@ -1,10 +1,12 @@
 "use client";
+import { Text, useLocale } from "@/components/i18n/Locale";
 
 import Link from "next/link";
-import { useEffect, useReducer, useRef } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 
 import {
   evaluateCube,
+  evaluationDocument,
   normalizeUiEvaluateErrorV1,
   type EvaluateCubeOperationV1,
 } from "../../lib/ui/evaluateCube";
@@ -16,8 +18,13 @@ import {
   createInitialWorkbenchStateV1,
   workbenchReducerV1,
 } from "../../lib/ui/workbenchStateV1";
+import { scannerAvailable } from "@/lib/release/scannerAsset";
+import { recordSearch } from "@/lib/local-library/storage";
+import { evaluateLocally } from "@/lib/local-compute/evaluateClient";
 import { consumeScannerDraftHandoffV1 } from "../../lib/ui/scannerDraftHandoffV1";
 import { EvaluationResultPanel } from "../results/EvaluationResultPanel";
+import { LocalSave } from "@/components/library/LocalSave";
+import { newAnalysisRecord } from "@/lib/local-library/records";
 import { SaveAnalysisControls } from "../saved/SaveAnalysisControls";
 import { CubeInputPanel } from "./CubeInputPanel";
 import styles from "./workbench.module.css";
@@ -27,12 +34,14 @@ type ActiveOperation = Readonly<{
   operation: EvaluateCubeOperationV1;
 }>;
 
-export function EvaluatorWorkbench() {
+export function EvaluatorWorkbench({ allowServerComputation }: { allowServerComputation: boolean }) {
+  const { t: localize } = useLocale();
   const [state, dispatch] = useReducer(
     workbenchReducerV1,
     undefined,
     createInitialWorkbenchStateV1
   );
+  const [serverMode, setServerMode] = useState(false);
   const operationRef = useRef<ActiveOperation | null>(null);
   const epochRef = useRef(0);
   const validationRef = useRef<HTMLDivElement | null>(null);
@@ -123,9 +132,9 @@ export function EvaluatorWorkbench() {
 
     const epoch = Math.max(epochRef.current, state.requestEpoch) + 1;
     epochRef.current = epoch;
-    const operation = evaluateCube({
-      facelets: serializeCubeDraftV1(state.draft),
-    });
+    const started = performance.now();
+    const facelets = serializeCubeDraftV1(state.draft);
+    const operation = allowServerComputation && serverMode ? evaluateCube({facelets}) : evaluateLocally(facelets);
     operationRef.current = { epoch, operation };
     dispatch({ type: "BEGIN_SUBMIT", epoch });
 
@@ -136,6 +145,8 @@ export function EvaluatorWorkbench() {
         }
         operationRef.current = null;
         dispatch({ type: "RECEIVE_SUCCESS", epoch, result });
+        void recordSearch({method:"evaluate", stage:"complete", status:"verified",
+          verifiedCount:1, elapsedMs:performance.now() - started}).catch(() => {});
       },
       (error: unknown) => {
         if (operationRef.current?.epoch !== epoch) {
@@ -188,7 +199,7 @@ export function EvaluatorWorkbench() {
         {liveMessage()}
       </p>
 
-      <section aria-label="Cube state input" className={styles.inputComposition}>
+      <section aria-label={localize("ui.stateInput")} className={styles.inputComposition}>
         <CubeInputPanel
         activeStickerIndex={state.activeStickerIndex}
         disabled={submitting}
@@ -208,40 +219,30 @@ export function EvaluatorWorkbench() {
         validationRef={validationRef}
         />
 
-        <section aria-labelledby="acquisition-heading" className={styles.acquisitionPanel}>
+        {scannerAvailable && <section aria-labelledby="acquisition-heading" className={styles.acquisitionPanel}>
           <div>
-            <p className={styles.stepLabel}>Optional input method</p>
-            <h2 id="acquisition-heading">Camera-assisted draft</h2>
-            <p>
-              Scan two poses locally, review every sticker, then return for the
-              same manual confirmation and evaluation.
-            </p>
+            <h2 id="acquisition-heading"><Text id="ui.cameraDraft" /></h2>
+            <p><Text id="ui.cameraDraftNote" /></p>
           </div>
-          <Link className={styles.scannerLink} href="/detect" prefetch={false}>
-            Open camera scanner
-          </Link>
-        </section>
+          <Link className={styles.scannerLink} href="/detect" prefetch={false}><Text id="ui.openCamera" /></Link>
+        </section>}
 
         <section aria-labelledby="submit-heading" className={styles.actionPanel}>
-        <div className={styles.sectionHeading}>
-          <div>
-            <p className={styles.stepLabel}>Step 2</p>
-            <h2 id="submit-heading">Run server analysis</h2>
-          </div>
-        </div>
-        <p className={styles.sectionIntro}>
-          The server checks physical cube validity, verifies the solution, and
-          produces the bounded Domain Demand artifact.
-        </p>
+        <h2 className={styles.sectionHeading} id="submit-heading">
+          <Text id={serverMode ? "ui.serverAnalysis" : "local.analysisHeading"} />
+        </h2>
+        {allowServerComputation ? <>
+          <p className={styles.sectionIntro}><Text id={serverMode ? "ui.serverAnalysisNote" : "local.analysisIntro"} /></p>
+          <label><input type="checkbox" disabled={submitting} checked={serverMode}
+            onChange={event => setServerMode(event.target.checked)} /> <Text id="local.serverCompatibility" /></label>
+        </> : <p className={styles.sectionIntro}><Text id="release.computeDisabled" /></p>}
 
         <div className={styles.utilityActions}>
           {ready && !submitting && (
             <Link className={styles.secondaryButton} href={{
               pathname: "/solver",
               query: { facelets: serializeCubeDraftV1(state.draft) },
-            }}>
-              Open cube in Solver
-            </Link>
+            }}><Text id="ui.cubeToSolver" /></Link>
           )}
           <button
             className={styles.secondaryButton}
@@ -252,9 +253,7 @@ export function EvaluatorWorkbench() {
               }
             }}
             type="button"
-          >
-            Load solved example
-          </button>
+          ><Text id="ui.loadSolved" /></button>
           <button
             className={styles.secondaryButton}
             disabled={submitting}
@@ -264,14 +263,9 @@ export function EvaluatorWorkbench() {
               }
             }}
             type="button"
-          >
-            Reset cube
-          </button>
+          ><Text id="ui.resetCube" /></button>
         </div>
-        <p className={styles.exampleNote}>
-          The solved cube is an input example only; it is not observed,
-          detected, scanned, or human evidence.
-        </p>
+        <p className={styles.exampleNote}><Text id="ui.exampleNote" /></p>
 
         <div className={styles.submitActions}>
           <button
@@ -280,17 +274,13 @@ export function EvaluatorWorkbench() {
             onClick={handleRun}
             ref={runRef}
             type="button"
-          >
-            Run evaluation
-          </button>
+          ><Text id="ui.runEvaluation" /></button>
           {submitting ? (
             <button
               className={styles.cancelButton}
               onClick={handleCancel}
               type="button"
-            >
-              Cancel request
-            </button>
+            ><Text id="ui.cancelRequest" /></button>
           ) : null}
         </div>
 
@@ -298,16 +288,16 @@ export function EvaluatorWorkbench() {
           <div className={styles.requestStatus} data-testid="request-status">
             <span aria-hidden="true" className={styles.statusMarker} />
             <div>
-              <strong>Solving and generating Demand</strong>
-              <p>One evaluation request is active. Draft editing is paused.</p>
+              <strong><Text id="ui.generatingDemand" /></strong>
+              <p><Text id="ui.activeRequestNote" /></p>
             </div>
           </div>
         ) : null}
 
         {state.phase === "CANCELLED" ? (
           <div className={styles.cancelledStatus} data-testid="cancelled-status">
-            <strong>Request cancelled</strong>
-            <p>Your cube draft is unchanged and ready to submit again.</p>
+            <strong><Text id="ui.requestCancelled" /></strong>
+            <p><Text id="ui.readyAfterCancel" /></p>
           </div>
         ) : null}
 
@@ -322,10 +312,9 @@ export function EvaluatorWorkbench() {
             <p className={styles.errorCode}>{state.error.code}</p>
             <h3>{state.error.title}</h3>
             <p>{state.error.explanation}</p>
-            <p>Your cube draft has been preserved.</p>
+            <p><Text id="ui.draftPreserved" /></p>
             {state.error.requestId !== undefined ? (
-              <p>
-                Support request ID:{" "}
+              <p><Text id="ui.supportId" />{" "}
                 <span className="mono">{state.error.requestId}</span>
               </p>
             ) : null}
@@ -334,9 +323,7 @@ export function EvaluatorWorkbench() {
                 className={styles.secondaryButton}
                 onClick={handleRun}
                 type="button"
-              >
-                Try again
-              </button>
+              ><Text id="ui.tryAgain" /></button>
             ) : null}
           </div>
         ) : null}
@@ -362,7 +349,14 @@ export function EvaluatorWorkbench() {
             traceExpanded={state.resultDetailsExpanded}
             tracePage={state.tracePage}
           />
-          <SaveAnalysisControls facelets={serializeCubeDraftV1(state.draft)} />
+          <LocalSave key={state.result.requestId} label="local.saveAnalysis" create={() => {
+            const result = state.result!;
+            return newAnalysisRecord(serializeCubeDraftV1(state.draft), evaluationDocument(result), "DomainDemandV1",
+              result.requestId.startsWith("browser-") ? "browser" : "server-compatibility");
+          }} />
+          {allowServerComputation && <details><summary><Text id="local.saveAccount" /></summary>
+            <SaveAnalysisControls facelets={serializeCubeDraftV1(state.draft)} />
+          </details>}
         </div>
       ) : null}
     </div>

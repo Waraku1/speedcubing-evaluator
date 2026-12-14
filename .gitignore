@@ -43,3 +43,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Scanner-enabled worktrees stage the pinned model with pnpm scanner:stage.
+/public/models/*.onnx

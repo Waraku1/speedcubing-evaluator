@@ -7,7 +7,8 @@ type Settings = Pick<SolverInput, "basis" | "down" | "front"> & {
   strategy: SearchStrategy; depth: "standard"; slot: F2LSlot; extra: number; model: "legacy" | "v2.1";
   slices: boolean; sliceDemand: boolean;
 };
-type Example = Settings & { id: string; version: 1; label: string; description: string; scramble: string } &
+export type ExampleCode = "beyond-shortest" | "human-execution" | "roux-lse" | "zz-eocross";
+type Example = Settings & { id: ExampleCode; version: 1; label: string; description: string; scramble: string } &
   ({ method: "cfop"; stage: SearchStage } | { method: Method; stage: GoalId });
 
 const defaults = {

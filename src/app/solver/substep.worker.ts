@@ -1,31 +1,38 @@
-import { searchGoalSteps, type GoalRequest } from "@/lib/goal-search/search";
+import { searchGoalSteps } from "@/lib/goal-search/search";
 import { searchSubstepSteps } from "@/lib/cfop-solver/substep-search";
-import type { SubstepMessage, SubstepWorkerRequest } from "@/lib/cfop-solver/substep-types";
+import type { SubstepMessage, SubstepResult } from "@/lib/cfop-solver/substep-types";
+import type { GoalWorkerCommand, GoalWorkerEvent } from "./goalWorkerClient";
 
-function send(message: SubstepMessage) {
-  self.postMessage(message);
+let active: { id: number; cancelled: boolean } | undefined;
+const turns = new MessageChannel();
+let continuation: (() => void) | undefined;
+turns.port1.onmessage = () => { const next = continuation; continuation = undefined; next?.(); };
+function yieldToWorkerEvents() {
+  return new Promise<void>(resolve => { continuation = resolve; turns.port2.postMessage(null); });
 }
 
-let cancelled = false;
-
-self.onmessage = async ({ data }: MessageEvent<SubstepWorkerRequest | { type: "goal"; request: GoalRequest }>) => {
-  if ("type" in data && data.type === "cancel") {
-    cancelled = true;
+self.onmessage = async ({ data }: MessageEvent<GoalWorkerCommand>) => {
+  if (data.type === "cancel") {
+    if (active?.id === data.id) active.cancelled = true;
     return;
   }
+  if (active) return;
+  const job = {id: data.id, cancelled: false};
+  const send = (message: SubstepMessage) => self.postMessage({id: job.id, message} satisfies GoalWorkerEvent);
+  const progress = (result: SubstepResult) => send({ type: "progress", result });
+  const {input} = data;
+  active = job;
   try {
-    cancelled = false;
-    const progress = (result: import("@/lib/cfop-solver/substep-types").SubstepResult) => send({ type: "progress", result });
-    const search = "type" in data ? searchGoalSteps(data.request, progress, () => cancelled)
-      : searchSubstepSteps(data, progress, () => cancelled);
+    const search = "type" in input ? searchGoalSteps(input.request, progress, () => job.cancelled)
+      : searchSubstepSteps(input, progress, () => job.cancelled);
     let next = search.next();
     while (!next.done) {
-      // Let cancel messages run without losing the archive held by the worker.
-      await new Promise(resolve => setTimeout(resolve, 0));
+      // Yield to messages without a timer penalty for every search batch.
+      await yieldToWorkerEvents();
       next = search.next();
     }
     send({ type: "complete", result: next.value });
   } catch (cause) {
-    send({ type: "error", message: cause instanceof Error ? cause.message : "探索に失敗しました。" });
-  }
+    send({ type: "error", message: cause instanceof Error ? cause.message : "Local search failed." });
+  } finally { active = undefined; }
 };

@@ -2,6 +2,7 @@ import { createElement, type FunctionComponent } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
+import { LocaleProvider } from "../../src/components/i18n/Locale";
 import { ProcedureLogDetailContent } from "../../src/components/procedures/ProcedureLogDetailView";
 import { ProcedureLogListContent } from "../../src/components/procedures/ProcedureLogsManager";
 import { SaveProcedureControls } from "../../src/components/procedures/SaveProcedureControls";
@@ -181,14 +182,24 @@ describe("Procedure Logger V1 UI client", () => {
         }),
       ),
     );
-    expect(anonymousSave).toContain("Sign in to save procedure");
-    expect(anonymousSave).not.toContain("Saving procedure");
+    expect(anonymousSave).toBe("");
+    const authenticatedSave = renderToStaticMarkup(
+      createElement(
+        SavedAnalysisAuthProvider as FunctionComponent<{ authenticated: boolean }>,
+        { authenticated: true },
+        createElement(SaveProcedureControls, { facelets: FACELETS, moves: ["R2"] }),
+      ),
+    );
+    expect(authenticatedSave).toContain('data-testid="save-procedure-control"');
+    expect(authenticatedSave).not.toContain("Saving procedure");
 
-    const detail = renderToStaticMarkup(createElement(ProcedureLogDetailContent, {
-      procedure: procedure(),
-    }));
-    expect(detail).toContain("stored verified procedure");
-    expect(detail).toContain("does not re-run the solver or evaluator");
-    expect(detail).toContain("R2");
+    const detail = createElement(ProcedureLogDetailContent, { procedure: procedure() });
+    const TestLocale = LocaleProvider as FunctionComponent<{ initial: "en" | "ja" }>;
+    const english = renderToStaticMarkup(createElement(TestLocale, { initial: "en" }, detail));
+    const japanese = renderToStaticMarkup(createElement(TestLocale, { initial: "ja" }, detail));
+    expect(english).toContain("stored verified procedure");
+    expect(english).toContain("does not re-run the solver or evaluator");
+    expect(japanese).toContain("この画面では Solver や評価を再実行しません。");
+    for (const markup of [english, japanese]) expect(markup).toContain("R2");
   });
 });

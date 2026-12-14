@@ -1,6 +1,7 @@
 "use client";
 
 import { signIn, signOut } from "next-auth/react";
+import { useLocale } from "@/components/i18n/Locale";
 import { useState } from "react";
 
 import type { AuthUserV1 } from "../../lib/auth/authV1";
@@ -10,6 +11,7 @@ export function AccountControl({
   authUser,
   callbackUrl = "/",
 }: Readonly<{ authUser: AuthUserV1 | null; callbackUrl?: string }>) {
+  const { t } = useLocale();
   const [pending, setPending] = useState<"SIGN_IN" | "SIGN_OUT" | null>(null);
 
   if (authUser === null) {
@@ -24,7 +26,7 @@ export function AccountControl({
           }}
           type="button"
         >
-          {pending === "SIGN_IN" ? "Opening GitHub…" : "Sign in to save"}
+          {pending === "SIGN_IN" ? t("common.loading") : t("nav.signIn")}
         </button>
       </div>
     );
@@ -49,7 +51,7 @@ export function AccountControl({
         }}
         type="button"
       >
-        {pending === "SIGN_OUT" ? "Signing out…" : "Sign out"}
+        {pending === "SIGN_OUT" ? t("common.loading") : t("nav.signOut")}
       </button>
     </div>
   );

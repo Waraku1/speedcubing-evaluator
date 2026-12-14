@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { Worker } from "node:worker_threads";
 
@@ -283,6 +283,9 @@ function gatedReplyWorker(gate: Int32Array): Worker {
 afterAll(async () => {
   await solverV1.close();
 });
+
+beforeEach(() => { vi.stubEnv("AES_SERVER_COMPUTATION", "1"); });
+afterEach(() => { vi.unstubAllEnvs(); });
 
 describe("C3R POST /api/evaluate", () => {
   it("C7-B0 exposes only Next-supported route module exports", () => {

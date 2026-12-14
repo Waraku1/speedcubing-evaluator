@@ -1,3 +1,4 @@
+import { Text, useLocale } from "@/components/i18n/Locale";
 import type { RefObject } from "react";
 
 import type { ScanPoseNumberV1 } from "../../lib/detect/scanPoseV1";
@@ -8,6 +9,8 @@ type CameraViewportProps = Readonly<{
   videoRef: RefObject<HTMLVideoElement | null>;
   pose: ScanPoseNumberV1;
   active: boolean;
+  mirrored: boolean;
+  onMirror(value: boolean): void;
 }>;
 
 const GUIDES = Object.freeze({
@@ -20,22 +23,24 @@ export function CameraViewport({
   videoRef,
   pose,
   active,
+  mirrored,
+  onMirror,
 }: CameraViewportProps) {
   const guide = GUIDES[pose];
+  const {t} = useLocale();
 
   return (
     <section aria-labelledby="camera-heading" className={styles.cameraPanel}>
       <div className={styles.cameraHeading}>
         <div>
-          <p className={styles.stepLabel}>Pose {pose} of 2</p>
-          <h2 id="camera-heading">Match the three center guides</h2>
+          <p className={styles.stepLabel}><Text id="ui.pose" />{" "}{pose}{" "}<Text id="ui.ofTwo" /></p>
+          <h2 id="camera-heading"><Text id="ui.matchCenters" /></h2>
         </div>
-        <span className={styles.localBadge}>Local processing</span>
+        <span className={styles.localBadge}><Text id="ui.localProcessing" /></span>
       </div>
-      <p className={styles.cameraInstruction}>
-        Keep the cube upright in the outside view shown. The preview is not
-        mirrored: move the cube in the same direction you see on screen.
-      </p>
+      <p className={styles.cameraInstruction}><Text id="product.cameraHold" /></p>
+      <label className={styles.mirrorToggle}><input type="checkbox" checked={mirrored}
+        onChange={event => onMirror(event.target.checked)} /> Mirror view</label>
       <div className={styles.viewport} data-active={active}>
         <video
           aria-hidden="true"
@@ -46,14 +51,15 @@ export function CameraViewport({
           ref={videoRef}
         />
         <canvas
-          aria-label="Non-mirrored live camera preview with detected sticker markers"
+          aria-label={t(mirrored ? "product.mirroredPreview" : "product.cameraPreview")}
+          data-mirrored={mirrored}
           className={styles.previewCanvas}
           ref={canvasRef}
           role="img"
         />
         <span className={`${styles.guide} ${styles.guideTop}`}>{guide.top}</span>
-        <span className={`${styles.guide} ${styles.guideLeft}`}>{guide.left}</span>
-        <span className={`${styles.guide} ${styles.guideRight}`}>{guide.right}</span>
+        <span className={`${styles.guide} ${styles.guideLeft}`}>{mirrored ? guide.right : guide.left}</span>
+        <span className={`${styles.guide} ${styles.guideRight}`}>{mirrored ? guide.left : guide.right}</span>
       </div>
     </section>
   );

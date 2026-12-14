@@ -1,3 +1,4 @@
+import { Text } from "@/components/i18n/Locale";
 import type { Metadata } from "next";
 
 import { SavedAnalysesManager } from "../../components/saved/SavedAnalysesManager";
@@ -15,13 +16,13 @@ export default async function SavedAnalysesPage() {
   const authUser = await getAuthUserV1();
   return (
     <>
-      <a className="skip-link" href="#saved-main">Skip to saved analyses</a>
+      <a className="skip-link" href="#saved-main"><Text id="ui.skipSaved" /></a>
       <SavedPageHeader authUser={authUser} />
-      <main lang="en" className="app-main" id="saved-main" tabIndex={-1}>
+      <main className="app-main" id="saved-main" tabIndex={-1}>
         {authUser === null ? (
           <div className="app-error">
-            <h2>Sign in to view saved analyses</h2>
-            <p>Your private saved snapshots are available only to your GitHub-authenticated AES account.</p>
+            <h2><Text id="ui.signInSaved" /></h2>
+            <p><Text id="ui.privateSnapshot" /></p>
           </div>
         ) : (
           <SavedAnalysesManager />

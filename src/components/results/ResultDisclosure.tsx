@@ -1,4 +1,5 @@
 "use client";
+import { Text } from "@/components/i18n/Locale";
 
 import { useId, useState, type ReactNode } from "react";
 
@@ -22,7 +23,7 @@ export function ResultDisclosure({ label, children }: ResultDisclosureProps) {
         onClick={() => setExpanded((current) => !current)}
         type="button"
       >
-        {expanded ? "Hide" : "Show"} {label}
+        {expanded ? <Text id="ui.hide" /> : <Text id="ui.show" />} {label}
       </button>
       {expanded ? (
         <div className={styles.disclosureContent} id={contentId}>

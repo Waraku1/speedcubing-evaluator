@@ -1,3 +1,4 @@
+import { Text } from "@/components/i18n/Locale";
 import type {
   UiContinuityPropositionV1,
   UiDemandPropositionBaseV1,
@@ -250,22 +251,19 @@ export function TraceExplorer({
 
   return (
     <section aria-labelledby="trace-heading" className={styles.section}>
-      <p className={styles.sectionLabel}>Evidence separation</p>
-      <h3 id="trace-heading">Trace and provenance</h3>
-      <p className={styles.supportingCopy}>
-        Cube-state transitions and verified solution moves do not prove human
-        execution. Human-State boundaries may remain not observed.
-      </p>
+      <p className={styles.sectionLabel}><Text id="ui.evidenceSeparation" /></p>
+      <h3 id="trace-heading"><Text id="ui.traceProvenance" /></h3>
+      <p className={styles.supportingCopy}><Text id="ui.traceWarning" /></p>
 
       <section aria-labelledby="trace-summary-heading" className={styles.traceSummary}>
-        <h4 id="trace-summary-heading">Trace Level 1 · Summary</h4>
+        <h4 id="trace-summary-heading"><Text id="ui.traceSummary" /></h4>
         <dl className={styles.summaryGrid}>
-          <div><dt>Cube-state boundaries</dt><dd>{result.trace.cubeStateBoundaries.length}</dd></div>
-          <div><dt>Verified solution transitions</dt><dd>{result.trace.solutionTransitions.length}</dd></div>
-          <div><dt>Human-State boundaries</dt><dd>{result.trace.humanStateObservationBoundaries.length}</dd></div>
-          <div><dt>Human-State status</dt><dd>{humanStatus === undefined ? "No boundary" : <ValidityBadge status={humanStatus} />}</dd></div>
-          <div><dt>Execution ID</dt><dd className="mono">{result.trace.executionId}</dd></div>
-          <div><dt>Demand artifact ID</dt><dd className="mono">{result.demand.artifactId}</dd></div>
+          <div><dt><Text id="ui.stateBoundaries" /></dt><dd>{result.trace.cubeStateBoundaries.length}</dd></div>
+          <div><dt><Text id="ui.verifiedTransitions" /></dt><dd>{result.trace.solutionTransitions.length}</dd></div>
+          <div><dt><Text id="ui.humanBoundaries" /></dt><dd>{result.trace.humanStateObservationBoundaries.length}</dd></div>
+          <div><dt><Text id="ui.humanStatus" /></dt><dd>{humanStatus === undefined ? <Text id="ui.noBoundary" /> : <ValidityBadge status={humanStatus} />}</dd></div>
+          <div><dt><Text id="ui.executionId" /></dt><dd className="mono">{result.trace.executionId}</dd></div>
+          <div><dt><Text id="ui.demandArtifact" /></dt><dd className="mono">{result.demand.artifactId}</dd></div>
         </dl>
         <ol aria-label="Domain Demand channel trace counts" className={styles.channelCounts}>
           {([
@@ -276,8 +274,8 @@ export function TraceExplorer({
           ] as const).map(([label, channel]) => (
             <li key={label}>
               <strong>{label}</strong>
-              <span>{channel.propositionRecords.length} proposition records</span>
-              <span>{channel.statusOnlyRecord === null ? "No status-only record" : "1 status-only record"}</span>
+              <span>{channel.propositionRecords.length}{" "}<Text id="ui.propositionRecords" /></span>
+              <span>{channel.statusOnlyRecord === null ? <Text id="ui.noStatusRecord" /> : <Text id="ui.oneStatusRecord" />}</span>
             </li>
           ))}
         </ol>
@@ -290,14 +288,13 @@ export function TraceExplorer({
         onClick={() => onExpandedChange(!expanded)}
         type="button"
       >
-        {expanded ? "Hide" : "Show"} Trace Level 2 identifiers
-      </button>
+        {expanded ? <Text id="ui.hide" /> : <Text id="ui.show" />}{" "}<Text id="ui.traceIds" /></button>
 
       {expanded ? (
         <section aria-labelledby="trace-level-2-heading" className={styles.traceLevel} id="trace-level-2">
           <div className={styles.headingRow}>
-            <h4 id="trace-level-2-heading">Trace Level 2 · Identifiers</h4>
-            <span>{rows.length} records</span>
+            <h4 id="trace-level-2-heading"><Text id="ui.traceLevel2" /></h4>
+            <span>{rows.length}{" "}<Text id="ui.records" /></span>
           </div>
           <ol className={styles.traceRows} start={safePage * TRACE_PAGE_SIZE_V1 + 1}>
             {pageRows.map((row) => (
@@ -309,8 +306,7 @@ export function TraceExplorer({
                   className={styles.inlineButton}
                   onClick={() => onSelectRecord(row.key)}
                   type="button"
-                >
-                  View technical details for {row.label}
+                ><Text id="ui.inspectDetail" />{" "}{row.label}
                 </button>
               </li>
             ))}
@@ -321,18 +317,14 @@ export function TraceExplorer({
               disabled={safePage === 0}
               onClick={() => onPageChange(safePage - 1)}
               type="button"
-            >
-              Previous trace page
-            </button>
-            <span>Page {safePage + 1} of {pageCount}</span>
+            ><Text id="ui.prevTrace" /></button>
+            <span><Text id="ui.page" />{" "}{safePage + 1}{" "}<Text id="ui.of" />{" "}{pageCount}</span>
             <button
               className={styles.inlineButton}
               disabled={safePage >= pageCount - 1}
               onClick={() => onPageChange(safePage + 1)}
               type="button"
-            >
-              Next trace page
-            </button>
+            ><Text id="ui.nextTrace" /></button>
           </nav>
         </section>
       ) : null}
@@ -340,10 +332,8 @@ export function TraceExplorer({
       {expanded && selected !== null ? (
         <section aria-labelledby="trace-level-3-heading" className={styles.traceLevel} data-testid="trace-level-3">
           <div className={styles.headingRow}>
-            <h4 id="trace-level-3-heading">Trace Level 3 · Selected provenance</h4>
-            <button className={styles.inlineButton} onClick={() => onSelectRecord(null)} type="button">
-              Close selected detail
-            </button>
+            <h4 id="trace-level-3-heading"><Text id="ui.traceLevel3" /></h4>
+            <button className={styles.inlineButton} onClick={() => onSelectRecord(null)} type="button"><Text id="ui.closeTrace" /></button>
           </div>
           <p><strong>{selected.category}:</strong> {selected.label}</p>
           <dl className={styles.technicalList}>
@@ -355,8 +345,8 @@ export function TraceExplorer({
                 </dd>
               </div>
             ))}
-            <div><dt>Request ID</dt><dd className="mono">{result.requestId}</dd></div>
-            <div><dt>Build commit</dt><dd className="mono">{result.build.commit}</dd></div>
+            <div><dt><Text id="ui.requestId" /></dt><dd className="mono">{result.requestId}</dd></div>
+            <div><dt><Text id="ui.buildCommit" /></dt><dd className="mono">{result.build.commit}</dd></div>
           </dl>
         </section>
       ) : null}

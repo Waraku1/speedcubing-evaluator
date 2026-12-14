@@ -3,9 +3,11 @@ import {
   createCFOPAlternativesPostHandlerV1,
 } from "../../../../lib/integration/cfopAlternativesRouteV1";
 
+import { serverComputationEnabled } from "../../../../lib/release/serverComputation";
+
 export const runtime = "nodejs";
 
-export const POST = createCFOPAlternativesPostHandlerV1();
+export const POST = createCFOPAlternativesPostHandlerV1(undefined, undefined, serverComputationEnabled);
 
 const methodNotAllowed = createCFOPAlternativesMethodNotAllowedHandlerV1();
 

@@ -1,4 +1,5 @@
 "use client";
+import { Text } from "@/components/i18n/Locale";
 
 import Link from "next/link";
 import { useEffect, useRef } from "react";
@@ -22,21 +23,16 @@ export default function AppError({ reset }: AppErrorProps) {
         className="app-error"
         role="alert"
       >
-        <h1 id="app-error-heading">Evaluator unavailable</h1>
-        <p id="app-error-explanation">
-          The evaluator could not display this page. No result was committed.
-          You can retry safely or return to manual cube entry.
-        </p>
+        <h1 id="app-error-heading"><Text id="ui.evaluatorDown" /></h1>
+        <p id="app-error-explanation"><Text id="ui.evaluatorRetryNote" /></p>
         <div className="app-error-actions">
           <button
             aria-describedby="app-error-explanation"
             onClick={reset}
             ref={retryRef}
             type="button"
-          >
-            Retry evaluator
-          </button>
-          <Link href="/">Return to manual cube entry</Link>
+          ><Text id="ui.retryEvaluator" /></button>
+          <Link href="/"><Text id="ui.manualReturn" /></Link>
         </div>
       </section>
     </main>

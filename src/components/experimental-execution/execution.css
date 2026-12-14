@@ -25,3 +25,7 @@
   padding: 0.25em 0.4em;
   text-align: left;
 }
+.execution-trace li[aria-current="step"] {
+  box-shadow: -3px 0 var(--ui-info);
+  padding-inline-start: 6px;
+}

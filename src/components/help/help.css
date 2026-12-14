@@ -1,0 +1,31 @@
+.header-help {
+  padding: 6px 9px; min-height: 40px; border: 1px solid #8ea4b4; border-radius: var(--radius-control);
+  color: white; background: #273b48; cursor: pointer; white-space: nowrap;
+}
+.contextual-help {
+  position: fixed; z-index: 80; inset: 76px 16px 16px auto;
+  inline-size: min(440px, calc(100% - 32px)); max-block-size: calc(100dvh - 92px);
+  padding: 18px; border: 1px solid var(--ui-border-strong);
+  border-radius: var(--radius-panel); box-shadow: 0 12px 40px #172b3633;
+  background: var(--ui-surface); color: #202a33;
+  --ui-focus: #005fcc; --ui-surface: #fff; --ui-border-strong: #8d969e; --ui-border: #d2d7dc;
+}
+.contextual-help::backdrop { background: #172b3666; }
+.contextual-help-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.contextual-help h2 { font-size: 1.25rem; font-weight: 750; }
+.contextual-help button, .contextual-help summary { min-height: 44px; padding: 9px 10px; cursor: pointer; }
+.contextual-help button { border: 1px solid var(--ui-border-strong); border-radius: var(--radius-control); }
+.contextual-help details { margin-block-start: 12px; border-block-start: 1px solid var(--ui-border); }
+.contextual-help p { margin: 0 0 10px; }
+.contextual-help a, .help-guide a { text-decoration: underline; text-underline-offset: 3px; }
+.contextual-help a:focus-visible, .contextual-help button:focus-visible, .contextual-help summary:focus-visible { outline: 2px solid #005fcc; }
+.help-guide { font-size: 1rem; max-width: 940px; }
+.help-guide h1 { font-size: clamp(1.85rem, 5vw, 3rem); font-weight: 780; }
+.help-guide h2 { font-size: 1.3rem; font-weight: 750; }
+.help-guide nav { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 10px 0; }
+.help-guide nav a { min-height: 44px; display: inline-flex; align-items: center; }
+.help-guide section { padding-block: 18px; border-block-start: 1px solid var(--ui-border); }
+.help-guide section p { margin-block: 8px; max-width: 75ch; }
+@media (max-width: 767px) {
+  .contextual-help { inset: auto 0 0; margin: auto 0 0; inline-size: 100%; max-inline-size: 100%; max-block-size: 85dvh; }
+}

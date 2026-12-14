@@ -158,7 +158,7 @@ test("cancels active search, keeps verified candidates and ignores a worker afte
   await expect(page.getByTestId("loaded-example")).toBeVisible();
   await page.getByText("Advanced settings", { exact: true }).click();
   await page.getByRole("combobox", { name: "Search depth" }).selectOption("deep");
-  let start = page.getByRole("button", { name: /^Search ·/ });
+  const start = page.getByRole("button", { name: /^Search ·/ });
   await start.click();
   const results = page.getByTestId("substep-results");
   await expect(results.getByRole("button", { name: "Save algorithm" }).first()).toBeVisible({ timeout: 10_000 });

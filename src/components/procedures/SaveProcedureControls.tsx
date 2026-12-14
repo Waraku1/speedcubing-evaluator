@@ -1,7 +1,7 @@
 "use client";
+import { Text } from "@/components/i18n/Locale";
 
 import Link from "next/link";
-import { signIn } from "next-auth/react";
 import { useId, useState } from "react";
 
 import type { MoveV1 } from "../../types/solver-v1";
@@ -38,25 +38,7 @@ export function SaveProcedureControls({
   const [error, setError] = useState<string | null>(null);
   const characterCount = Array.from(label.trim()).length;
 
-  if (!authenticated) {
-    return (
-      <div className={styles.saveControl} data-testid="save-procedure-control">
-        <p className={styles.saveTitle}>Save procedure</p>
-        <p className={styles.saveCopy}>
-          Sign in with GitHub to store this complete verified move sequence.
-        </p>
-        <div className={styles.actions}>
-          <button
-            className={styles.secondaryButton}
-            onClick={() => void signIn("github", { callbackUrl: "/" })}
-            type="button"
-          >
-            Sign in to save procedure
-          </button>
-        </div>
-      </div>
-    );
-  }
+  if (!authenticated) return null;
 
   async function save(): Promise<void> {
     if (status === "SAVING" || characterCount > 120) return;
@@ -87,14 +69,10 @@ export function SaveProcedureControls({
   }
 
   return (
-    <div className={styles.saveControl} data-testid="save-procedure-control">
-      <p className={styles.saveTitle}>Save procedure</p>
-      <p className={styles.saveCopy}>
-        The server replays the complete sequence and derives its identity and metrics.
-      </p>
-      <label className={styles.field} htmlFor={labelId}>
-        Optional label
-        <input
+    <details className={styles.saveControl} data-testid="save-procedure-control">
+      <summary><Text id="release.saveCloudProcedure" /></summary>
+      <p className={styles.saveCopy}><Text id="ui.procedureMetrics" /></p>
+      <label className={styles.field} htmlFor={labelId}><Text id="ui.optionalLabel" /><input
           aria-describedby={`${labelId}-count`}
           disabled={status === "SAVING"}
           id={labelId}
@@ -106,8 +84,7 @@ export function SaveProcedureControls({
         className={characterCount > 120 ? styles.fieldError : styles.fieldHint}
         id={`${labelId}-count`}
       >
-        {characterCount} of 120 Unicode characters
-      </p>
+        {characterCount}{" "}<Text id="ui.labelLength" /></p>
       <div className={styles.actions}>
         <button
           className={styles.primaryButton}
@@ -115,15 +92,14 @@ export function SaveProcedureControls({
           onClick={() => void save()}
           type="button"
         >
-          {status === "SAVING" ? "Saving procedure…" : "Save procedure"}
+          {status === "SAVING" ? <Text id="ui.savingProcedure" /> : <Text id="ui.saveProcedure" />}
         </button>
-        <Link href="/logs">View saved procedures</Link>
+        <Link href="/logs"><Text id="ui.viewProcedures" /></Link>
       </div>
       <div aria-live="polite">
         {status === "SUCCESS" && saved !== null ? (
-          <p className={`${styles.feedback} ${styles.successMessage}`}>
-            Saved with server metrics: {saved.moveCount} moves · {saved.htm} HTM · {saved.qtm} QTM. {" "}
-            <Link href={`/logs/${saved.id}`}>Open saved procedure</Link>
+          <p className={`${styles.feedback} ${styles.successMessage}`}><Text id="ui.serverMetrics" />{" "}{saved.moveCount} moves · {saved.htm} HTM · {saved.qtm} QTM. {" "}
+            <Link href={`/logs/${saved.id}`}><Text id="ui.openProcedure" /></Link>
           </p>
         ) : null}
         {status === "ERROR" && error !== null ? (
@@ -132,6 +108,6 @@ export function SaveProcedureControls({
           </p>
         ) : null}
       </div>
-    </div>
+    </details>
   );
 }

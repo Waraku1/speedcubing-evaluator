@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { serverComputationEnabled } from "../release/serverComputation";
 
 import {
   CFOP_INPUT_MODE_V1,
@@ -40,6 +41,7 @@ export type SavedAnalysisServiceDependenciesV1 = Readonly<{
   repository: SavedAnalysisRepositoryV1;
   evaluateApi?: SavedAnalysisEvaluateApiPortV1;
   cfop?: SavedAnalysisCFOPPortV1;
+  canCompute?: () => boolean;
   idFactory?: () => string;
   now?: () => Date;
 }>;
@@ -78,6 +80,7 @@ export class SavedAnalysisServiceV1 {
   private readonly repository: SavedAnalysisRepositoryV1;
   private readonly evaluateApi: SavedAnalysisEvaluateApiPortV1;
   private readonly cfop: SavedAnalysisCFOPPortV1;
+  private readonly canCompute: () => boolean;
   private readonly idFactory: () => string;
   private readonly now: () => Date;
 
@@ -85,6 +88,7 @@ export class SavedAnalysisServiceV1 {
     this.repository = dependencies.repository;
     this.evaluateApi = dependencies.evaluateApi ?? atomicDemandStopServiceV1;
     this.cfop = dependencies.cfop ?? cfopServiceV1;
+    this.canCompute = dependencies.canCompute ?? serverComputationEnabled;
     this.idFactory = dependencies.idFactory ?? randomUUID;
     this.now = dependencies.now ?? (() => new Date());
   }
@@ -95,6 +99,7 @@ export class SavedAnalysisServiceV1 {
     signal?: AbortSignal
   ): Promise<SavedAnalysisRecordV1> {
     assertOwnerId(ownerId);
+    if (!this.canCompute()) throw new SavedAnalysisV1Error("SERVER_COMPUTATION_DISABLED");
     const evaluateApiRequest: EvaluateRequestV1 = Object.freeze({
       schemaVersion: EVALUATE_SCHEMA_VERSION_V1,
       cubeState: intent.cubeState,

@@ -1,7 +1,9 @@
 "use client";
+import { Text } from "@/components/i18n/Locale";
 
 import { useEffect, useRef, useState } from "react";
 
+import { DraftValidationMessage } from "../cube/CubeValidationSummary";
 import { CubeNetEditor } from "../cube/CubeNetEditor";
 import {
   updateCubeDraftTokenV1,
@@ -13,18 +15,21 @@ import styles from "./scanner.module.css";
 
 type ScanReviewProps = Readonly<{
   initialDraft: CubeDraftV1;
+  mismatch: boolean;
   busy: boolean;
   storageError: string | null;
   onUseDraft(draft: CubeDraftV1): void;
   onCancel(): void;
+  onRetake(pose: 1 | 2): void;
 }>;
 
 export function ScanReview({
-  initialDraft,
+  initialDraft, mismatch,
   busy,
   storageError,
   onUseDraft,
   onCancel,
+  onRetake,
 }: ScanReviewProps) {
   const [draft, setDraft] = useState(initialDraft);
   const [selectedToken, setSelectedToken] = useState<CubeDraftTokenV1>("N");
@@ -38,19 +43,13 @@ export function ScanReview({
 
   return (
     <section aria-labelledby="review-heading" className={styles.reviewPanel}>
-      <p className={styles.stepLabel}>Required review</p>
-      <h2 id="review-heading" ref={headingRef} tabIndex={-1}>
-        Review and correct all six faces
-      </h2>
-      <p className={styles.reviewIntro}>
-        Camera colors are heuristic suggestions, not facts. Check the canonical
-        outside-view net below. Use <strong>?</strong> for any sticker you cannot
-        confirm. Centers are fixed after the two pose checks.
-      </p>
-      <div className={styles.netScrollNote}>
-        On narrow screens, scroll the net sideways to inspect every face. Layout:
-        U above; L, F, R, B across; D below.
-      </div>
+      <p className={styles.stepLabel}><Text id="ui.scanReview" /></p>
+      <h2 id="review-heading" ref={headingRef} tabIndex={-1}><Text id="ui.checkSixFaces" /></h2>
+      <p className={styles.reviewIntro}><Text id="ui.scanSuggestion" />{" "}<strong>?</strong>{" "}<Text id="ui.useUnknown" /></p>
+      {mismatch && <label className={styles.auto}><input type="checkbox" /><Text id="scan.confirm" /></label>}
+      <p><Text id="scan.review" /></p>
+      <p><Text id="product.reviewUnknown" /></p>
+      <div className={styles.netScrollNote}><Text id="ui.reviewFaceLayout" /></div>
       <CubeNetEditor
         activeStickerIndex={activeStickerIndex}
         canonicalNet
@@ -66,8 +65,8 @@ export function ScanReview({
         selectedToken={selectedToken}
       />
       <div className={styles.reviewSummary} data-state={validation.state}>
-        <strong>{validation.message}</strong>
-        <span>{validation.unknownCount} unknown</span>
+        <strong><DraftValidationMessage browser validation={validation} /></strong>
+        <span>{validation.unknownCount}{" "}<Text id="ui.unknown" /></span>
       </div>
       {storageError === null ? null : (
         <p className={styles.storageError} role="alert">
@@ -75,7 +74,7 @@ export function ScanReview({
         </p>
       )}
       <p aria-live="polite" className="sr-only" role="status">
-        {busy ? "Reviewed draft handoff started." : ""}
+        {busy ? <Text id="ui.handoffStarted" /> : ""}
       </p>
       <div className={styles.actions}>
         <button
@@ -84,16 +83,16 @@ export function ScanReview({
           onClick={() => onUseDraft(draft)}
           type="button"
         >
-          {busy ? "Opening evaluator…" : "Use reviewed draft in evaluator"}
+          {busy ? <Text id="common.loading" /> : "Open in Solver"}
         </button>
+        {([1,2] as const).map(pose => <button key={pose} type="button" className={styles.secondaryButton}
+          disabled={busy} onClick={() => onRetake(pose)}>Retake pose {pose}</button>)}
         <button
           className={styles.secondaryButton}
           disabled={busy}
           onClick={onCancel}
           type="button"
-        >
-          Cancel scan
-        </button>
+        ><Text id="ui.cancelScan" /></button>
       </div>
     </section>
   );

@@ -29,6 +29,11 @@ const PUBLIC_ERRORS: Readonly<
     retryable: false,
     status: 422,
   },
+  SERVER_COMPUTATION_DISABLED: {
+    message: "This installation cannot create new server analysis snapshots. Save in the browser Library.",
+    retryable: false,
+    status: 503,
+  },
   ANALYSIS_FAILED: {
     message: "The verified analysis could not be produced.",
     retryable: true,

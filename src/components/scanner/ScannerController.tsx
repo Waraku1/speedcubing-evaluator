@@ -1,4 +1,8 @@
 "use client";
+import { isMessageKey } from "@/lib/i18n/messages";
+import { QuickGuide } from "@/components/help/QuickGuide";
+import { scannerModelBundled, SCANNER_MODEL_V1, verifyLocalScannerModel } from "@/lib/release/scannerAsset";
+import { Text, useLocale } from "@/components/i18n/Locale";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -7,13 +11,15 @@ import { useEffect, useRef, useState } from "react";
 import {
   SCANNER_RUNTIME_LIMITS_V1,
   ScannerRuntimeV1,
-  type ScannerRuntimeFailureV1,
+  type ScanDiagnostics,
 } from "../../lib/detect/scannerRuntimeV1";
 import {
-  combineCanonicalPoseCapturesV1,
   type CanonicalPoseCaptureV1,
   type ScanPoseNumberV1,
 } from "../../lib/detect/scanPoseV1";
+import { COLORS } from "../cube/CubeNet";
+import { capturePose, lifetimeMs, reviewCapture, type RecognizedSnapshot } from "@/lib/detect/scannerCaptureV1";
+import { scannerReturnPath, scannerReturnStorageKey } from "@/lib/ui/scannerReturn";
 import type { CubeDraftTokenV1, CubeDraftV1 } from "../../lib/ui/cubeDraftV1";
 import {
   SCANNER_DRAFT_HANDOFF_STORAGE_KEY_V1,
@@ -37,54 +43,78 @@ export type ScannerStateV1 =
   | "ERROR"
   | "CANCELLED";
 
-const FAILURE_MESSAGES: Readonly<Record<ScannerRuntimeFailureV1, string>> = {
-  UNSUPPORTED_BROWSER:
-    "This browser cannot run the local camera scanner. Manual entry remains available.",
-  CAMERA_DENIED:
-    "Camera permission was not granted. No model was loaded. You can retry or use manual entry.",
-  CAMERA_FAILED:
-    "The camera could not start. Check whether another app is using it, then retry.",
-  MODEL_LOAD_FAILED:
-    "The local scanner model could not load. Stop and retry, or use manual entry.",
-  MODEL_LOAD_TIMEOUT:
-    "The local scanner model did not become ready within 45 seconds.",
-  INFERENCE_FAILED:
-    "Local cube detection stopped after an inference error. No draft was submitted.",
-  INFERENCE_TIMEOUT:
-    "A local inference exceeded the two-second safety limit, so scanning stopped.",
-  VISIBILITY_LOST:
-    "Scanning stopped when this page lost visibility. Retry when you are ready.",
-};
-
-export function ScannerController() {
+export function ScannerController({ returnId }: { returnId?: string }) {
+  const { t: localize } = useLocale();
   const router = useRouter();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const runtimeRef = useRef<ScannerRuntimeV1 | null>(null);
-  const firstCaptureRef = useRef<
-    CanonicalPoseCaptureV1<CubeDraftTokenV1> | null
-  >(null);
+  const captures = useRef<Partial<Record<ScanPoseNumberV1,CanonicalPoseCaptureV1<CubeDraftTokenV1>>>>({});
+  const finishing = useRef(false);
   const nextPoseRef = useRef<ScanPoseNumberV1>(1);
   const handoffInFlightRef = useRef(false);
+  const leavingRef = useRef(false);
   const retryRef = useRef<HTMLButtonElement | null>(null);
   const [state, setState] = useState<ScannerStateV1>("IDLE");
-  const [message, setMessage] = useState(
-    "The camera and local model are off until you choose Start camera."
+  const [message, setMessage] = useState<string>(
+    "copy.scanInitial"
   );
   const [nextPose, setNextPose] = useState<ScanPoseNumberV1>(1);
   const [acceptedSamples, setAcceptedSamples] = useState(0);
   const [reviewDraft, setReviewDraft] = useState<CubeDraftV1 | null>(null);
   const [handoffBusy, setHandoffBusy] = useState(false);
+  const [mirrored, setMirrored] = useState(false);
+  const [diagnostics,setDiagnostics] = useState<ScanDiagnostics>();
+  const [mismatches,setMismatches] = useState<ScanPoseNumberV1[]>([]);
+  const [automatic, setAutomatic] = useState(false);
+  const [snapshot, setSnapshot] = useState<RecognizedSnapshot>();
+  const [expired, setExpired] = useState<RecognizedSnapshot>();
+  const [confirmed, setConfirmed] = useState(false);
+  const [localModel, setLocalModel] = useState<ArrayBuffer>();
+  const [modelStatus, setModelStatus] = useState<"empty"|"checking"|"ready"|"invalid">("empty");
+  const modelRequest = useRef(0);
+
+  async function chooseModel(file?: File): Promise<void> {
+    const request = ++modelRequest.current;
+    setLocalModel(undefined);
+    if (!file) { setModelStatus("empty"); return; }
+    setModelStatus("checking");
+    try {
+      if (file.size !== SCANNER_MODEL_V1.bytes) throw new Error("size");
+      const bytes = await file.arrayBuffer();
+      if (!(await verifyLocalScannerModel(bytes))) throw new Error("digest");
+      if (request !== modelRequest.current || leavingRef.current) return;
+      setLocalModel(bytes);
+      setModelStatus("ready");
+    } catch {
+      if (request === modelRequest.current && !leavingRef.current) setModelStatus("invalid");
+    }
+  }
+  useEffect(() => {
+    if (!snapshot) return;
+    const timer = setTimeout(() => setExpired(snapshot), Math.max(0, snapshot.at + lifetimeMs - performance.now()));
+    return () => clearTimeout(timer);
+  }, [snapshot]);
+  const stale = snapshot && snapshot === expired;
+  const displayed = stale ? undefined : snapshot;
   const [storageError, setStorageError] = useState<string | null>(null);
 
   useEffect(() => {
-    return () => {
+    leavingRef.current = false;
+    const leave = () => {
+      leavingRef.current = true;
+      modelRequest.current++;
       void runtimeRef.current?.cleanup();
+    };
+    window.addEventListener("aes:scanner-exit", leave);
+    return () => {
+      window.removeEventListener("aes:scanner-exit", leave);
+      leave();
     };
   }, []);
 
   useEffect(() => {
-    if (state === "ERROR" || state === "CANCELLED") {
+    if (!leavingRef.current && (state === "ERROR" || state === "CANCELLED")) {
       retryRef.current?.focus();
     }
   }, [state]);
@@ -94,70 +124,58 @@ export function ScannerController() {
     return runtimeRef.current;
   }
 
-  function startScanner(): void {
-    if (videoRef.current === null || canvasRef.current === null) return;
-    firstCaptureRef.current = null;
-    nextPoseRef.current = 1;
-    setNextPose(1);
+  function startScanner(retake?: ScanPoseNumberV1): void {
+    if (leavingRef.current || videoRef.current === null || canvasRef.current === null || (!scannerModelBundled && !localModel)) return;
+    if (retake) delete captures.current[retake];
+    else captures.current = {};
+    setMismatches(previous => retake ? previous.filter(pose => pose !== retake) : []);
+    nextPoseRef.current = retake ?? 1;
+    setNextPose(retake ?? 1);
+    setSnapshot(undefined);
+    setDiagnostics(undefined);
     setReviewDraft(null);
     setAcceptedSamples(0);
     setStorageError(null);
     setState("PERMISSION");
-    setMessage("Waiting for camera permission. The model is still unloaded.");
+    setMessage("copy.permission");
 
     void runtime().start(videoRef.current, canvasRef.current, {
       onStatus: (status) => {
         if (status === "PERMISSION") {
           setState("PERMISSION");
-          setMessage("Waiting for camera permission. The model is still unloaded.");
+          setMessage("copy.permission");
         } else if (status === "MODEL_LOADING") {
           setState("MODEL_LOADING");
-          setMessage("Camera ready. Loading the local scanner model in a worker.");
+          setMessage("copy.loadingModel");
         } else {
           setState("READY");
-          setMessage("Ready for pose 1. Match White on top, Red left, and Blue right.");
+          setMessage(nextPoseRef.current === 1 ? "copy.pose1" : "copy.pose2");
         }
       },
       onFrame: () => undefined,
+      onSnapshot: next => {
+        setSnapshot(next);
+        if (next.mismatch) setMismatches(previous => previous.includes(next.pose) ? previous : [...previous,next.pose]);
+      },
       onPoseProgress: (count) => setAcceptedSamples(count),
-      onPoseGuidance: (guidance) => setMessage(guidance),
+      onDiagnostics: setDiagnostics,
+      onFacingMode: setMirrored,
       onPoseAccepted: (pose, faces) => {
-        if (pose === 1) {
-          firstCaptureRef.current = faces;
-          nextPoseRef.current = 2;
-          setNextPose(2);
-          setAcceptedSamples(0);
-          setState("READY");
-          setMessage(
-            "Pose 1 accepted. Turn the cube to show Yellow on top, Green left, and Orange right."
-          );
-          return;
-        }
-
-        const first = firstCaptureRef.current;
-        if (first === null) {
-          setState("ERROR");
-          setMessage("Pose 1 was unavailable. Stop and retry the two-pose scan.");
-          void runtimeRef.current?.cleanup();
-          return;
-        }
-        try {
-          setReviewDraft(combineCanonicalPoseCapturesV1(first, faces));
-          setState("REVIEW");
-          setMessage("Camera stopped. Review every face before using this draft.");
-          void runtimeRef.current?.cleanup();
-        } catch {
-          setState("ERROR");
-          setMessage("The two poses could not form a complete canonical draft.");
-          void runtimeRef.current?.cleanup();
-        }
+        captures.current[pose] = faces;
+        if (finishing.current) return;
+        if (pose === 2 || captures.current[2]) { finishReview(); return; }
+        nextPoseRef.current = 2;
+        setNextPose(2);
+        setAcceptedSamples(0);
+        setState("READY");
+        setMessage("copy.pose2");
       },
       onFailure: (failure) => {
         setState("ERROR");
         setMessage(
           failure === "UNSUPPORTED_BROWSER" && !window.isSecureContext
-            ? "Camera scanning requires HTTPS or localhost. This page is not in a secure context, so camera access is unavailable. Manual entry remains available."
-            : FAILURE_MESSAGES[failure]
+            ? "copy.scannerSecure"
+            : `copy.scanner.${failure}`
         );
       },
       onInitializationDiagnostic: (diagnostic) => {
@@ -166,25 +184,39 @@ export function ScannerController() {
           JSON.stringify(diagnostic)
         );
       },
-    });
+    }, scannerModelBundled ? undefined : localModel);
   }
 
   function beginPose(): void {
     const pose = nextPoseRef.current;
-    if (!runtime().beginPose(pose)) return;
+    if (!runtime().beginPose(pose, automatic)) return;
+    setSnapshot(undefined);
+    setConfirmed(false);
+    setMismatches(previous => previous.filter(item => item !== pose));
     setAcceptedSamples(0);
     setState(pose === 1 ? "SCANNING_POSE_1" : "SCANNING_POSE_2");
     setMessage(
       pose === 1
-        ? "Hold White on top, Red left, and Blue right until five stable samples are collected."
-        : "Hold Yellow on top, Green left, and Orange right until five stable samples are collected."
+        ? "copy.pose1Wait"
+        : "copy.pose2Wait"
     );
+  }
+
+  function finishReview(): void {
+    finishing.current = true;
+    const accepted = runtimeRef.current?.captureNow(displayed);
+    finishing.current = false;
+    if (isCapturing && !accepted) return;
+    setReviewDraft(reviewCapture(captures.current));
+    setState("REVIEW");
+    setMessage("copy.reviewReady");
+    void runtimeRef.current?.cleanup();
   }
 
   function cancelScanner(): void {
     void runtimeRef.current?.cleanup();
     setState("CANCELLED");
-    setMessage("Scanner resources were released. No draft was transferred.");
+    setMessage("copy.scanCancelled");
   }
 
   function useReviewedDraft(draft: CubeDraftV1): void {
@@ -197,7 +229,7 @@ export function ScannerController() {
       );
     } catch {
       setStorageError(
-        "The reviewed draft is not valid for transfer. Your review is still here."
+        "copy.storageReview"
       );
       return;
     }
@@ -208,30 +240,33 @@ export function ScannerController() {
     void (async () => {
       try {
         const scannerRuntime = runtimeRef.current;
-        if (scannerRuntime === null) {
-          throw new Error("Scanner runtime is unavailable for cleanup.");
-        }
 
         // Resolving cleanup is the runtime's release boundary: tracks, worker,
         // animation frame, timers, and lifecycle listeners have all been released.
-        await scannerRuntime.cleanup();
+        await scannerRuntime?.cleanup();
+        if (leavingRef.current) return;
         window.sessionStorage.setItem(
-          SCANNER_DRAFT_HANDOFF_STORAGE_KEY_V1,
+          returnId ? scannerReturnStorageKey(returnId) : SCANNER_DRAFT_HANDOFF_STORAGE_KEY_V1,
           serializedHandoff
         );
-        router.push("/");
+        router.push(scannerReturnPath(returnId));
       } catch {
+        if (leavingRef.current) return;
         handoffInFlightRef.current = false;
         setHandoffBusy(false);
         setStorageError(
-          "This browser could not safely transfer the reviewed draft. Your review is still here."
+          "copy.storageHandoff"
         );
       }
     })();
   }
 
+  function display(value: string) {
+    return isMessageKey(value) ? localize(value) : value;
+  }
   const cameraActive = !["IDLE", "REVIEW", "ERROR", "CANCELLED"].includes(state);
   const canCapture = state === "READY";
+  const isCapturing = state === "SCANNING_POSE_1" || state === "SCANNING_POSE_2";
 
   return (
     <div
@@ -241,24 +276,35 @@ export function ScannerController() {
       data-review-ready={reviewDraft !== null}
       data-scanner-state={state}
     >
-      <nav aria-label="Scanner navigation" className={styles.navigation}>
-        <Link href="/" prefetch={false}>
-          Use manual cube entry
-        </Link>
-        <span>Camera scanning is optional</span>
+      <nav aria-label={localize("ui.scannerNav")} className={styles.navigation}>
+        <Link href="/solver" prefetch={false}><Text id="ui.manualEntryLink" /></Link>
+        <QuickGuide topic="scanner" />
       </nav>
 
+      {!scannerModelBundled && ["IDLE","ERROR","CANCELLED"].includes(state) && (
+        <section className={styles.launcher} aria-labelledby="local-model-title">
+          <h2 id="local-model-title">Local model</h2>
+          <p><Text id="release.scannerLocalModel" /></p>
+          <label className={styles.modelFile}>
+            <span><Text id="scan.chooseModel" /></span>
+            <input type="file" accept=".onnx" onChange={event => void chooseModel(event.currentTarget.files?.[0])} />
+          </label>
+          <p role="status" data-model-status={modelStatus}><Text id={`scan.model.${modelStatus}`} /></p>
+        </section>
+      )}
       {state === "IDLE" ? (
-        <ScannerLauncher disabled={false} onStart={startScanner} />
+        <ScannerLauncher disabled={!scannerModelBundled && !localModel} onStart={() => startScanner()} />
       ) : null}
 
       {state === "REVIEW" && reviewDraft !== null ? (
         <ScanReview
           busy={handoffBusy}
+          mismatch={mismatches.length > 0}
           initialDraft={reviewDraft}
           onCancel={cancelScanner}
           onUseDraft={useReviewedDraft}
-          storageError={storageError}
+          onRetake={startScanner}
+          storageError={storageError === null ? null : display(storageError)}
         />
       ) : (
         <>
@@ -266,12 +312,39 @@ export function ScannerController() {
             active={cameraActive}
             canvasRef={canvasRef}
             pose={nextPose}
+            mirrored={mirrored}
+            onMirror={setMirrored}
             videoRef={videoRef}
           />
+          {canCapture && <label className={styles.auto}>
+            <input type="checkbox" checked={automatic} onChange={event => setAutomatic(event.target.checked)} />
+            Auto capture · 3
+          </label>}
+          {isCapturing && <section className={styles.snapshot} data-frame={displayed?.frame}
+            data-at={displayed?.at} data-generation={displayed?.generation} data-pose={nextPose}>
+            <h2>Pose {nextPose} · {automatic ? "Consensus" : "Snapshot"}</h2>
+            <div className={styles.faces}>
+              {Object.entries(displayed?.faces ?? capturePose(nextPose, [])).map(([face, tokens]) =>
+                <div key={face}><strong>{face}</strong><div className={styles.tiles} data-face={face} data-colors={tokens.join("")}>
+                  {tokens.map((color,index) => <span key={index} data-center={index === 4}
+                    style={{background:COLORS[color]}} aria-label={face + (index + 1) + " " + color}>
+                    {color === "N" ? "?" : index === 4 ? <b>{face}</b> : null}</span>)}
+                </div></div>)}
+            </div>
+            <p><Text id="scan.assigned" /> {displayed?.observedCenters ?? "—"}</p>
+            {stale && <p role="alert"><Text id="scan.expired" /></p>}
+            {!snapshot && <p><Text id="scan.none" /></p>}
+            {displayed?.mismatch && <label className={styles.auto}>
+              <input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />
+              <Text id="scan.confirm" />
+            </label>}
+          </section>}
           <ScannerStatus
             acceptedSamples={acceptedSamples}
-            message={message}
+            message={display(message)}
+            automatic={automatic}
             requiredSamples={SCANNER_RUNTIME_LIMITS_V1.samplesPerPose}
+            diagnostics={diagnostics}
             state={state}
           />
           <div className={styles.actions}>
@@ -280,28 +353,30 @@ export function ScannerController() {
                 className={styles.primaryButton}
                 onClick={beginPose}
                 type="button"
-              >
-                Capture pose {nextPose}
+              ><Text id="ui.capturePose" />{" "}{nextPose}
               </button>
             ) : null}
+            {isCapturing && <>
+              <button type="button" className={styles.primaryButton} onClick={() => runtimeRef.current?.captureNow(displayed)}>Capture now</button>
+              <button type="button" className={styles.secondaryButton} onClick={beginPose}>Retake pose</button>
+            </>}
+            {state !== "CANCELLED" &&
+              <button type="button" className={styles.secondaryButton} onClick={finishReview}>Finish &amp; review</button>}
             {state === "ERROR" || state === "CANCELLED" ? (
               <button
                 className={styles.primaryButton}
-                onClick={startScanner}
+                onClick={() => startScanner()}
+                disabled={!scannerModelBundled && !localModel}
                 ref={retryRef}
                 type="button"
-              >
-                Try camera again
-              </button>
+              ><Text id="ui.retryCamera" /></button>
             ) : null}
             {state !== "IDLE" && state !== "CANCELLED" ? (
               <button
                 className={styles.secondaryButton}
                 onClick={cancelScanner}
                 type="button"
-              >
-                Cancel scan
-              </button>
+              ><Text id="ui.cancelScan" /></button>
             ) : null}
           </div>
         </>

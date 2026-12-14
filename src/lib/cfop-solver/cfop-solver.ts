@@ -471,6 +471,7 @@ function verifiedAlternative(
 export function solveCFOPAlternativesFromState(
   inputState: CubeState,
   limit = 3,
+  observe?: (candidate: CFOPStateAlternativeResult, ordinal: number) => void,
 ): readonly CFOPStateAlternativeResult[] {
   if (!Number.isInteger(limit) || limit < 1 || limit > 4) {
     throw new RangeError(
@@ -490,6 +491,7 @@ export function solveCFOPAlternativesFromState(
     strategy: "DEFAULT",
     result: canonical,
   })];
+  observe?.(alternatives[0], 1);
   const solutionKeys = new Set<string>([canonical.solution.join(" ")]);
 
   function add(candidate: CFOPStateAlternativeResult | null): void {
@@ -498,6 +500,7 @@ export function solveCFOPAlternativesFromState(
     if (solutionKeys.has(key)) return;
     solutionKeys.add(key);
     alternatives.push(candidate);
+    observe?.(candidate, alternatives.length);
   }
 
   try {

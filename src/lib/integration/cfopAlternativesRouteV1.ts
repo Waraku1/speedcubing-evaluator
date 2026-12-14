@@ -168,10 +168,12 @@ export function createCFOPAlternativesPostHandlerV1(
   service: CFOPAlternativesServicePortV1 = cfopAlternativesServiceV1,
   requestIdFactory: CFOPAlternativesRequestIdFactoryV1 =
     createCFOPAlternativesRequestIdV1,
+  canCompute: () => boolean = () => true,
 ): (request: NextRequest) => Promise<NextResponse> {
   return async (request: NextRequest): Promise<NextResponse> => {
     const requestId = requestIdFactory();
     try {
+      if (!canCompute()) throw new CFOPV1Error("SERVER_COMPUTATION_DISABLED");
       const parsed = await parseRequest(request);
       return NextResponse.json(
         service.execute(parsed, { signal: request.signal }),

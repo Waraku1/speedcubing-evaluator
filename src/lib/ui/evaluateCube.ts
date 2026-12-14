@@ -1,3 +1,4 @@
+import { LocalWorkerError } from "../local-compute/workerClient";
 import {
   UI_DEMAND_VALIDITY_STATUSES_V1,
   UI_EVALUATE_ERROR_CODES_V1,
@@ -47,6 +48,7 @@ const SERVER_ERROR_CONTRACT: Readonly<
   METHOD_NOT_ALLOWED: { stage: "REQUEST", retryable: false },
   INVALID_CUBE_STATE: { stage: "VALIDATION", retryable: false },
   UNSOLVABLE_CUBE: { stage: "VALIDATION", retryable: false },
+  SERVER_COMPUTATION_DISABLED: { stage: "REQUEST", retryable: false },
   SOLVER_UNAVAILABLE: { stage: "SOLVER", retryable: true },
   SOLVER_TIMEOUT: { stage: "SOLVER", retryable: true },
   SOLUTION_VERIFICATION_FAILED: { stage: "VERIFICATION", retryable: true },
@@ -78,6 +80,12 @@ const PUBLIC_ERROR_PRESENTATIONS: Readonly<
       "The server determined that this sticker arrangement is not a physically solvable 3x3x3 cube.",
     retryable: false,
     focus: "CUBE_VALIDATION",
+  },
+  SERVER_COMPUTATION_DISABLED: {
+    title: "Server computation disabled",
+    explanation: "Use the browser workbench.",
+    retryable: false,
+    focus: "ERROR_SUMMARY",
   },
   SOLVER_UNAVAILABLE: {
     title: "Solver unavailable",
@@ -945,6 +953,10 @@ function deepFreeze<T>(value: T): T {
   return Object.freeze(value);
 }
 
+const canonicalResponses = new WeakMap<UiEvaluateResultV1, unknown>();
+
+export function evaluationDocument(result: UiEvaluateResultV1) { return canonicalResponses.get(result); }
+
 function parseSuccess(payload: Record<string, unknown>): UiEvaluateResultV1 {
   if (
     !hasExactKeys(payload, ["schemaVersion", "requestId", "result"]) ||
@@ -1043,7 +1055,7 @@ function parseSuccess(payload: Record<string, unknown>): UiEvaluateResultV1 {
     incompatibleResponse();
   }
 
-  return deepFreeze({
+  const view: UiEvaluateResultV1 = deepFreeze({
     requestId: payload.requestId,
     cube: {
       stateId: result.cubeState.stateId,
@@ -1074,6 +1086,8 @@ function parseSuccess(payload: Record<string, unknown>): UiEvaluateResultV1 {
       commit: result.build.commit,
     },
   });
+  canonicalResponses.set(view, deepFreeze(payload));
+  return view;
 }
 
 function parseServerError(payload: Record<string, unknown>): never {
@@ -1155,6 +1169,9 @@ export function normalizeUiEvaluateErrorV1(
     return publicError("REQUEST_CANCELLED");
   }
 
+  if (error instanceof LocalWorkerError) {
+    return publicError(ERROR_CODES.has(error.code) ? error.code as UiEvaluateErrorCodeV1 : "SOLVER_UNAVAILABLE");
+  }
   return publicError("NETWORK_UNAVAILABLE");
 }
 

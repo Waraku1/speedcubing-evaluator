@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import type { AuthUserV1 } from "../auth/authV1";
 import { getAuthUserV1 } from "../auth/getAuthUserV1";
+import { serverComputationEnabled } from "../release/serverComputation";
 import { createPostgresSavedAnalysisRepositoryV1 } from "./PostgresSavedAnalysisRepositoryV1";
 import type { SavedAnalysisRepositoryV1 } from "./SavedAnalysisRepositoryV1";
 import { SavedAnalysisServiceV1 } from "./SavedAnalysisServiceV1";
@@ -38,6 +39,7 @@ export type SavedAnalysisRouteDependenciesV1 = Readonly<{
     repository: SavedAnalysisRepositoryV1
   ) => SavedAnalysisServiceV1;
   requestIdFactory?: () => string;
+  canCompute?: () => boolean;
 }>;
 
 type DetailContextV1 = Readonly<{
@@ -74,17 +76,20 @@ function errorResponse(
 }
 
 async function authenticatedService(
-  dependencies: SavedAnalysisRouteDependenciesV1
+  dependencies: SavedAnalysisRouteDependenciesV1,
+  creating = false,
 ): Promise<Readonly<{ user: AuthUserV1; service: SavedAnalysisServiceV1 }>> {
   const authenticate = dependencies.authenticate ?? getAuthUserV1;
   const user = await authenticate();
   if (user === null) throw new SavedAnalysisV1Error("UNAUTHORIZED");
+  const canCompute = dependencies.canCompute ?? serverComputationEnabled;
+  if (creating && !canCompute()) throw new SavedAnalysisV1Error("SERVER_COMPUTATION_DISABLED");
   const repository = (
     dependencies.repositoryFactory ?? createPostgresSavedAnalysisRepositoryV1
   )();
   const service = dependencies.serviceFactory
     ? dependencies.serviceFactory(repository)
-    : new SavedAnalysisServiceV1({ repository });
+    : new SavedAnalysisServiceV1({ repository, canCompute });
   return Object.freeze({ user, service });
 }
 
@@ -150,7 +155,7 @@ export function createSavedAnalysisPostHandlerV1(
   return async (request) => {
     const requestId = (dependencies.requestIdFactory ?? requestIdV1)();
     try {
-      const { user, service } = await authenticatedService(dependencies);
+      const { user, service } = await authenticatedService(dependencies, true);
       const intent = parseSaveAnalysisRequestV1(await readBoundedJson(request));
       const savedAnalysis = serializeSavedAnalysisV1(
         await service.create(user.ownerId, intent, request.signal)

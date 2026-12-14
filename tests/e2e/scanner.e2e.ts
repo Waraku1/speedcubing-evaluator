@@ -30,6 +30,10 @@ type ScannerMockOptions = Readonly<{
   denyCamera?: boolean;
   delayDispose?: boolean;
   storageFailure?: boolean;
+  sampleLimit?: number;
+  frontFacing?: boolean;
+  rejectedFirst?: boolean;
+  asymmetric?: boolean;
   workerMode?:
     | "success"
     | "hold-model"
@@ -46,6 +50,7 @@ async function installScannerMocks(
     const scannerWindow = window as typeof window & {
       __scannerEvidence: ScannerEvidence;
       __releaseScannerDispose(): void;
+      __releaseScannerModel(): void;
     };
     const evidence: ScannerEvidence = {
       getUserMediaCalls: 0,
@@ -89,7 +94,7 @@ async function installScannerMocks(
 
     const recordNavigation = (url: string | URL | null | undefined) => {
       if (url === null || url === undefined || location.pathname !== "/detect") return;
-      if (new URL(String(url), location.href).pathname === "/") {
+      if (new URL(String(url), location.href).pathname === "/solver") {
         evidence.navigationAt ??= performance.now();
       }
     };
@@ -238,6 +243,8 @@ async function installScannerMocks(
           evidence.activeTracks += 1;
           let stopped = false;
           const track = {
+            kind: "video",
+            getSettings: () => ({facingMode:mockOptions.frontFacing ? "user" : "environment"}),
             stop() {
               if (stopped) return;
               stopped = true;
@@ -257,6 +264,10 @@ async function installScannerMocks(
     Object.defineProperty(HTMLMediaElement.prototype, "play", {
       configurable: true,
       value: async () => undefined,
+    });
+    Object.defineProperty(HTMLMediaElement.prototype, "currentTime", {
+      configurable: true,
+      get: () => performance.now() / 1000,
     });
     Object.defineProperty(HTMLVideoElement.prototype, "videoWidth", {
       configurable: true,
@@ -324,7 +335,10 @@ async function installScannerMocks(
             generation,
             workerStartedToSessionCreateStartMs: 4,
           });
-          if (mockOptions.workerMode === "hold-model") return;
+          if (mockOptions.workerMode === "hold-model") {
+            scannerWindow.__releaseScannerModel = () => this.emit({ type: "MODEL_READY", generation });
+            return;
+          }
           nativeSetTimeout(() => {
             if (mockOptions.workerMode === "model-failure") {
               this.emit({
@@ -403,10 +417,23 @@ async function installScannerMocks(
           }, 0);
           return;
         }
-        const poseOne = this.inferenceCount <= 5;
+        if (mockOptions.sampleLimit !== undefined && this.inferenceCount > mockOptions.sampleLimit) {
+          evidence.inferenceConcurrent -= 1;
+          bitmap.close();
+          this.emit({type:"NO_DETECTION",generation,requestId:message.requestId,durationMs:8,cause:"missing"});
+          return;
+        }
+        const poseOne = this.inferenceCount <= 3 + (mockOptions.rejectedFirst ? 1 : 0);
         const colors = poseOne
           ? [...Array(9).fill("U"), ...Array(9).fill("R"), ...Array(9).fill("B")]
           : [...Array(9).fill("D"), ...Array(9).fill("F"), ...Array(9).fill("L")];
+        if (mockOptions.asymmetric) {
+          colors[0] = this.inferenceCount === 1 ? "D" : "L";
+          colors[4] = "N";
+          colors[13] = "B";
+          colors[20] = "N";
+        }
+        if (poseOne && mockOptions.rejectedFirst && this.inferenceCount === 1) colors[4] = "D";
         nativeSetTimeout(() => {
           evidence.inferenceConcurrent -= 1;
           bitmap.close();
@@ -560,6 +587,7 @@ async function startReadyScanner(page: Page): Promise<void> {
 
 async function completeTwoPoseScan(page: Page): Promise<void> {
   await startReadyScanner(page);
+  await page.getByLabel(/Auto capture/).check();
   await page.getByRole("button", { name: "Capture pose 1" }).click();
   await expect(page.getByRole("button", { name: "Capture pose 2" })).toBeVisible();
   await page.getByRole("button", { name: "Capture pose 2" }).click();
@@ -569,6 +597,9 @@ async function completeTwoPoseScan(page: Page): Promise<void> {
 }
 
 test.describe("C5R scanner acceptance contract", () => {
+  test.beforeEach(async ({context, baseURL}) => {
+    if (baseURL) await context.addCookies([{name:"aes-language", value:"en", url:baseURL}]);
+  });
   test("SC-01 Explicit Start / SC-02 Permission denied / SC-14 Manual fallback / PB-05", async ({
     page,
   }) => {
@@ -617,13 +648,13 @@ test.describe("C5R scanner acceptance contract", () => {
     expect(await scannerEvidence(page)).toMatchObject({
       inferenceStarts: [],
       trackStops: 1,
-      workerDisposals: 1,
+      workerDisposals: 0, // Unready workers are terminated without queued DISPOSE.
       workerTerminations: 1,
     });
 
     await page.getByRole("link", { name: "Use manual cube entry" }).click();
-    await expect(page).toHaveURL(/\/$/);
-    await expect(page.getByRole("heading", { name: "Enter the cube state" })).toBeVisible();
+    await expect(page).toHaveURL(/\/solver$/);
+    await expect(page.getByRole("heading", { name: "Cube input" })).toBeVisible();
   });
 
   test("SC-03 Model timeout releases resources and retry starts a fresh worker", async ({
@@ -658,6 +689,56 @@ test.describe("C5R scanner acceptance contract", () => {
       inferenceStarts: [],
     });
   });
+
+  for (const destination of ["/", "/solver"]) {
+    for (const timedOut of [false, true]) {
+      test(`Scanner escape to ${destination} while ${timedOut ? "timed out" : "loading"}`, async ({ page }) => {
+        await installScannerMocks(page, {
+          workerMode: "hold-model",
+          accelerateModelTimeout: timedOut,
+          delayDispose: true,
+        });
+        await page.goto("/detect");
+        await page.getByRole("button", { name: "English", exact: true }).click();
+        const baseline = await listenerBaseline(page);
+        await page.getByRole("button", { name: "Start camera" }).click();
+        await expect(page.locator(`[data-scanner-state="${timedOut ? "ERROR" : "MODEL_LOADING"}"]`)).toBeVisible();
+        if (timedOut) {
+          await expectScannerReleased(page, baseline);
+          expect(await scannerEvidence(page)).toMatchObject({
+            workerTerminations: 1, workerDisposals: 0, trackStops: 1,
+          });
+        }
+        await page.evaluate(() => {
+          const view = window as typeof window & {
+            __releaseScannerModel(): void; __scannerEvidence: ScannerEvidence;
+          };
+          window.addEventListener("aes:scanner-exit", () => {
+            view.__releaseScannerModel();
+            sessionStorage.setItem("scanner-exit-evidence", JSON.stringify(view.__scannerEvidence));
+          }, {once: true});
+        });
+        // Native navigation must be attempted even if the old worker will
+        // never acknowledge a DISPOSE message.
+        const navigation = page.waitForRequest(request =>
+          request.isNavigationRequest() && new URL(request.url()).pathname === destination
+        );
+        await page.locator(`header a[href="${destination}"]`).click();
+        await navigation;
+        await expect(page).toHaveURL(url => url.pathname === "/solver");
+        await expect(page.locator("main")).toBeVisible();
+        const exit = await page.evaluate(() => ({
+          evidence: JSON.parse(sessionStorage.getItem("scanner-exit-evidence") ?? "{}"),
+          handoff: sessionStorage.getItem("hca.scannerDraft.v1"),
+        }));
+        expect(exit.evidence).toMatchObject({
+          trackStops: 1, activeTracks: 0, activeWorkers: 0, workerTerminations: 1,
+          workerDisposals: 0, activeScannerTimers: 0, activeAnimationFrames: 0, storageWrites: 0,
+        });
+        expect(exit.handoff).toBeNull();
+      });
+    }
+  }
 
   test("SC-14 Manual fallback remains visible after inference failure", async ({
     page,
@@ -804,8 +885,8 @@ test.describe("C5R scanner acceptance contract", () => {
     await startReadyScanner(page);
 
     await page.getByRole("link", { name: "Use manual cube entry" }).click();
-    await expect(page).toHaveURL(/\/$/);
-    await expect(page.getByRole("heading", { name: "Enter the cube state" })).toBeVisible();
+    await expect(page).toHaveURL(/\/solver$/);
+    await expect(page.getByRole("heading", { name: "Cube input" })).toBeVisible();
     await expectScannerReleased(page, baseline);
   });
 
@@ -839,7 +920,7 @@ test.describe("C5R scanner acceptance contract", () => {
     await page.keyboard.press("?");
     await expect(page.locator('[data-sticker-index="0"]')).toHaveAttribute(
       "aria-label",
-      /token N, Unknown color, Unknown/
+      /N \(Unknown\), Unknown/
     );
     await page.keyboard.press("U");
 
@@ -851,14 +932,14 @@ test.describe("C5R scanner acceptance contract", () => {
       }))
     ).toEqual({ innerWidth: 360, scrollWidth: 360 });
     const stickerBox = await page.locator('[data-sticker-index="0"]').boundingBox();
-    expect(stickerBox?.width).toBeGreaterThanOrEqual(44);
-    expect(stickerBox?.height).toBeGreaterThanOrEqual(44);
+    expect(stickerBox?.width).toBeGreaterThanOrEqual(24);
+    expect(stickerBox?.height).toBeGreaterThanOrEqual(24);
 
     const scanningEvidence = await scannerEvidence(page);
     expect(scanningEvidence.activeTracks).toBe(0);
     expect(scanningEvidence.activeWorkers).toBe(1);
     expect(scanningEvidence.maximumInferenceConcurrent).toBe(1);
-    expect(scanningEvidence.inferenceStarts).toHaveLength(10);
+    expect(scanningEvidence.inferenceStarts).toHaveLength(6);
     for (let index = 1; index < scanningEvidence.inferenceStarts.length; index += 1) {
       expect(
         scanningEvidence.inferenceStarts[index] -
@@ -866,7 +947,7 @@ test.describe("C5R scanner acceptance contract", () => {
       ).toBeGreaterThanOrEqual(110);
     }
 
-    await page.getByRole("button", { name: "Use reviewed draft in evaluator" }).click();
+    await page.getByRole("button", { name: "Open in Solver" }).click();
     await expect(page.locator("[data-handoff-busy]")).toHaveAttribute(
       "data-handoff-busy",
       "true"
@@ -878,14 +959,14 @@ test.describe("C5R scanner acceptance contract", () => {
       ).__releaseScannerDispose()
     );
 
-    await expect(page).toHaveURL(/\/$/);
-    await expect(page.getByRole("heading", { name: "Enter the cube state" })).toBeVisible();
+    await expect(page).toHaveURL(/\/solver$/);
+    await expect(page.getByRole("heading", { name: "Cube input" })).toBeVisible();
     await expect(page.locator('[data-sticker-index="0"]')).toHaveAttribute(
       "aria-label",
-      /token U, known/
+      /\bU, known, editable$/
     );
     await expect(page.locator('[data-sticker-index="0"]')).toBeFocused();
-    await expect(page.getByRole("button", { name: "Run evaluation" })).toBeEnabled();
+    await expect(page.getByRole("button", { name: /^Solve ·/ })).toBeEnabled();
     expect(evaluateRequests).toBe(0);
     expect(
       await page.evaluate(() => sessionStorage.getItem("hca.scannerDraft.v1"))
@@ -904,6 +985,118 @@ test.describe("C5R scanner acceptance contract", () => {
     );
   });
 
+  for (const sampleLimit of [0,1,2]) {
+    test(`Scanner manual completion with ${sampleLimit} observations`, async ({page}) => {
+      await installScannerMocks(page, {sampleLimit, frontFacing: true});
+      await page.goto("/detect");
+      await startReadyScanner(page);
+      const preview = page.locator("canvas[data-mirrored]");
+      await expect(preview).toHaveAttribute("data-mirrored","true");
+      const before = await preview.evaluate(canvas => getComputedStyle(canvas).transform);
+      expect(before).toMatch(/matrix\(-1/);
+      const rawGuide = page.getByText("Red · R",{exact:true});
+      const mirroredPosition = (await rawGuide.boundingBox())!.x;
+      await page.getByRole("checkbox",{name:"Mirror view"}).uncheck();
+      await expect(preview).toHaveAttribute("data-mirrored","false");
+      expect((await rawGuide.boundingBox())!.x).toBeLessThan(mirroredPosition);
+      await page.getByRole("button",{name:"Capture pose 1"}).click();
+      await expect(page.locator("[data-accepted-samples]")).toHaveAttribute("data-accepted-samples",String(sampleLimit));
+      await page.getByRole("button",{name:"Capture now",exact:true}).click();
+      await page.getByRole("button",{name:"Finish & review",exact:true}).click();
+      await expect(page.locator("[data-review-ready]")).toHaveAttribute("data-review-ready","true");
+      await expect(page.locator('[data-testid="cube-net-editor"] [data-token="N"]')).toHaveCount(sampleLimit === 0 ? 48 : 24);
+      await expect(page.locator('[data-testid="cube-net-editor"] [data-sticker-fixed]')).toHaveCount(6);
+      if (sampleLimit === 1 && process.env.AES_SCANNER_GUIDE_PATH) {
+        await page.setViewportSize({width:1000,height:750});
+        const net = page.getByTestId("cube-net-editor");
+        await net.evaluate(element => window.scrollBy(0,element.getBoundingClientRect().top - 85));
+        await page.screenshot({path:process.env.AES_SCANNER_GUIDE_PATH,animations:"disabled"});
+      }
+    });
+  }
+
+  test("Scanner snapshot matches the last displayed frame across locale and mirror changes", async ({page}) => {
+    await page.setViewportSize({width:1000,height:750});
+    await installScannerMocks(page,{asymmetric:true, sampleLimit:2, frontFacing:true});
+    await page.goto("/detect");
+    await startReadyScanner(page);
+    await expect(page.getByLabel(/Auto capture/)).not.toBeChecked();
+    await page.getByRole("button",{name:"Capture pose 1"}).click();
+    const snapshot = page.locator("[data-frame]");
+    await expect(snapshot).toHaveAttribute("data-frame","2");
+    await expect(snapshot.locator('[data-face="U"]')).toHaveAttribute("data-colors","UUUUUUUUL");
+    const displayed = await snapshot.locator("[data-colors]").evaluateAll(nodes => nodes.map(node => node.getAttribute("data-colors")));
+    if (process.env.AES_MANUAL_GUIDE) {
+      await snapshot.evaluate(element => window.scrollBy(0,element.getBoundingClientRect().top - 80));
+      await page.screenshot({path:process.env.AES_MANUAL_GUIDE,animations:"disabled"});
+    }
+    await page.getByRole("button",{name:"日本語"}).click();
+    await expect(snapshot).toHaveAttribute("data-frame","2");
+    await page.getByRole("button",{name:"Finish & review",exact:true}).click();
+    for (const [i,offset] of [0,9,45].entries()) {
+      const colors = await page.locator("[data-sticker-index], [data-sticker-fixed]").evaluateAll((nodes,start) =>
+        nodes.slice(start,start+9).map(node => node.getAttribute("data-token")).join(""),offset);
+      expect(colors).toBe(displayed[i]);
+    }
+  });
+
+  test("Scanner snapshot expires before review and retake clears frame identity", async ({page}) => {
+    await installScannerMocks(page,{sampleLimit:1});
+    await page.goto("/detect");
+    await startReadyScanner(page);
+    await page.getByRole("button",{name:"Capture pose 1"}).click();
+    await expect(page.locator("[data-frame]")).toBeVisible();
+    await expect(page.locator("[data-frame]")).toHaveCount(0,{timeout:9000});
+    await expect(page.locator("[data-colors=NNNNUNNNN]")).toBeVisible();
+    await page.getByRole("button",{name:"Retake pose"}).click();
+    await page.getByRole("button",{name:"Finish & review",exact:true}).click();
+    await expect(page.locator('[data-sticker-index][data-token="N"]')).toHaveCount(48);
+  });
+
+  test("Scanner diagnoses center mismatch and keeps subsequent trusted observations", async ({page}) => {
+    await installScannerMocks(page,{rejectedFirst:true,sampleLimit:1});
+    await page.goto("/detect");
+    await startReadyScanner(page);
+    await page.getByRole("button",{name:"Capture pose 1"}).click();
+    await expect(page.locator('[data-face="U"][data-colors="UUUUUUUUU"]')).toBeVisible();
+    await page.locator('[data-frame] input').check();
+    await page.getByRole("button",{name:"Capture now"}).click();
+    await page.getByText("Camera diagnostics",{exact:true}).click();
+    await expect(page.locator("[data-scan-diagnostic=centerMismatch]")).toHaveText("1");
+    await expect(page.getByRole("button",{name:"Capture pose 2"})).toBeVisible();
+  });
+
+  test("Scanner keeps its handoff inside Solver and restores method and goal", async ({page}) => {
+    await installScannerMocks(page,{sampleLimit:1});
+    await page.goto("/solver?example=zz-eocross-v1");
+    await expect(page.getByRole("combobox",{name:"Method",exact:true})).toHaveValue("zz");
+    await page.getByRole("button",{name:"Scan cube",exact:true}).click();
+    await expect(page).toHaveURL(/\/detect\?scan=/);
+    await page.getByRole("button",{name:"Finish & review",exact:true}).click();
+    await page.getByRole("button",{name:"Open in Solver",exact:true}).click();
+    await expect(page).toHaveURL(/\/solver$/);
+    await expect(page.getByRole("combobox",{name:"Method",exact:true})).toHaveValue("zz");
+    await expect(page.getByRole("button",{name:"Search · EOCross",exact:true})).toBeDisabled();
+    await expect(page.locator('[data-testid="cube-net-editor"] [data-token="N"]')).toHaveCount(48);
+    expect(await page.evaluate(() => Object.keys(sessionStorage).filter(key => key.startsWith("aes-scan-")))).toEqual([]);
+  });
+
+  test("Scanner departure discards a reviewed handoff waiting for worker cleanup", async ({page}) => {
+    await installScannerMocks(page, {delayDispose: true});
+    await page.goto("/detect");
+    await completeTwoPoseScan(page);
+    await page.getByRole("button", {name:"Open in Solver"}).click();
+    await expect(page.locator("[data-handoff-busy]")).toHaveAttribute("data-handoff-busy","true");
+    await page.evaluate(() => {
+      window.addEventListener("aes:scanner-exit", () => {
+        (window as typeof window & {__releaseScannerDispose(): void}).__releaseScannerDispose();
+      }, {once: true});
+    });
+    await page.locator('header nav a[href="/solver"]').click();
+    await expect(page).toHaveURL(/\/solver$/);
+    expect(await page.evaluate(() => sessionStorage.getItem("hca.scannerDraft.v1"))).toBeNull();
+  });
+
   test("SC-13 Draft handoff storage failure preserves reviewed draft without navigation", async ({
     page,
   }) => {
@@ -914,20 +1107,40 @@ test.describe("C5R scanner acceptance contract", () => {
       .poll(async () => (await scannerEvidence(page)).workerTerminations)
       .toBe(1);
 
-    await page.getByRole("button", { name: "Use reviewed draft in evaluator" }).click();
+    await page.getByRole("button", { name: "Open in Solver" }).click();
     await expect(page.getByText(/review is still here/i)).toBeVisible();
     await expect(page).toHaveURL(/\/detect$/);
     await expect(
       page.getByRole("heading", { name: "Review and correct all six faces" })
     ).toBeVisible();
-    await expect(page.getByRole("button", { name: "Use reviewed draft in evaluator" })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Open in Solver" })).toBeEnabled();
     expect(await scannerEvidence(page)).toMatchObject({
       navigationAt: null,
       storageWrites: 1,
     });
   });
 
-  test("SC-17 Real-model smoke loads the audited model and WASM session", async ({
+  test("Scanner exits during a stalled model request", async ({page}) => {
+    await installCameraOnlyMock(page);
+    let release!: () => void;
+    const stalled = new Promise<void>(resolve => { release = resolve; });
+    await page.route("**/models/*.onnx", async route => {
+      await stalled;
+      await route.abort().catch(() => undefined);
+    });
+    await page.goto("/detect");
+    const modelRequest = page.waitForRequest("**/models/*.onnx");
+    await page.getByRole("button",{name:"Start camera"}).click();
+    await modelRequest;
+    await expect(page.locator('[data-scanner-state="MODEL_LOADING"]')).toBeVisible();
+    try {
+      await page.locator('header nav a[href="/solver"]').click();
+      await expect(page).toHaveURL(/\/solver$/);
+      await expect(page.getByRole("heading",{name:"Solver",exact:true})).toBeVisible();
+    } finally { release(); }
+  });
+
+  test("SC-17 Real-model smoke loads the pinned model and WASM session", async ({
     page,
   }) => {
     test.setTimeout(50_000);

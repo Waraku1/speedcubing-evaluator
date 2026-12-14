@@ -1,3 +1,4 @@
+import { type CoverageProfile } from "@/lib/experimental-execution/coverage";
 import type { Profile21, Summary21 } from "../experimental-execution/v2_1/contracts";
 import type { ProfileV2, SummaryV2 } from "../experimental-execution/v2/contracts";
 import type { ExecutionProfileV1, ExperimentalSummaryV1 } from "../experimental-execution/contracts";
@@ -21,8 +22,9 @@ export type SubstepRequest = {
   strategy?: SearchStrategy;
   extraTurns?: number;
   experimentalSliceDemand?: boolean;
-  executionProfile?: ExecutionProfileV1 | ProfileV2 | Profile21;
+  executionProfile?: ExecutionProfileV1 | ProfileV2 | Profile21 | CoverageProfile;
   depth: "standard" | "deep";
+  timeBudgetMs?: number;
   down: CubeFace;
   front: CubeFace;
 };
@@ -39,6 +41,7 @@ export type SubstepCandidate = ReturnType<typeof executionCounts> & {
   analysis: CandidateAnalysis;
   execution?: ExperimentalSummaryV1;
   executionV2?: SummaryV2;
+  coveragePoint?: import("./substep-pareto").ComparisonPoint | null;
   execution21?: Summary21;
   discoveryPhase?: "discovery" | "exploration";
 };
@@ -49,12 +52,13 @@ export type SubstepResult = {
   timedOut: boolean;
   provenLength: number | null;
   elapsedMs: number;
+  exploredDepth?: number;
   frameColors: Record<CubeFace, CubeFace>;
   goalScope?: string;
   comparison?: {
     phase: "discovery" | "exploration";
     experimentalSliceDemand: boolean;
-    executionProfile?: ExecutionProfileV1 | ProfileV2 | Profile21;
+    executionProfile?: ExecutionProfileV1 | ProfileV2 | Profile21 | CoverageProfile;
     extraTurns: number;
     bestKnownLength: number | null;
     turnLimit: number;

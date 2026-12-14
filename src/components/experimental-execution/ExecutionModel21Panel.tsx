@@ -1,3 +1,4 @@
+import { Text } from "@/components/i18n/Locale";
 import { useState } from "react";
 import { BEAM_WIDTH_V2, DIGITS, STARTS_V2 } from "@/lib/experimental-execution/v2/contracts";
 import { CHANNELS_21, profile21, type Analysis21, type Observations21, type Profile21, type State21 } from "@/lib/experimental-execution/v2_1/contracts";
@@ -20,14 +21,14 @@ function fact(f: Fact21<string | readonly string[]>) {
 }
 
 export function ExecutionProfile21Controls({ profile, onChange }: { profile: Profile21; onChange: (profile: Profile21) => void }) {
-  return <div className="execution-profile" lang="en">
+  return <div className="execution-profile">
     <p><strong>{profile.model}</strong> · {profile.policy}</p>
-    <p>Documented techniques with modeled compatibility and up to {BEAM_WIDTH_V2} hypothetical traces.</p>
-    <label>Hand preference <select value={profile.handPreference} onChange={event =>
+    <p><Text id="ui.v21PathIntro" />{" "}{BEAM_WIDTH_V2}{" "}<Text id="ui.v21PathCount" /></p>
+    <label><Text id="ui.handPreference" />{" "}<select value={profile.handPreference} onChange={event =>
       onChange(profile21(event.target.value === "left" ? "left" : "right", profile.start))}>
-      <option value="right">Right</option><option value="left">Left</option>
+      <option value="right"><Text id="ui.rightHand" /></option><option value="left"><Text id="ui.leftHand" /></option>
     </select></label>
-    <label>Starting posture <select value={profile.start} onChange={event => {
+    <label><Text id="ui.startingPosture" />{" "}<select value={profile.start} onChange={event => {
       const start = STARTS_V2.find(value => value === event.target.value);
       if (start) onChange(profile21(profile.handPreference, start));
     }}>{STARTS_V2.map(start => <option key={start}>{start}</option>)}</select></label>
@@ -37,11 +38,11 @@ export function ExecutionProfile21Controls({ profile, onChange }: { profile: Pro
 function State({ title, state }: { title: string; state: State21 }) {
   return <section aria-label={title} className="execution-finger-state">
     <h4>{title}</h4>
-    <p>Hold: {fact(state.hold)} · physical centers {state.physicalCenters.join("")}</p>
-    <p>Capabilities: {state.capabilities.join(", ") || "Unknown"}</p>
-    <p>Left hand: {fact(state.hands.left)} · wrist: {fact(state.wrist.left)}. Right hand: {fact(state.hands.right)} · wrist: {fact(state.wrist.right)}.</p>
+    <p><Text id="ui.holdField" />{" "}{fact(state.hold)}{" "}<Text id="ui.centerField" />{" "}{state.physicalCenters.join("")}</p>
+    <p><Text id="ui.capabilities" />{" "}{state.capabilities.join(", ") || <Text id="ui.unknownLabel" />}</p>
+    <p><Text id="ui.leftHandField" />{" "}{fact(state.hands.left)}{" "}<Text id="ui.wristField" />{" "}{fact(state.wrist.left)}<Text id="ui.rightHandField" />{" "}{fact(state.hands.right)}{" "}<Text id="ui.wristField" />{" "}{fact(state.wrist.right)}.</p>
     <div className="execution-finger-table"><table>
-      <thead><tr><th>Finger</th><th>Roles</th><th>Contact</th><th>Availability</th><th>Support</th></tr></thead>
+      <thead><tr><th><Text id="ui.finger" /></th><th><Text id="ui.roles" /></th><th><Text id="ui.contact" /></th><th><Text id="ui.availability" /></th><th><Text id="ui.support" /></th></tr></thead>
       <tbody>{DIGITS.map(digit => {
         const finger = state.fingers[digit];
         return <tr key={digit}><th scope="row">{digit}</th><td>{fact(finger.roles)}</td><td>{fact(finger.contact)}</td>
@@ -54,48 +55,49 @@ function State({ title, state }: { title: string; state: State21 }) {
 function Totals({ observations, count }: { observations: Observations21; count?: number }) {
   return <ul>{CHANNELS_21.map(({ key, label }) => {
     const item = observations[key];
-    return <li key={key}>{label}: {item.value ?? "Unknown"} · {item.evidence.map(status => evidence[status]).join(", ")}
-      {count !== undefined && <> ({item.knownActions}/{count} actions known)</>}
+    return <li key={key}>{label}: {item.value ?? <Text id="ui.unknownLabel" />} · {item.evidence.map(status => evidence[status]).join(", ")}
+      {count !== undefined && <> ({item.knownActions}/{count}{" "}<Text id="ui.knownActions" /></>}
     </li>;
   })}</ul>;
 }
 
-export function ExecutionTrace21Panel({ result }: { result: Analysis21 }) {
+export function ExecutionTrace21Panel({ result, position }: { result: Analysis21; position?: number }) {
   const [selected, setSelected] = useState("");
   const trace = result.traces.find(item => item.id === selected) ?? result.traces[0];
-  return <section className="execution-trace" aria-label="Evidence-grounded v2.1 execution trace" lang="en">
+  return <section className="execution-trace" aria-label="Evidence-grounded v2.1 execution trace">
     <p><strong>{profileLabel21(result.profile)}</strong></p>
-    <p>Pareto comparison uses the primary trace. Drive Events count independent drives under this policy. Values are hypothetical event counts.</p>
-    <label>Technique trace <select value={trace.id} onChange={event => setSelected(event.target.value)}>
+    <p><Text id="ui.v21ParetoScope" /></p>
+    <label><Text id="ui.techniqueTrace" />{" "}<select value={trace.id} onChange={event => setSelected(event.target.value)}>
       {result.traces.map((item, index) => <option key={item.id} value={item.id}>
-        {index === 0 ? "Primary trace" : `Alternative trace ${index}`}
+        {index === 0 ? <Text id="ui.primaryTrace" /> : `Alternative trace ${index}`}
       </option>)}
     </select></label>
-    <p>{trace.steps.filter(step => step.technique).length}/{result.actionCount} actions use catalog techniques.</p>
+    <p>{trace.steps.filter(step => step.technique).length}/{result.actionCount}{" "}<Text id="ui.catalogActions" /></p>
     <Totals observations={trace.observations} count={result.actionCount} />
-    <details><summary>Instructional sources ({trace.claims.length})</summary>
-      <ul>{trace.claims.map(key => {
+    <details><summary><Text id="ui.sourceSections" />{trace.claims.length})</summary>
+      <p><Text id="copy.programSource" /></p>
+      <ul lang="en">{trace.claims.map(key => {
         const claim = EVIDENCE_21[key];
         return <li key={key}><p>{claim.supportedClaim} {claim.limitations}</p>
-          {"context" in claim && <p>Scope: {claim.context}</p>}
+          {"context" in claim && <p><Text id="ui.scope" />{" "}{claim.context}</p>}
           <a href={claim.url} target="_blank" rel="noreferrer">{claim.sourceId} · {claim.section}</a></li>;
       })}</ul>
     </details>
-    <details><summary>Primitive action timeline</summary>
-      <ol key={trace.id}>{trace.steps.map((step, index) => <li key={index}>
-        <strong>{step.token}</strong> · {step.technique?.id ?? "Unknown technique"}
+    <details><summary><Text id="ui.primitiveTimeline" /></summary>
+      <ol key={trace.id}>{trace.steps.map((step, index) => <li key={index} aria-current={position === index + 1 ? "step" : undefined}>
+        <strong>{step.token}</strong> · {step.technique?.id ?? <Text id="ui.unknownTechnique" />}
         <p><strong>{step.compatibility}</strong> · {step.compatibilityReason}</p>
         {step.technique && <p>{step.technique.assumption}</p>}
         {step.events.map((event, eventIndex) => <details key={eventIndex}>
           <summary>{event.kind}{event.mechanism ? ` · ${event.mechanism.value ?? "Unknown mechanism"}` : ""}
             {event.turnUnits ? ` · ${event.turnUnits} × 90°` : ""}</summary>
-          <p>{fact(event.detail)} · Hand: {fact(event.hand)} · Active digits: {fact(event.digits)} · Known support digits: {fact(event.supportDigits)}
-            {" · "}Contact: {fact(event.contact)}{event.direction && <> · Direction: {fact(event.direction)}</>}</p>
-          {!!event.invalidatedContacts?.length && <p>Contact location became unknown: {event.invalidatedContacts.join(", ")}.</p>}
+          <p>{fact(event.detail)}{" "}<Text id="ui.handField" />{" "}{fact(event.hand)}{" "}<Text id="ui.activeDigits" />{" "}{fact(event.digits)}{" "}<Text id="ui.supportDigits" />{" "}{fact(event.supportDigits)}
+            {" · "}<Text id="ui.contactField" />{" "}{fact(event.contact)}{event.direction && <>{" "}<Text id="ui.directionField" />{" "}{fact(event.direction)}</>}</p>
+          {!!event.invalidatedContacts?.length && <p><Text id="ui.contactUnknown" />{" "}{event.invalidatedContacts.join(", ")}.</p>}
           <Totals observations={event.observations} />
           <State title="Before primitive" state={event.before} /><State title="After primitive" state={event.after} />
         </details>)}
-        {!step.events.length && <details><summary>Unknown hand execution</summary>
+        {!step.events.length && <details><summary><Text id="ui.unknownHand" /></summary>
           <Totals observations={step.observations} />
           <State title="Before token" state={step.before} /><State title="After token" state={step.after} />
         </details>}

@@ -1,5 +1,6 @@
 "use client";
 
+import { coverageAnalysis, isCoverage } from "@/lib/experimental-execution/coverage";
 import { useEffect, useMemo, useState } from "react";
 import { analyzeSubstep } from "@/lib/cfop-solver/substep-analysis";
 import { EXPERIMENTAL_SLICE_PROFILE_V1 } from "@/lib/cfop-solver/substep-reference-model";
@@ -22,6 +23,10 @@ export function candidateRow(candidate: SubstepCandidate, frame: SolvingFrameV1,
   { profile, sliceDemand }: AnalysisSettings): CandidateRow {
   const { turnCount } = candidate;
   const sliceProfile = sliceDemand && !profile ? EXPERIMENTAL_SLICE_PROFILE_V1 : undefined;
+  if (isCoverage(profile)) {
+    const {point,values} = coverageAnalysis(candidate,frame,profile);
+    return {candidate,analysis:candidate.analysis,values,point:scopeComparison(point,scope)};
+  }
   if (profile?.model === MODEL_21) {
     const execution21 = candidate.execution21 && executionProfileIdentity(candidate.execution21.profile) === executionProfileIdentity(profile)
       ? candidate.execution21 : analyzeExecution21(candidate, frame, profile);

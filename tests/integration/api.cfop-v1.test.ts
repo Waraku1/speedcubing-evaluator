@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 import * as cfopRouteModule from "../../src/app/api/cfop/route";
@@ -78,6 +78,9 @@ function twistedCorner(): string {
   ];
   return facelets.join("");
 }
+
+beforeEach(() => { vi.stubEnv("AES_SERVER_COMPUTATION", "1"); });
+afterEach(() => { vi.unstubAllEnvs(); });
 
 describe("POST /api/cfop", () => {
   it("exports only supported App Router symbols", () => {
