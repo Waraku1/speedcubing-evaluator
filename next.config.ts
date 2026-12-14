@@ -7,6 +7,11 @@ import { verifyScannerModel } from "./src/lib/release/scannerAssetVerification";
 
 function scannerRelease() {
   const enabled = process.env.AES_SCANNER_DISTRIBUTION === "1";
+  // SR-02: do not distribute the historical model in Production until its
+  // Corresponding Source and release evidence have been closed in a reviewed change.
+  if (enabled && process.env.VERCEL_ENV === "production") {
+    throw new Error("SR-02 model Corresponding Source review is pending; public Scanner bundling is blocked.");
+  }
   const publicDir = join(process.cwd(), "public");
   const models = readdirSync(publicDir, {recursive: true, encoding: "utf8"})
     .map(path => path.replaceAll("\\", "/"))

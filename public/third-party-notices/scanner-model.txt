@@ -20,3 +20,10 @@ The upstream source link identifies the exporter version. For this release
 candidate the model-specific Corresponding Source has not been verified.
 See the AES Scanner distribution record:
 https://github.com/Waraku1/speedcubing-evaluator/blob/feat/aes-10-product-usability/docs/scanner-distribution.md
+
+2026-12-14 owner update: the supplied historical notebook and dataset materials
+relate to the original training. The supplied December checkpoints and ONNX
+contain different learned weights and do not constitute the original June
+checkpoint. Dataset attribution: rubiks-pose v3, Roboflow user, CC BY 4.0,
+https://universe.roboflow.com/nikki-dp5p8/rubiks-pose-2pat0/dataset/3
+License: https://creativecommons.org/licenses/by/4.0/
