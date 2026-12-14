@@ -15,7 +15,11 @@ test("the public build has a compact bilingual workbench and accessible cloud re
   await guide.getByText("Quick Guide",{exact:true}).click();
   await expect(guide).toHaveAttribute("open","");
   await expect(guide.locator("p").first()).toBeVisible();
-  await page.goto("/help");
+  await page.getByRole("button",{name:"Open help for this page",exact:true}).click();
+  const help = page.getByRole("dialog");
+  await expect(help).toBeVisible();
+  await help.getByRole("link",{name:"Open in the product guide",exact:true}).first().click();
+  await expect(page).toHaveURL(/\/help#/);
   await expect(page.getByRole("heading",{name:"Product Guide",exact:true})).toBeVisible();
   await nav.getByRole("link",{name:"Library",exact:true}).click();
   await page.locator("summary").getByText("Cloud records",{exact:true}).click();
@@ -30,6 +34,11 @@ test("the public build has a compact bilingual workbench and accessible cloud re
     await page.getByRole("button",{name:"日本語",exact:true}).click();
     await expect(page.locator("html")).toHaveAttribute("lang","ja");
     await expect(page.getByRole("heading",{name:en,exact:true})).toBeVisible();
+    if (path === "/privacy") {
+      await expect(page.getByText("通常の解法探索と分析は端末で動作し", {exact:false})).toBeVisible();
+    } else {
+      await expect(page.getByRole("link",{name:"このビルドのアプリケーションソース",exact:true})).toBeVisible();
+    }
     await page.getByRole("button",{name:"English",exact:true}).click();
   }
   for (const path of ["/","/solver","/library","/help"]) {
