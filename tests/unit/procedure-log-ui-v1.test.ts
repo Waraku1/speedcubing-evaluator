@@ -181,8 +181,16 @@ describe("Procedure Logger V1 UI client", () => {
         }),
       ),
     );
-    expect(anonymousSave).toContain("Sign in to save procedure");
-    expect(anonymousSave).not.toContain("Saving procedure");
+    expect(anonymousSave).toBe("");
+    const authenticatedSave = renderToStaticMarkup(
+      createElement(
+        SavedAnalysisAuthProvider as FunctionComponent<{ authenticated: boolean }>,
+        { authenticated: true },
+        createElement(SaveProcedureControls, { facelets: FACELETS, moves: ["R2"] }),
+      ),
+    );
+    expect(authenticatedSave).toContain('data-testid="save-procedure-control"');
+    expect(authenticatedSave).not.toContain("Saving procedure");
 
     const detail = renderToStaticMarkup(createElement(ProcedureLogDetailContent, {
       procedure: procedure(),

@@ -135,7 +135,8 @@ describe("Auth V1 NextAuth configuration", () => {
     const signedOut = renderToStaticMarkup(
       createElement(AccountControl, { authUser: null })
     );
-    expect(signedOut).toContain("Sign in to save");
+    expect(signedOut).toContain('data-auth-state="signed-out"');
+    expect(signedOut).toMatch(/<button[^>]*>Sign in<\/button>/);
 
     const signedIn = renderToStaticMarkup(
       createElement(AccountControl, {

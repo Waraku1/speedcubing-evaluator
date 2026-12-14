@@ -23,7 +23,7 @@ export default async function RootLayout({
       <body><LocaleProvider initial={language}>{children}
         <footer className="site-footer">
           <Link href="/privacy"><Text id="release.privacy" /></Link>
-          <Link href="/licenses"><Text id="release.licenses" /></Link>
+          <Link href="/licenses"><Text id="licenses.footer" /></Link>
         </footer>
       </LocaleProvider></body>
     </html>
