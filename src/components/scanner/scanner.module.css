@@ -313,3 +313,10 @@
 
 .modelFile { display:grid; gap:.5rem; max-width:100%; }
 .modelFile input { max-width:100%; min-width:0; }
+
+.guidedViewport { position:relative; width:min(100%,480px); aspect-ratio:1; background:#17212b; overflow:hidden; margin:16px auto; }
+.guidedViewport video { display:block; width:100%; height:100%; object-fit:cover; }
+.guidedGrid { position:absolute; inset:20%; display:grid; grid-template-columns:repeat(3,1fr); grid-template-rows:repeat(3,1fr); pointer-events:none; outline:2px solid #fff; }
+.guidedGrid span { border:1px solid white; box-shadow:inset 0 0 1px 1px #222; }
+.guidedSwatches { display:grid; grid-template-columns:repeat(3,1fr); gap:4px; width:min(100%,210px); }
+.guidedSwatches span { display:grid; place-items:center; aspect-ratio:1; border:1px solid #777; font-weight:bold; }

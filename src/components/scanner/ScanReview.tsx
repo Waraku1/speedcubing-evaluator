@@ -21,6 +21,7 @@ type ScanReviewProps = Readonly<{
   onUseDraft(draft: CubeDraftV1): void;
   onCancel(): void;
   onRetake(pose: 1 | 2): void;
+  onRetakeAll?(): void;
 }>;
 
 export function ScanReview({
@@ -30,6 +31,7 @@ export function ScanReview({
   onUseDraft,
   onCancel,
   onRetake,
+  onRetakeAll,
 }: ScanReviewProps) {
   const [draft, setDraft] = useState(initialDraft);
   const [selectedToken, setSelectedToken] = useState<CubeDraftTokenV1>("N");
@@ -85,7 +87,7 @@ export function ScanReview({
         >
           {busy ? <Text id="common.loading" /> : "Open in Solver"}
         </button>
-        {([1,2] as const).map(pose => <button key={pose} type="button" className={styles.secondaryButton}
+        {onRetakeAll ? <button type="button" className={styles.secondaryButton} disabled={busy} onClick={onRetakeAll}>Rescan all faces / 全面再撮影</button> : ([1,2] as const).map(pose => <button key={pose} type="button" className={styles.secondaryButton}
           disabled={busy} onClick={() => onRetake(pose)}>Retake pose {pose}</button>)}
         <button
           className={styles.secondaryButton}

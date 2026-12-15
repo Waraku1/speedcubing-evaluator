@@ -40,3 +40,7 @@ Apply [`migrations/0001_saved_analysis_v1.sql`](migrations/0001_saved_analysis_v
 The combined release candidate adopts GNU AGPL-3.0-only. Existing MIT grants and notices remain in [LICENSES/MIT.txt](LICENSES/MIT.txt). See [historical Scanner provenance and publication gate](docs/legal/SR02_HISTORICAL_SCANNER.md). The default build must not distribute the historical ONNX; this branch is not a release approval.
 
 The history-independent [public source repository](https://github.com/Waraku1/aes-public-source) provides exact model-free application snapshots. Each release build identifies its source commit on `/licenses`; a `snapshot-<build-commit>` branch in the public repository must match that build’s complete Git tree before deployment. Published snapshot refs must not be moved. The Scanner model and its matching corresponding source remain on hold.
+
+## Guided Scanner (experimental)
+
+`/detect/guided` provides browser-local six-face camera color sampling without a model download. Align each face square-on with the indicated top neighbor, check the center and review every sticker before Solver handoff. No automatic geometry detection is claimed. Historical ONNX distribution remains disabled. Physical-camera acceptance is pending; use manual entry if colors are unreliable.

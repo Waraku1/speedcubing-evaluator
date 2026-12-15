@@ -26,6 +26,11 @@ export default async function DetectPage({searchParams}: {searchParams:Promise<{
         <h1>Scanner</h1>
         <p><Text id={scannerModelBundled ? "ui.scanIntro" : scannerAvailable ? "release.scannerLocalModel" : "release.scannerUnavailable"} /></p>
       </header>
+      <section className={styles.launcher}>
+        <h2>Guided Scanner / ガイド付き認識</h2>
+        <p>Six-face camera color sampling. No model file required. / モデル不要の6面カメラ色認識。</p>
+        <Link className={styles.primaryButton} href={validScannerReturnId(scan) ? "/detect/guided?scan="+scan : "/detect/guided"}>Open guided Scanner / ガイド付きScannerを開く</Link>
+      </section>
       {scannerAvailable ? <ScannerController returnId={validScannerReturnId(scan) ? scan : undefined} /> : <Link href="/"><Text id="ui.manualEntryLink" /></Link>}
     </main>
   </>;
