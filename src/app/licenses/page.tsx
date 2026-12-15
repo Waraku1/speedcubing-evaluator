@@ -4,7 +4,7 @@ import { scannerModelBundled } from "@/lib/release/scannerAsset";
 
 export const metadata = { title: "Source code and licenses | AES" };
 
-const repository = "https://github.com/Waraku1/speedcubing-evaluator";
+const repository = "https://github.com/Waraku1/aes-public-source";
 
 const notices = [
   ["Next.js", "next"], ["React", "react"], ["React DOM", "react-dom"], ["Cube.js", "cubejs"],
@@ -14,6 +14,7 @@ const notices = [
 export default function LicensesPage() {
   const commit = process.env.NEXT_PUBLIC_AES_BUILD_COMMIT ?? "";
   const identified = /^[a-f0-9]{40}$/i.test(commit);
+  const snapshot = `snapshot-${commit}`;
   return <NoticePage path="/licenses">
     <p><Text id="licenses.project" /></p>
     <p><a href="/third-party-notices/agpl-3.0.txt" lang="en">AES — GNU AGPL v3.0</a></p>
@@ -21,8 +22,8 @@ export default function LicensesPage() {
     <section aria-labelledby="aes-source">
       <h2 id="aes-source"><Text id="licenses.source" /></h2>
       {identified ? <>
-        <p><a href={`${repository}/tree/${commit}`}><Text id="licenses.exact" /></a></p>
-        <p><a href={`${repository}/archive/${commit}.tar.gz`}><Text id="licenses.archive" /></a></p>
+        <p><a href={`${repository}/tree/${snapshot}`}><Text id="licenses.exact" /></a></p>
+        <p><a href={`${repository}/archive/refs/heads/${snapshot}.tar.gz`}><Text id="licenses.archive" /></a></p>
         <p><code>{commit}</code></p>
       </> : <p><Text id="licenses.unidentified" /></p>}
     </section>
@@ -38,7 +39,7 @@ export default function LicensesPage() {
       <p><Text id={scannerModelBundled ? "licenses.modelProvenance" : "licenses.modelExcluded"} /></p>
       <p><Text id="licenses.sourceReview" /></p>
       <ul>
-        {identified && <li><a href={`${repository}/blob/${commit}/docs/legal/SR04_MODEL_SOURCE.md`}><Text id="licenses.provenance" /></a></li>}
+        {identified && <li><a href={`${repository}/blob/${snapshot}/docs/legal/SR04_MODEL_SOURCE.md`}><Text id="licenses.provenance" /></a></li>}
         <li><a href="/third-party-notices/scanner-model.txt"><Text id="licenses.modelNotices" /></a></li>
       </ul>
     </section>

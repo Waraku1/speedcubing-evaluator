@@ -35,6 +35,8 @@ Saved Analysis V1 uses PostgreSQL through `@neondatabase/serverless` and require
 
 Apply [`migrations/0001_saved_analysis_v1.sql`](migrations/0001_saved_analysis_v1.sql) explicitly to the intended database before accepting the saved workflow. Apply it only once per new database branch. The migration creates only `saved_analyses` and its owner-scoped pagination and lookup indexes.
 
-## Licensing — SR-02 candidate
+## Licensing and exact application source
 
 The combined release candidate adopts GNU AGPL-3.0-only. Existing MIT grants and notices remain in [LICENSES/MIT.txt](LICENSES/MIT.txt). See [historical Scanner provenance and publication gate](docs/legal/SR02_HISTORICAL_SCANNER.md). The default build must not distribute the historical ONNX; this branch is not a release approval.
+
+The history-independent [public source repository](https://github.com/Waraku1/aes-public-source) provides exact model-free application snapshots. Each release build identifies its source commit on `/licenses`; a `snapshot-<build-commit>` branch in the public repository must match that build’s complete Git tree before deployment. Published snapshot refs must not be moved. The Scanner model and its matching corresponding source remain on hold.

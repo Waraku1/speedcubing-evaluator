@@ -85,19 +85,20 @@ test("the default release refuses server compute and omits the scanner model and
 });
 
 test("offers the exact application source and bilingual Scanner provenance", async ({ page, request }) => {
-  const repository = "https://github.com/Waraku1/speedcubing-evaluator";
+  const repository = "https://github.com/Waraku1/aes-public-source";
   await page.goto("/licenses");
   const en = page.getByRole("button", { name: "English", exact: true });
   await en.click();
   const sourceLink = page.getByRole("link", { name: "Application source for this build", exact: true });
   const applicationSource = await sourceLink.getAttribute("href");
-  expect(applicationSource).toMatch(/^https:\/\/github\.com\/Waraku1\/speedcubing-evaluator\/tree\/[0-9a-f]{40}$/);
-  const sha = applicationSource!.split("/").at(-1);
+  expect(applicationSource).toMatch(/^https:\/\/github\.com\/Waraku1\/aes-public-source\/tree\/snapshot-[0-9a-f]{40}$/);
+  const snapshot = applicationSource!.split("/").at(-1)!;
+  const sha = snapshot.slice("snapshot-".length);
   if (process.env.AES_EXPECT_BUILD_COMMIT) expect(sha).toBe(process.env.AES_EXPECT_BUILD_COMMIT);
   await expect(page.getByRole("link", { name: "Download source archive for this build" }))
-    .toHaveAttribute("href", `${repository}/archive/${sha}.tar.gz`);
+    .toHaveAttribute("href", `${repository}/archive/refs/heads/${snapshot}.tar.gz`);
   const provenance = page.getByRole("link", { name: "Model provenance, modification instructions and source status" });
-  await expect(provenance).toHaveAttribute("href", `${repository}/blob/${sha}/docs/legal/SR04_MODEL_SOURCE.md`);
+  await expect(provenance).toHaveAttribute("href", `${repository}/blob/${snapshot}/docs/legal/SR04_MODEL_SOURCE.md`);
   await expect(page.getByText("Public downloads are on hold.", { exact: false })).toBeVisible();
   await page.getByRole("button", { name: "日本語", exact: true }).click();
   await expect(page.getByRole("link", { name: "このビルドのアプリケーションソース", exact: true }))
