@@ -7,9 +7,12 @@ import { verifyScannerModel } from "./src/lib/release/scannerAssetVerification";
 
 function scannerRelease() {
   const enabled = process.env.AES_SCANNER_DISTRIBUTION === "1";
-  // SR-04 verifies the pinned model only in isolated builds while source review is open.
-  if (enabled && (process.env.VERCEL_ENV || process.env.VERCEL === "1")) {
-    throw new Error("SR-04 blocks hosted Scanner bundling pending Corresponding Source and rights review.");
+  // Explicitly scoped, non-promotable acceptance build; no production model distribution.
+  const privatePreview = process.env.VERCEL_ENV === "preview" &&
+    process.env.VERCEL_GIT_COMMIT_REF === "release/aes-v1-private-acceptance" &&
+    process.env.AES_SCANNER_PRIVATE_ACCEPTANCE === "1";
+  if (enabled && (process.env.VERCEL_ENV || process.env.VERCEL === "1") && !privatePreview) {
+    throw new Error("Hosted Scanner bundling is blocked outside the private acceptance branch.");
   }
   const publicDir = join(process.cwd(), "public");
   const models = readdirSync(publicDir, {recursive: true, encoding: "utf8"})

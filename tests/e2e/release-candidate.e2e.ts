@@ -61,7 +61,7 @@ test("the default release refuses server compute and omits the scanner model and
     expect(reply.status()).toBe(503);
     expect(await reply.json()).toMatchObject({schemaVersion:"1.0",error:{code:"SERVER_COMPUTATION_DISABLED",retryable:false}});
   }
-  for (const path of ["/models/cube_pose.284726d2638cc8ba.onnx", "/cube_image.png"]) {
+  for (const path of ["/models/cube_pose.284726d2638cc8ba.onnx", "/models/aes-scanner-v1.284726d2638cc8ba.onnx", "/cube_image.png"]) {
     expect((await request.get(path)).status()).toBe(404);
   }
   const assets: string[] = [];

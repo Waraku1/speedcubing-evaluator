@@ -46,12 +46,14 @@ async function handleMessage(message: ScannerWorkerInboundV1): Promise<void> {
         executionProviders: ["wasm"],
         graphOptimizationLevel: "all",
       };
-      if ("modelBytes" in message && !(await verifyLocalScannerModel(message.modelBytes))) {
-        throw new Error("Unverified local model");
-      }
-      const loaded = "modelBytes" in message
-        ? await ort.InferenceSession.create(new Uint8Array(message.modelBytes), options)
-        : await ort.InferenceSession.create(message.modelUrl, options);
+      // Use only the pinned model URL or a separately verified local file.
+      const bytes = "modelBytes" in message ? message.modelBytes : await (async () => {
+        const response = await fetch(message.modelUrl, {credentials:"same-origin", redirect:"error"});
+        if (!response.ok) throw new Error("Scanner model request failed");
+        return response.arrayBuffer();
+      })();
+      if (!(await verifyLocalScannerModel(bytes))) throw new Error("Unverified Scanner model");
+      const loaded = await ort.InferenceSession.create(new Uint8Array(bytes), options);
       const sessionCreateDurationMs = performance.now() - sessionCreateStartedAt;
       if (activeGeneration !== message.generation) {
         await loaded.release();
