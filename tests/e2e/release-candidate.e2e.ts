@@ -61,7 +61,7 @@ test("the default release refuses server compute and omits the scanner model and
     expect(reply.status()).toBe(503);
     expect(await reply.json()).toMatchObject({schemaVersion:"1.0",error:{code:"SERVER_COMPUTATION_DISABLED",retryable:false}});
   }
-  for (const path of ["/models/cube_pose.284726d2638cc8ba.onnx", "/cube_image.png"]) {
+  for (const path of ["/models/cube_pose.284726d2638cc8ba.onnx", "/models/cube_pose.907c468adb96491b.onnx", "/cube_image.png"]) {
     expect((await request.get(path)).status()).toBe(404);
   }
   const assets: string[] = [];
@@ -77,7 +77,7 @@ test("the default release refuses server compute and omits the scanner model and
   await input.setInputFiles({name:"invalid.onnx",mimeType:"application/octet-stream",buffer:Buffer.alloc(8)});
   await expect(page.locator('[data-model-status="invalid"]')).toBeVisible();
   await expect(start).toBeDisabled();
-  await input.setInputFiles({name:"wrong-digest.onnx",mimeType:"application/octet-stream",buffer:Buffer.alloc(12_770_043)});
+  await input.setInputFiles({name:"wrong-digest.onnx",mimeType:"application/octet-stream",buffer:Buffer.alloc(12_770_535)});
   await expect(page.locator('[data-model-status="invalid"]')).toBeVisible();
   await expect(start).toBeDisabled();
   expect(assets).toEqual([]);

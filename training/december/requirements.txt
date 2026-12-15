@@ -1,0 +1,5 @@
+ultralytics==8.4.237
+torch==2.6.0
+torchvision==0.21.0
+onnx==1.23.2
+PyYAML==6.0.5

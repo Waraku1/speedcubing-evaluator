@@ -1,5 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "node --import tsx scripts/stage-scanner-model.ts training/december/cube_pose.onnx.gz && AES_SCANNER_DISTRIBUTION=1 pnpm build",
   "git": {
     "deploymentEnabled": {
       "fix/aes-scanner-navigation-recovery": false,

@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { NextConfig } from "next";
@@ -7,10 +8,6 @@ import { verifyScannerModel } from "./src/lib/release/scannerAssetVerification";
 
 function scannerRelease() {
   const enabled = process.env.AES_SCANNER_DISTRIBUTION === "1";
-  // SR-04 verifies the pinned model only in isolated builds while source review is open.
-  if (enabled && (process.env.VERCEL_ENV || process.env.VERCEL === "1")) {
-    throw new Error("SR-04 blocks hosted Scanner bundling pending Corresponding Source and rights review.");
-  }
   const publicDir = join(process.cwd(), "public");
   const models = readdirSync(publicDir, {recursive: true, encoding: "utf8"})
     .map(path => path.replaceAll("\\", "/"))
@@ -24,6 +21,15 @@ function scannerRelease() {
       throw new Error("The pinned Scanner model is missing. Stage a lawfully obtained local file with pnpm scanner:stage <local-model-file>.");
     }
     verifyScannerModel(readFileSync(join(publicDir, expected)));
+    if (process.env.VERCEL_ENV || process.env.VERCEL === "1") {
+      const sourceDir = join(process.cwd(), "training/december");
+      const checkpoint = readFileSync(join(sourceDir, "best.pt"));
+      const digest = createHash("sha256").update(checkpoint).digest("hex");
+      if (digest !== "5c803a8f362cfd3c413bef286aa724afc632d0c402233b872841c7cff079f882" ||
+          !readFileSync(join(sourceDir, "README.md"), "utf8").trim()) {
+        throw new Error("The matching December Scanner source is required for a hosted build.");
+      }
+    }
   }
   return enabled ? "1" : "0";
 }

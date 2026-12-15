@@ -1170,7 +1170,7 @@ test.describe("C5R scanner acceptance contract", () => {
     const readyDurationMs = Date.now() - startedAt;
 
     expect(requestedUrls.join("\n")).toContain(
-      "/models/cube_pose.284726d2638cc8ba.onnx"
+      "/models/cube_pose.907c468adb96491b.onnx"
     );
     expect(requestedUrls.some((url) => /\.wasm(?:\?|$)/i.test(url))).toBe(true);
     expect(initializationDiagnostics.join("\n")).toContain("WORKER_STARTED");

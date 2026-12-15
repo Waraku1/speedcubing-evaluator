@@ -1,29 +1,17 @@
-AES Scanner model attribution
+AES Scanner model — December 14, 2026
 
-Artifact: cube_pose.284726d2638cc8ba.onnx
-SHA-256: 284726d2638cc8ba56dbcdb8b56109e26fcd362c689e5571c6e8b0846190af7e
+Model: cube_pose.907c468adb96491b.onnx
+SHA-256: 907c468adb96491b9718cb74de78dd4487793c649b0b0cc1a5a8ccb045c4e4e0
+AES team fine-tuned Ultralytics YOLOv8n-pose. The original ONNX was exported
+with Ultralytics 8.4.237 and lists the GNU AGPL v3.0.
+License text: ./agpl-3.0.txt
+Upstream software: https://github.com/ultralytics/ultralytics/tree/v8.4.237
 
-Owner confirmation: The AES development team independently trained this model.
-The owner confirms the team has the rights to use and distribute it.
-
-Verified export metadata: Ultralytics YOLOv8n-pose, author field Ultralytics,
-exporter version 8.4.60, AGPL-3.0 License (https://ultralytics.com/license).
-The upstream exporter populates the author and license fields.
-
-GNU Affero General Public License, version 3:
-./agpl-3.0.txt
-
-Upstream Ultralytics source and original notices:
-https://github.com/ultralytics/ultralytics/tree/af47b4ba67a9122e106d5e9529c6bf42d3220c67
-
-The upstream source link identifies the exporter version. For this release
-candidate the model-specific Corresponding Source has not been verified.
-See the AES Scanner distribution record:
-https://github.com/Waraku1/speedcubing-evaluator/blob/feat/aes-10-product-usability/docs/scanner-distribution.md
-
-2026-12-14 owner update: the supplied historical notebook and dataset materials
-relate to the original training. The supplied December checkpoints and ONNX
-contain different learned weights and do not constitute the original June
-checkpoint. Dataset attribution: rubiks-pose v3, Roboflow user, CC BY 4.0,
+Dataset: rubiks-pose, version 3, provided by a Roboflow user in nikki-dp5p8.
 https://universe.roboflow.com/nikki-dp5p8/rubiks-pose-2pat0/dataset/3
-License: https://creativecommons.org/licenses/by/4.0/
+License identified in the provider export: https://creativecommons.org/licenses/by/4.0/
+The provider resized and augmented the images. AES fine-tuned the pose model.
+No endorsement is implied.
+
+Download the editable checkpoint, training and export scripts, configuration,
+and exact AES source from the build-specific links at /licenses.

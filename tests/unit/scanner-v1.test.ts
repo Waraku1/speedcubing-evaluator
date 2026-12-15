@@ -223,7 +223,7 @@ describe("C5 scanner handoff and runtime bounds", () => {
       isScannerWorkerInboundV1({
         type: "LOAD_MODEL",
         generation: 1,
-        modelUrl: "/models/cube_pose.284726d2638cc8ba.onnx",
+        modelUrl: "/models/cube_pose.907c468adb96491b.onnx",
       })
     ).toBe(true);
     expect(
@@ -233,9 +233,9 @@ describe("C5 scanner handoff and runtime bounds", () => {
         modelUrl: "/cube_pose.onnx",
       })
     ).toBe(false);
-    expect(isScannerWorkerInboundV1({type:"LOAD_MODEL", generation:1, modelBytes:new ArrayBuffer(12_770_043)})).toBe(true);
+    expect(isScannerWorkerInboundV1({type:"LOAD_MODEL", generation:1, modelBytes:new ArrayBuffer(12_770_535)})).toBe(true);
     expect(isScannerWorkerInboundV1({type:"LOAD_MODEL", generation:1, modelBytes:new ArrayBuffer(8)})).toBe(false);
-    expect(isScannerWorkerInboundV1({type:"LOAD_MODEL", generation:1, modelBytes:new ArrayBuffer(12_770_043), modelUrl:"/models/cube_pose.284726d2638cc8ba.onnx"})).toBe(false);
+    expect(isScannerWorkerInboundV1({type:"LOAD_MODEL", generation:1, modelBytes:new ArrayBuffer(12_770_535), modelUrl:"/models/cube_pose.907c468adb96491b.onnx"})).toBe(false);
     expect(
       isScannerWorkerOutboundV1({
         type: "MODEL_READY",
@@ -282,9 +282,9 @@ describe("C5 scanner handoff and runtime bounds", () => {
 
   it("PB-08 / PB-09 binds the content-addressed model and scheduler ceilings", () => {
     expect(SCANNER_MODEL_V1).toEqual({
-      url: "/models/cube_pose.284726d2638cc8ba.onnx",
-      sha256: "284726d2638cc8ba56dbcdb8b56109e26fcd362c689e5571c6e8b0846190af7e",
-      bytes: 12_770_043,
+      url: "/models/cube_pose.907c468adb96491b.onnx",
+      sha256: "907c468adb96491b9718cb74de78dd4487793c649b0b0cc1a5a8ccb045c4e4e0",
+      bytes: 12_770_535,
     });
     expect(SCANNER_MODEL_V1.bytes).toBeLessThanOrEqual(13 * 1024 * 1024);
     expect(SCANNER_RUNTIME_LIMITS_V1.minimumInferenceIntervalMs).toBe(125);
